@@ -56,3 +56,7 @@ htmlcov/
 .claude/
 /pull.txt
 /.tmp_stemmer/
+
+# Frontend (Vite). The build output static/spa/dist IS committed so the app
+# runs without Node; node_modules is not.
+/frontend/node_modules/

@@ -19,18 +19,36 @@ def offline_view(request):
     path = settings.BASE_DIR / "static" / "offline.html"
     return HttpResponse(path.read_text(), content_type="text/html")
 
+SPA_INDEX = settings.BASE_DIR / "static" / "spa" / "dist" / "index.html"
+
+
 @ensure_csrf_cookie
 def spa_view(request):
-    # ensure_csrf_cookie: the SPA sends X-CSRFToken from this cookie on every
-    # write, so the shell must (re)issue it even when only the session survived.
-    path = settings.BASE_DIR / "static" / "spa" / "index.html"
-    html = path.read_text()
+    """Serve the built single-page app (``frontend/`` -> ``static/spa/dist``).
+
+    ensure_csrf_cookie: the SPA sends X-CSRFToken from this cookie on every
+    write, so the shell must (re)issue it even when only the session survived.
+    The response is marked ``csp_strict`` so the CSP middleware sends a policy
+    without 'unsafe-eval' and without third-party origins.
+    """
+    try:
+        html = SPA_INDEX.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return HttpResponse(
+            "The StudyMate frontend has not been built. Run `npm ci && npm run build` "
+            "in the frontend/ directory (or `python run.py`).",
+            status=503,
+            content_type="text/plain",
+        )
     nonce = getattr(request, "csp_nonce", "")
     if nonce:
-        # Add nonce to ALL inline <script> tags (those without a src attribute)
+        # Inline <script> tags (there are none in the Vite build today) get the nonce.
         import re
         html = re.sub(r'<script(?![^>]*\bsrc=)(?![^>]*\bnonce=)', f'<script nonce="{nonce}"', html)
-    return HttpResponse(html, content_type="text/html")
+    response = HttpResponse(html, content_type="text/html")
+    response.csp_strict = True
+    response["Cache-Control"] = "no-cache"
+    return response
 
 
 urlpatterns = [

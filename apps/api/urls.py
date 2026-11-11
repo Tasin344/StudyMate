@@ -53,6 +53,14 @@ urlpatterns = [
         views_auth.revoke_tokens_view,
         name="token-revoke",
     ),
+    # Feature areas (each owns its own URL module)
+    path("", include("apps.api.urls_accounts")),
+    path("", include("apps.api.urls_staff")),
+    path("", include("apps.api.urls_ai")),
+    path("", include("apps.api.urls_planner")),
+    path("", include("apps.api.urls_notifications")),
+    path("", include("apps.api.urls_learning")),
+    path("", include("apps.api.urls_infra")),
     # Router-generated endpoints
     path("", include(router.urls)),
 ]

@@ -226,6 +226,13 @@ if _USE_MYSQL:
                 "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
             },
             "CONN_MAX_AGE": 60,
+            # ``DB_TEST_NAME`` lets two test runs share one MySQL server
+            # without dropping each other's test database.
+            "TEST": {
+                "NAME": os.getenv("DB_TEST_NAME") or None,
+                "CHARSET": "utf8mb4",
+                "COLLATION": "utf8mb4_unicode_ci",
+            },
         }
     }
 else:
@@ -277,6 +284,11 @@ REDIS_URL = os.getenv("REDIS_URL", "redis://127.0.0.1:6379/1")
 #: limits are per-process.
 CACHE_USE_REDIS = env_bool("CACHE_USE_REDIS", bool(REDIS_URL))
 _cache_backend = "django.core.cache.backends.locmem.LocMemCache"
+#: The test suite uses a per-process memory cache unless ``TEST_USE_REDIS=1``:
+#: ``cache.clear()`` on Redis is a FLUSHDB, which would wipe the development
+#: server's cache and any other test run sharing the server.
+if _running_tests() and not env_bool("TEST_USE_REDIS", False):
+    CACHE_USE_REDIS = False
 if CACHE_USE_REDIS:
     if _redis_reachable(REDIS_URL):
         _cache_backend = "django.core.cache.backends.redis.RedisCache"
@@ -345,7 +357,7 @@ if _running_tests():
     #: The test suite uploads files too, and those files would otherwise be
     #: left behind in the real upload directory after the test database has
     #: been rolled back.  The suite gets a directory of its own.
-    PRIVATE_UPLOAD_ROOT = BASE_DIR / ".uploads_test"
+    PRIVATE_UPLOAD_ROOT = BASE_DIR / os.getenv("UPLOADS_TEST_DIR", ".uploads_test")
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
@@ -693,3 +705,15 @@ LOGGING = {
         "studymate": {"level": "INFO", "handlers": ["console", "file"], "propagate": False},
     },
 }
+
+
+# --------------------------------------------------------------------------
+# Feature areas
+# --------------------------------------------------------------------------
+# Each product area keeps its settings in studymate/settings_parts/<area>.py.
+# Its ``apply(ns)`` gets this module's namespace and may add or change
+# settings (for example append its app to INSTALLED_APPS).
+import importlib as _importlib  # noqa: E402
+
+for _part in ("accounts", "staff", "ai_limits", "planner", "notifications", "learning", "infra"):
+    _importlib.import_module(f"studymate.settings_parts.{_part}").apply(globals())

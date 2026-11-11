@@ -1,0 +1,5 @@
+# Development and test tooling (not needed to run the app).
+-r requirements.txt
+locust>=2.32           # Load testing: see loadtest/
+ruff>=0.6              # Lint
+coverage>=7.5          # Test coverage (.coveragerc)

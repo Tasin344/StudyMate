@@ -40,3 +40,17 @@ class SpaShellTests(TestCase):
         response = self.client.get("/")
         html = response.content.decode()
         self.assertNotIn("<script>", html, "every inline <script> needs the CSP nonce")
+
+    def test_spa_serves_the_vite_build(self):
+        html = self.client.get("/").content.decode()
+        self.assertIn('type="module"', html)
+        self.assertIn("/static/spa/dist/assets/", html)
+        self.assertNotIn("babel", html.lower(), "the runtime JSX compiler must be gone")
+
+    def test_spa_csp_is_strict(self):
+        policy = self.client.get("/")["Content-Security-Policy"]
+        script_src = next(p for p in policy.split(";") if p.strip().startswith("script-src"))
+        self.assertNotIn("unsafe-eval", script_src)
+        self.assertNotIn("unsafe-inline", script_src)
+        self.assertNotIn("https:", policy.replace("https://", "https:"), policy)
+        self.assertIn("frame-ancestors 'none'", policy)

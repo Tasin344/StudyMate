@@ -47,6 +47,11 @@ class UsageEvent(models.Model):
     event_type = models.CharField(max_length=40, choices=EventType.choices)
     description = models.CharField(max_length=255, blank=True)
     metadata = models.JSONField(default=dict, blank=True)
+    # AI accounting (filled for events that called a model; zero otherwise).
+    ai_model = models.CharField(max_length=64, blank=True, default="")
+    tokens_in = models.PositiveIntegerField(default=0)
+    tokens_out = models.PositiveIntegerField(default=0)
+    cost_usd = models.DecimalField(max_digits=12, decimal_places=6, default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -54,6 +59,8 @@ class UsageEvent(models.Model):
         indexes = [
             models.Index(fields=["user", "-created_at"]),
             models.Index(fields=["event_type"]),
+            models.Index(fields=["user", "event_type", "created_at"], name="core_usage_quota_idx"),
+            models.Index(fields=["created_at"], name="core_usage_created_idx"),
         ]
         verbose_name_plural = "usage events"
 

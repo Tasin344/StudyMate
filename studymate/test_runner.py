@@ -19,11 +19,34 @@ import time
 from pathlib import Path
 
 from django.conf import settings
-from django.test.runner import DiscoverRunner
+from django.test import runner as django_runner
+from django.test.runner import DiscoverRunner, ParallelTestSuite
+
+
+def _init_isolated_worker(counter, *args, **kwargs):
+    """Set up a ``--parallel`` worker with a vector store of its own.
+
+    ChromaDB's on-disk store is not safe to share between processes: two
+    workers writing one directory corrupt its id index ("Error finding id").
+    Each worker therefore gets ``<CHROMA_DIR>_w<n>``.
+    """
+    django_runner._init_worker(counter, *args, **kwargs)
+    worker_id = getattr(django_runner, "_worker_id", 0)
+    if getattr(settings, "CHROMA_IS_TEST_STORE", False) and worker_id:
+        from apps.ai_engine.vector_store import VectorStore
+
+        settings.CHROMA_DIR = Path(f"{settings.CHROMA_DIR}_w{worker_id}")
+        VectorStore.reset()
+
+
+class IsolatedParallelTestSuite(ParallelTestSuite):
+    init_worker = _init_isolated_worker
 
 
 class StudyMateTestRunner(DiscoverRunner):
     """A ``DiscoverRunner`` that resets the on-disk vector store."""
+
+    parallel_test_suite = IsolatedParallelTestSuite
 
     def _reset_vector_store(self) -> None:
         """Drop the cached client and empty the test vector store."""
@@ -40,14 +63,15 @@ class StudyMateTestRunner(DiscoverRunner):
         # after the client has been collected - with a few retries, because
         # the collection may not be freed straight away.
         gc.collect()
-        directory = Path(settings.CHROMA_DIR)
-        for _ in range(10):
-            if not directory.exists():
-                break
-            shutil.rmtree(directory, ignore_errors=True)
-            if not directory.exists():
-                break
-            time.sleep(0.2)
+        base = Path(settings.CHROMA_DIR)
+        for directory in [base, *base.parent.glob(f"{base.name}_w*")]:
+            for _ in range(10):
+                if not directory.exists():
+                    break
+                shutil.rmtree(directory, ignore_errors=True)
+                if not directory.exists():
+                    break
+                time.sleep(0.2)
 
         self._reset_uploads()
 

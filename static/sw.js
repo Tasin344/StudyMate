@@ -1,13 +1,13 @@
-const CACHE = "studymate-v22";
-const PRECACHE = [
-  "/static/css/app.css",
-  "/static/js/app.js",
-  "/static/js/shell.js",
-  "/static/manifest.json",
-  "/static/spa/index.html",
-  "/static/spa/app.jsx",
-  "/offline.html",
-];
+// StudyMate service worker.
+// - Navigations are network-first (the HTML carries a per-request CSP nonce,
+//   so it must never be served stale); offline falls back to /offline.html.
+// - /static/ is cache-first. The SPA bundle in /static/spa/dist/assets/ has
+//   content-hashed file names, so a new build never collides with a cached one.
+const CACHE = "studymate-v23";
+
+// Push notifications live in their own file.
+try { importScripts("/static/sw-push.js"); } catch (e) { /* push disabled */ }
+const PRECACHE = ["/static/manifest.json", "/offline.html"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -27,18 +27,18 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  // Network-first for HTML navigation; cache-first for static assets.
+  if (url.origin !== self.location.origin) return;
   if (req.mode === "navigate") {
-    event.respondWith(
-      fetch(req).catch(() => caches.match("/offline.html"))
-    );
+    event.respondWith(fetch(req).catch(() => caches.match("/offline.html")));
     return;
   }
   if (url.pathname.startsWith("/static/")) {
     event.respondWith(
       caches.match(req).then((cached) => cached || fetch(req).then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(req, copy));
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy));
+        }
         return res;
       }))
     );

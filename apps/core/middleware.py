@@ -14,7 +14,8 @@ _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 class ContentSecurityPolicyMiddleware:
     """Set a Content-Security-Policy header on every response.
 
-    The policy is deliberately permissive about inline scripts and styles,
+    The built SPA gets a strict policy (see ``csp_strict``).  The Django
+    template pages keep a policy that is permissive about inline styles,
     because the templates still use them; the goal is to (a) lock down the
     origins that may load resources, (b) forbid framing, and (c) enable
     report-only mode in development so violations surface without breaking
@@ -26,6 +27,9 @@ class ContentSecurityPolicyMiddleware:
         from django.conf import settings
 
         self.report_only = bool(getattr(settings, "CSP_REPORT_ONLY", False))
+        # Extra origins the SPA may call (e.g. the Sentry ingest host).
+        extra = getattr(settings, "CSP_EXTRA_CONNECT_SRC", ()) or ()
+        self.extra_connect = "".join(f" {origin}" for origin in extra)
 
     def __call__(self, request):
         import secrets
@@ -34,17 +38,35 @@ class ContentSecurityPolicyMiddleware:
         # Expose the nonce to templates so inline <script> blocks can carry it.
         request.csp_nonce = nonce
         response = self.get_response(request)
-        policy = (
-            "default-src 'self'; "
-            f"script-src 'self' 'nonce-{nonce}' 'unsafe-eval' https://cdn.jsdelivr.net; "
-            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
-            "font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net data:; "
-            "img-src 'self' data: blob: https:; "
-            "connect-src 'self'; "
-            "frame-ancestors 'none'; "
-            "base-uri 'self'; "
-            "form-action 'self';"
-        )
+        if getattr(response, "csp_strict", False):
+            # The built SPA: bundled scripts, styles and fonts only.  No
+            # 'unsafe-eval', no 'unsafe-inline' scripts, no third-party origins.
+            policy = (
+                "default-src 'self'; "
+                f"script-src 'self' 'nonce-{nonce}'; "
+                "style-src 'self'; "
+                "font-src 'self' data:; "
+                "img-src 'self' data: blob:; "
+                f"connect-src 'self'{self.extra_connect}; "
+                "worker-src 'self'; "
+                "manifest-src 'self'; "
+                "object-src 'none'; "
+                "frame-ancestors 'none'; "
+                "base-uri 'self'; "
+                "form-action 'self';"
+            )
+        else:
+            policy = (
+                "default-src 'self'; "
+                f"script-src 'self' 'nonce-{nonce}' https://cdn.jsdelivr.net; "
+                "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
+                "font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net data:; "
+                "img-src 'self' data: blob: https:; "
+                "connect-src 'self'; "
+                "frame-ancestors 'none'; "
+                "base-uri 'self'; "
+                "form-action 'self';"
+            )
         header = "Content-Security-Policy-Report-Only" if self.report_only else "Content-Security-Policy"
         try:
             response[header] = policy

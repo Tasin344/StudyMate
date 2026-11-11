@@ -1,0 +1,382 @@
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { AnimatedBar, CountUp, DocStatus, EYEBROW, EmptyState, FIELD, H1, ICON_BTN_DANGER, LABEL, LoadingSkeleton, MenuButton, Modal, ProgressRing, Tabs, btn, cap, fmtDate, plural, reducedMotion, ui } from '../components/ui';
+import { API, getAll } from '../lib/api';
+import { useDocPolling, useMediaQuery } from '../lib/hooks';
+import { CourseCard } from './Dashboard';
+import { ClipUrlModal, DocumentUploadModal, YouTubeClipModal } from './Library';
+import { CourseTutor } from './Tutor';
+
+// ─── Courses ───────────────────────────────────────────────────────────────────
+export function CourseCreateModal({ onClose, onCreated }) {
+    const [form, setForm] = useState({ code: '', title: '', description: '', semester: '', instructor: '', color: 'indigo' });
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState('');
+    const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+
+    const submit = async (e) => {
+        e.preventDefault();
+        setLoading(true); setError('');
+        try {
+            const course = await API.post('/courses/', form);
+            if (course) { onCreated(course); onClose(); ui.toast(`${course.code} created.`, 'success'); }
+        } catch (err) { setError(err.message); }
+        finally { setLoading(false); }
+    };
+
+    return (
+        <Modal title="New course" onClose={onClose} width="max-w-lg">
+            {error && <div className="mb-4 px-4 py-3 rounded-xl bg-rose/10 border border-rose/20 text-rose text-sm" role="alert">{error}</div>}
+            <form onSubmit={submit} className="space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                    <div><label className={LABEL} htmlFor="c-code">Code</label><input id="c-code" autoFocus value={form.code} onChange={e => set('code', e.target.value)} className={FIELD} placeholder="CSE 401" required /></div>
+                    <div><label className={LABEL} htmlFor="c-sem">Semester</label><input id="c-sem" value={form.semester} onChange={e => set('semester', e.target.value)} className={FIELD} placeholder="Fall 2026" /></div>
+                </div>
+                <div><label className={LABEL} htmlFor="c-title">Title</label><input id="c-title" value={form.title} onChange={e => set('title', e.target.value)} className={FIELD} placeholder="Software Development IV" required /></div>
+                <div><label className={LABEL} htmlFor="c-inst">Instructor</label><input id="c-inst" value={form.instructor} onChange={e => set('instructor', e.target.value)} className={FIELD} placeholder="Prof. Name" /></div>
+                <div><label className={LABEL} htmlFor="c-desc">Description</label><textarea id="c-desc" value={form.description} onChange={e => set('description', e.target.value)} className={FIELD} rows={3} placeholder="What the course covers" /></div>
+                <div className="flex gap-3 pt-2">
+                    <button type="button" onClick={onClose} className={btn('ghost') + ' flex-1'}>Cancel</button>
+                    <button type="submit" disabled={loading} className={btn('primary') + ' flex-1'}>{loading ? 'Creating…' : 'Create course'}</button>
+                </div>
+            </form>
+        </Modal>
+    );
+}
+
+export function DocumentRow({ d, showCourse, onRemove, index = 0 }) {
+    const icon = { pdf: 'bi-file-earmark-pdf', docx: 'bi-file-earmark-word', pptx: 'bi-file-earmark-slides', txt: 'bi-file-earmark-text', md: 'bi-markdown' }[d.file_type] || 'bi-file-earmark';
+    const meta = [showCourse && d.course_code, d.page_count ? plural(d.page_count, 'page') : null, d.file_type_display || String(d.file_type || '').toUpperCase(), fmtDate(d.created_at)].filter(Boolean).join(' · ');
+    return (
+        <div style={{ '--i': index }} className="glass rounded-2xl p-4 flex items-start gap-4 group">
+            <span className="w-11 h-11 shrink-0 rounded-xl bg-accent/10 text-accent flex items-center justify-center"><i className={`bi ${icon} text-lg`} /></span>
+            <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap"><h3 className="font-medium truncate max-w-full">{d.title}</h3><DocStatus status={d.status} /></div>
+                <p className="text-xs text-ink-muted mt-0.5">{meta}</p>
+                {d.summary && <p className="text-sm text-ink-muted mt-2 line-clamp-2">{d.summary}</p>}
+                {d.status === 'failed' && d.status_message && <p className="text-xs text-rose mt-2">{d.status_message}</p>}
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+                {d.status === 'ready' && <a href={`/api/documents/${d.id}/download/`} target="_blank" rel="noopener" className={btn('subtle', 'sm')}><i className="bi bi-book" />Read</a>}
+                {onRemove && <button onClick={() => onRemove(d)} aria-label={`Remove ${d.title}`} className={ICON_BTN_DANGER}><i className="bi bi-trash3" /></button>}
+            </div>
+        </div>
+    );
+}
+
+export function QuizCard({ q, onStart, onRemove, showCourse, index = 0 }) {
+    const best = q.best_score;
+    const tone = best >= 80 ? 'emerald' : best >= 50 ? 'accent' : 'rose';
+    return (
+        <div style={{ '--i': index }} className="glass rounded-3xl p-5 flex flex-col gap-4 lift group">
+            <div className="flex items-start gap-4">
+                {best != null ? (
+                    <ProgressRing value={best} size={52} stroke={5} tone={tone} label={`Best score ${Math.round(best)} percent`}>
+                        <span className="text-xs font-semibold">{Math.round(best)}%</span>
+                    </ProgressRing>
+                ) : (
+                    <span className="w-[52px] h-[52px] shrink-0 rounded-full border border-dashed border-white/15 flex items-center justify-center text-ink-muted" title="Not attempted yet"><i className="bi bi-hourglass" /></span>
+                )}
+                <div className="flex-1 min-w-0">
+                    <h3 className="font-display text-lg font-semibold leading-snug">{q.title}</h3>
+                    <p className="text-xs text-ink-muted mt-1">{[showCourse && q.course_code, plural(q.question_count || 0, 'question'), cap(q.difficulty), fmtDate(q.created_at)].filter(Boolean).join(' · ')}</p>
+                </div>
+                {onRemove && <button onClick={() => onRemove(q)} aria-label={`Delete quiz ${q.title}`} className={ICON_BTN_DANGER + ' hover-reveal'}><i className="bi bi-trash3" /></button>}
+            </div>
+            <button onClick={() => onStart(q)} className={btn(best != null ? 'subtle' : 'primary', 'sm') + ' self-start'}>
+                <i className={`bi ${best != null ? 'bi-arrow-repeat' : 'bi-play-fill'}`} />{best != null ? 'Retake' : 'Start quiz'}
+            </button>
+        </div>
+    );
+}
+
+export function QuizRunner({ quizId, onExit, exitLabel = 'Back' }) {
+    const [quiz, setQuiz] = useState(null);
+    const [answers, setAnswers] = useState({});
+    const [result, setResult] = useState(null);
+    const [submitting, setSubmitting] = useState(false);
+    const [startedAt, setStartedAt] = useState(null);
+    const [error, setError] = useState('');
+    const mountedRef = useRef(true);
+
+    const load = useCallback(() => {
+        setQuiz(null); setResult(null); setAnswers({}); setError('');
+        API.get('/quizzes/' + quizId + '/')
+            .then(d => { if (mountedRef.current) { setQuiz(d); setStartedAt(Date.now()); } })
+            .catch(e => { if (mountedRef.current) setError(e.message || 'Could not load the quiz.'); });
+    }, [quizId]);
+    useEffect(() => { mountedRef.current = true; load(); return () => { mountedRef.current = false; }; }, [load]);
+
+    const questions = (quiz && quiz.questions) || [];
+    const answered = questions.filter(q => answers[q.id] !== undefined).length;
+
+    const submit = async () => {
+        const missing = questions.length - answered;
+        if (missing > 0) {
+            const ok = await ui.confirm({ title: `Submit with ${plural(missing, 'unanswered question')}?`, body: 'Unanswered questions count as wrong.', confirmLabel: 'Submit anyway' });
+            if (!ok) return;
+        }
+        setSubmitting(true);
+        try {
+            const elapsed = startedAt ? Math.round((Date.now() - startedAt) / 1000) : 0;
+            const res = await API.post('/quizzes/' + quizId + '/submit/', { answers, time_taken_seconds: elapsed });
+            if (mountedRef.current && res) { setResult(res); window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' }); }
+        } catch (e) { ui.toast(e.message, 'error'); }
+        finally { if (mountedRef.current) setSubmitting(false); }
+    };
+
+    const back = <button onClick={onExit} className="text-sm text-ink-muted hover:text-ink transition inline-flex items-center gap-2"><i className="bi bi-arrow-left" />{exitLabel}</button>;
+
+    if (error) return <div className="space-y-4">{back}<EmptyState icon="bi-exclamation-circle" title="Couldn't open this quiz" desc={error} /></div>;
+    if (!quiz) return <LoadingSkeleton />;
+
+    if (result) {
+        const a = result.attempt || result;
+        const pct = Number(a.percentage != null ? a.percentage : 0);
+        const tone = pct >= 80 ? 'emerald' : pct >= 50 ? 'accent' : 'rose';
+        const verdict = pct >= 80 ? 'Excellent work' : pct >= 50 ? 'Good effort' : 'Keep practising';
+        return (
+            <div className="space-y-6">
+                {back}
+                <section className="glass rounded-3xl p-6 md:p-8 flex flex-col md:flex-row items-center gap-8" aria-labelledby="result-h">
+                    <ProgressRing value={pct} size={148} stroke={12} tone={tone} label={`Score ${Math.round(pct)} percent`}>
+                        <span className="font-display text-4xl font-semibold"><CountUp value={pct} suffix="%" /></span>
+                    </ProgressRing>
+                    <div className="text-center md:text-left">
+                        <p className="font-mono text-xs uppercase tracking-widest text-ink-muted mb-1">{quiz.title}</p>
+                        <h2 id="result-h" className="font-display text-3xl font-semibold mb-2">{verdict}</h2>
+                        <p className="text-ink-muted">{a.correct_count} of {a.question_count} correct · {a.score} / {a.total_points} points</p>
+                        {(result.incorrect_topics || []).length > 0 && <p className="text-sm text-ink-muted mt-2"><i className="bi bi-bookmark text-accent mr-1" />Revisit: {result.incorrect_topics.join(', ')}</p>}
+                        <div className="flex gap-3 mt-5 justify-center md:justify-start">
+                            <button onClick={load} className={btn('primary')}><i className="bi bi-arrow-repeat" />Retake</button>
+                            <button onClick={onExit} className={btn('ghost')}>{exitLabel}</button>
+                        </div>
+                    </div>
+                </section>
+                <h3 className="font-display text-xl font-semibold">Review your answers</h3>
+                <ol className="space-y-4 stagger">
+                    {(result.results || []).map((r, i) => (
+                        <li key={r.question_id} style={{ '--i': i }} className={`glass rounded-3xl p-5 border ${r.is_correct ? 'border-emerald/25' : 'border-rose/25'}`}>
+                            <div className="flex items-start gap-3 mb-3">
+                                <span className={`w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-sm pop-in ${r.is_correct ? 'bg-emerald/15 text-emerald' : 'bg-rose/15 text-rose'}`}
+                                      aria-label={r.is_correct ? 'Correct' : 'Incorrect'}><i className={`bi ${r.is_correct ? 'bi-check-lg' : 'bi-x-lg'}`} /></span>
+                                <p className="font-medium">{r.question}</p>
+                            </div>
+                            <div className="space-y-2 sm:ml-10">
+                                {(r.options || []).map((opt, oi) => {
+                                    const isCorrect = oi === r.correct_index;
+                                    const isChosen = r.chosen_index != null && Number(r.chosen_index) === oi;
+                                    const cls = isCorrect ? 'bg-emerald/10 border-emerald/30 text-ink' : isChosen ? 'bg-rose/10 border-rose/30 text-ink shake' : 'border-transparent text-ink-muted';
+                                    return (
+                                        <div key={oi} className={`flex items-center gap-3 px-3 py-2 rounded-xl border text-sm ${cls}`}>
+                                            <i className={`bi ${isCorrect ? 'bi-check-circle-fill text-emerald' : isChosen ? 'bi-x-circle-fill text-rose' : 'bi-circle opacity-30'}`} />
+                                            <span className="flex-1">{opt}</span>
+                                            {isChosen && <span className="text-[11px] text-ink-muted">Your answer</span>}
+                                        </div>
+                                    );
+                                })}
+                                {r.chosen_index == null && <p className="text-xs text-ink-muted">Not answered.</p>}
+                            </div>
+                            {r.explanation && <p className="sm:ml-10 mt-3 text-sm text-ink-muted"><i className="bi bi-lightbulb text-accent mr-1.5" />{r.explanation}</p>}
+                            {r.source_citation && <p className="sm:ml-10 mt-1 text-xs text-ink-muted/80"><i className="bi bi-file-earmark-text mr-1" />{r.source_citation}</p>}
+                        </li>
+                    ))}
+                </ol>
+            </div>
+        );
+    }
+
+    const progress = questions.length ? (answered / questions.length) * 100 : 0;
+    return (
+        <div className="space-y-6">
+            {back}
+            <header className="flex flex-col md:flex-row md:items-end justify-between gap-3">
+                <div>
+                    <p className={EYEBROW}>{[quiz.course_code, quiz.difficulty].filter(Boolean).join(' · ')}</p>
+                    <h1 className="font-display text-3xl md:text-4xl font-semibold tracking-tight">{quiz.title}</h1>
+                </div>
+                <p className="text-sm text-ink-muted" aria-live="polite">{answered} of {plural(questions.length, 'question')} answered</p>
+            </header>
+            <AnimatedBar value={progress} />
+            <div className="space-y-4 stagger">
+                {questions.map((q, qi) => (
+                    <fieldset key={q.id} style={{ '--i': qi }} className="glass rounded-3xl p-5 md:p-6">
+                        <legend className="sr-only">Question {qi + 1}</legend>
+                        <p className="font-medium mb-4"><span className="text-accent font-mono text-sm mr-2">{String(qi + 1).padStart(2, '0')}</span>{q.text}</p>
+                        <div className="grid gap-2">
+                            {(q.options || []).map((opt, oi) => {
+                                const chosen = answers[q.id] === oi;
+                                return (
+                                    <label key={oi} className={`quiz-option flex items-center gap-3 p-3 rounded-xl cursor-pointer border transition ${chosen ? 'bg-accent/10 border-accent/40' : 'bg-white/5 border-transparent hover:bg-white/10'}`}>
+                                        <input type="radio" name={'q-' + q.id} checked={chosen} onChange={() => setAnswers(a => ({ ...a, [q.id]: oi }))} className="sr-only" />
+                                        <span className={`w-7 h-7 shrink-0 rounded-lg flex items-center justify-center text-xs font-semibold transition ${chosen ? 'bg-accent text-zinc-950 pop-in' : 'bg-white/10 text-ink-muted'}`}>{String.fromCharCode(65 + oi)}</span>
+                                        <span className="text-sm">{opt}</span>
+                                    </label>
+                                );
+                            })}
+                        </div>
+                    </fieldset>
+                ))}
+            </div>
+            <button onClick={submit} disabled={submitting} className={btn('primary', 'lg') + ' w-full'}>{submitting ? 'Scoring…' : 'Submit answers'}</button>
+        </div>
+    );
+}
+
+export function CourseDetailPage({ courseId }) {
+    const isWide = useMediaQuery('(min-width: 1024px)');
+    const [course, setCourse] = useState(null);
+    const [docs, setDocs] = useState([]);
+    const [quizzes, setQuizzes] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [tab, setTab] = useState('materials');
+    const [activeQuizId, setActiveQuizId] = useState(null);
+    const [generating, setGenerating] = useState(false);
+    const [modal, setModal] = useState(null);
+    const mountedRef = useRef(true);
+
+    const loadQuizzes = useCallback(() => getAll('/quizzes/?course=' + courseId).then(q => { if (mountedRef.current) setQuizzes(q); }).catch(() => {}), [courseId]);
+
+    useEffect(() => {
+        mountedRef.current = true;
+        setLoading(true);
+        Promise.all([
+            API.get('/courses/' + courseId + '/').catch(() => null),
+            getAll('/documents/?course=' + courseId).catch(() => []),
+            getAll('/quizzes/?course=' + courseId).catch(() => []),
+        ]).then(([c, d, q]) => {
+            if (!mountedRef.current) return;
+            setCourse(c); setDocs(d); setQuizzes(q); setLoading(false);
+        });
+        return () => { mountedRef.current = false; };
+    }, [courseId]);
+
+    useDocPolling(docs, setDocs);
+    useEffect(() => { if (isWide && tab === 'tutor') setTab('materials'); }, [isWide, tab]);
+
+    const generateQuiz = async () => {
+        if (!docs.some(d => d.status === 'ready')) { ui.toast('Add course material first. Quizzes are generated from it.', 'info'); setTab('materials'); return; }
+        setGenerating(true);
+        try {
+            const quiz = await API.post('/generate/quiz/', { course: courseId, count: 5, difficulty: 'medium' });
+            if (!mountedRef.current || !quiz) return;
+            setQuizzes(prev => [quiz, ...prev]);
+            setTab('quizzes');
+            ui.toast(`"${quiz.title || 'New quiz'}" is ready.`, 'success');
+        } catch (e) { if (mountedRef.current) ui.toast(e.message, 'error'); }
+        finally { if (mountedRef.current) setGenerating(false); }
+    };
+
+    const removeDoc = async (d) => {
+        const ok = await ui.confirm({ title: 'Remove this material?', body: `"${d.title}" will be deleted and the tutor will stop citing it.`, confirmLabel: 'Remove', danger: true });
+        if (!ok) return;
+        try { await API.delete('/documents/' + d.id + '/remove/'); setDocs(prev => prev.filter(x => x.id !== d.id)); ui.toast('Material removed.', 'success'); }
+        catch (e) { ui.toast(e.message, 'error'); }
+    };
+
+    const removeQuiz = async (q) => {
+        const ok = await ui.confirm({ title: 'Delete this quiz?', body: 'Its attempts and scores are deleted too.', confirmLabel: 'Delete', danger: true });
+        if (!ok) return;
+        try { await API.delete('/quizzes/' + q.id + '/'); setQuizzes(prev => prev.filter(x => x.id !== q.id)); ui.toast('Quiz deleted.', 'success'); }
+        catch (e) { ui.toast(e.message, 'error'); }
+    };
+
+    if (loading) return <LoadingSkeleton />;
+    if (!course) return <EmptyState icon="bi-journal-bookmark" title="Course not found" desc="It may have been deleted." action={<a href="#/courses" className={btn('primary')}>All courses</a>} />;
+    if (activeQuizId) return <QuizRunner quizId={activeQuizId} exitLabel={`Back to ${course.code}`} onExit={() => { setActiveQuizId(null); setTab('quizzes'); loadQuizzes(); }} />;
+
+    const meta = [course.description, course.semester, course.instructor].filter(Boolean).join(' · ');
+    const tabs = [
+        { id: 'materials', label: 'Materials', icon: 'bi-collection', count: docs.length },
+        { id: 'quizzes', label: 'Quizzes', icon: 'bi-patch-question', count: quizzes.length },
+    ].concat(isWide ? [] : [{ id: 'tutor', label: 'Tutor', icon: 'bi-stars' }]);
+    const addItems = [
+        { label: 'Upload a file', hint: 'PDF, DOCX, PPTX, TXT or Markdown', icon: 'bi-cloud-arrow-up', onSelect: () => setModal('upload') },
+        { label: 'Clip a web page', hint: 'Save an article as course material', icon: 'bi-scissors', onSelect: () => setModal('clip') },
+        { label: 'YouTube transcript', hint: 'Turn a lecture video into text', icon: 'bi-youtube', onSelect: () => setModal('youtube') },
+    ];
+    const handleAdded = (doc) => { if (doc) { setDocs(prev => [doc, ...prev]); setTab('materials'); ui.toast(`Added "${doc.title}". Processing…`, 'success'); } };
+
+    return (
+        <div className="space-y-6">
+            <div>
+                <a href="#/courses" className="text-sm text-ink-muted hover:text-ink transition inline-flex items-center gap-2 mb-4"><i className="bi bi-arrow-left" />Courses</a>
+                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                    <div className="min-w-0">
+                        <p className={EYEBROW}>{course.code}</p>
+                        <h1 className={H1}>{course.title}</h1>
+                        {meta && <p className="text-ink-muted mt-2">{meta}</p>}
+                    </div>
+                    <div className="flex flex-wrap gap-2 shrink-0">
+                        <MenuButton label="Add material" icon="bi-plus-lg" items={addItems} />
+                        <button onClick={generateQuiz} disabled={generating} className={btn('ai')}>
+                            {generating ? <><span className="spinner" aria-hidden="true" />Generating…</> : <><i className="bi bi-stars" />Generate quiz</>}
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_420px] gap-6 items-start">
+                <div className="min-w-0">
+                    <Tabs tabs={tabs} value={tab} onChange={setTab} label="Course sections" />
+                    <div key={tab} className="mt-5 fade-in" role="tabpanel">
+                        {tab === 'materials' && (docs.length === 0 ? (
+                            <EmptyState icon="bi-collection" title="No material yet" desc="Upload lecture notes or slides. The tutor and quiz generator work from them."
+                                        action={<><button onClick={() => setModal('upload')} className={btn('primary')}><i className="bi bi-cloud-arrow-up" />Upload a file</button><button onClick={() => setModal('clip')} className={btn('ghost')}><i className="bi bi-scissors" />Clip a web page</button></>} />
+                        ) : (
+                            <div className="space-y-3 stagger">{docs.map((d, i) => <DocumentRow key={d.id} d={d} index={i} onRemove={removeDoc} />)}</div>
+                        ))}
+                        {tab === 'quizzes' && (quizzes.length === 0 ? (
+                            <EmptyState icon="bi-patch-question" title="No quizzes yet" desc="Generate a quiz from this course's material and take it right here."
+                                        action={<button onClick={generateQuiz} disabled={generating} className={btn('ai')}><i className="bi bi-stars" />Generate quiz</button>} />
+                        ) : (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 stagger">
+                                {quizzes.map((q, i) => <QuizCard key={q.id} q={q} index={i} onStart={x => setActiveQuizId(x.id)} onRemove={removeQuiz} />)}
+                            </div>
+                        ))}
+                        {tab === 'tutor' && <CourseTutor courseId={courseId} courseCode={course.code} className="h-[70vh] min-h-[420px]" />}
+                    </div>
+                </div>
+                {isWide && <CourseTutor courseId={courseId} courseCode={course.code} className="sticky top-24 h-[calc(100vh-8rem)] min-h-[480px]" />}
+            </div>
+
+            {modal === 'upload' && <DocumentUploadModal courses={[course]} onClose={() => setModal(null)} onUploaded={handleAdded} />}
+            {modal === 'clip' && <ClipUrlModal courses={[course]} onClose={() => setModal(null)} onUploaded={handleAdded} />}
+            {modal === 'youtube' && <YouTubeClipModal courses={[course]} onClose={() => setModal(null)} onUploaded={handleAdded} />}
+        </div>
+    );
+}
+
+export function CoursesPage() {
+    const [courses, setCourses] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [showCreate, setShowCreate] = useState(false);
+
+    useEffect(() => {
+        let alive = true;
+        getAll('/courses/').then(d => { if (alive) { setCourses(d); setLoading(false); } }).catch(() => { if (alive) setLoading(false); });
+        return () => { alive = false; };
+    }, []);
+
+    if (loading) return <LoadingSkeleton />;
+    return (
+        <div className="space-y-6">
+            <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                <div>
+                    <p className={EYEBROW}>Courses</p>
+                    <h1 className={H1}>Your courses</h1>
+                    <p className="text-ink-muted mt-2">{plural(courses.length, 'course')}</p>
+                </div>
+                <button onClick={() => setShowCreate(true)} className={btn('primary')}><i className="bi bi-plus-lg" />New course</button>
+            </header>
+            {courses.length === 0 ? (
+                <EmptyState icon="bi-journal-bookmark" title="No courses yet" desc="Create your first course, then add lecture material to it."
+                            action={<button onClick={() => setShowCreate(true)} className={btn('primary')}><i className="bi bi-plus-lg" />Create a course</button>} />
+            ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 stagger">
+                    {courses.map((c, i) => <CourseCard key={c.id} c={c} index={i} />)}
+                </div>
+            )}
+            {showCreate && <CourseCreateModal onClose={() => setShowCreate(false)} onCreated={c => setCourses(prev => [c, ...prev])} />}
+        </div>
+    );
+}
