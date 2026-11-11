@@ -1,4 +1,4 @@
-const CACHE = "studymate-v20";
+const CACHE = "studymate-v22";
 const PRECACHE = [
   "/static/css/app.css",
   "/static/js/app.js",

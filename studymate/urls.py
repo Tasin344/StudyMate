@@ -6,6 +6,7 @@ from django.contrib import admin
 from django.urls import include, path
 
 from django.http import HttpResponse
+from django.views.decorators.csrf import ensure_csrf_cookie
 from pathlib import Path
 
 from apps.core.views import health_check
@@ -18,7 +19,10 @@ def offline_view(request):
     path = settings.BASE_DIR / "static" / "offline.html"
     return HttpResponse(path.read_text(), content_type="text/html")
 
+@ensure_csrf_cookie
 def spa_view(request):
+    # ensure_csrf_cookie: the SPA sends X-CSRFToken from this cookie on every
+    # write, so the shell must (re)issue it even when only the session survived.
     path = settings.BASE_DIR / "static" / "spa" / "index.html"
     html = path.read_text()
     nonce = getattr(request, "csp_nonce", "")

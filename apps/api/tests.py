@@ -393,6 +393,79 @@ class DocumentTests(APITestCase):
         self.assertFalse(Document.objects.filter(pk=document.id).exists())
 
 
+class ClipApiTests(APITestCase):
+    """POST /api/documents/clip/ turns a web page into a TXT document."""
+
+    PAGE_BODY = "Photosynthesis converts light energy into chemical energy. " * 6
+
+    def clip(self, course_id, url="https://example.com/notes"):
+        return self.client.post(
+            reverse("api:document-clip"),
+            {"course": course_id, "url": url},
+            format="json",
+        )
+
+    def test_clip_creates_a_txt_document_in_the_course(self):
+        from unittest import mock
+
+        with mock.patch(
+            "apps.documents.clip_views._fetch_text",
+            return_value=("Photosynthesis basics", self.PAGE_BODY),
+        ) as fetch:
+            response = self.clip(str(self.course.id))
+
+        self.assertEqual(response.status_code, 201, response.data)
+        fetch.assert_called_once_with("https://example.com/notes")
+        document = Document.objects.get(pk=response.data["id"])
+        self.assertEqual(document.course, self.course)
+        self.assertEqual(document.owner, self.user)
+        self.assertEqual(document.file_type, "txt")
+        self.assertEqual(document.title, "Photosynthesis basics")
+
+    def test_clip_refuses_another_users_course_without_fetching(self):
+        from unittest import mock
+
+        with mock.patch("apps.documents.clip_views._fetch_text") as fetch:
+            response = self.clip(str(self.other_course.id))
+
+        self.assertEqual(response.status_code, 400)
+        fetch.assert_not_called()
+        self.assertFalse(Document.objects.filter(course=self.other_course).exists())
+
+    def test_clip_rejects_a_malformed_course_id(self):
+        response = self.clip("not-a-uuid")
+        self.assertEqual(response.status_code, 400)
+
+    def test_clip_reports_fetch_errors_as_400(self):
+        from unittest import mock
+
+        with mock.patch(
+            "apps.documents.clip_views._fetch_text",
+            side_effect=ValueError("Unsupported content type: application/pdf"),
+        ):
+            response = self.clip(str(self.course.id))
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Unsupported content type", response.data["error"]["message"])
+
+    def test_clip_rejects_pages_without_enough_text(self):
+        from unittest import mock
+
+        with mock.patch(
+            "apps.documents.clip_views._fetch_text", return_value=("Empty", "too short")
+        ):
+            response = self.clip(str(self.course.id))
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Document.objects.filter(course=self.course).count(), 0)
+
+    def test_clip_blocks_loopback_hosts(self):
+        # No mock: the real SSRF guard must refuse before any request is made.
+        response = self.clip(str(self.course.id), url="http://127.0.0.1:8000/admin/")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Document.objects.filter(course=self.course).count(), 0)
+
+
 class ChatTests(APITestCase):
     def setUp(self):
         super().setUp()

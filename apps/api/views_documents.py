@@ -7,6 +7,7 @@ import logging
 import requests
 
 from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.files.storage import default_storage
 from django.db.models import Q
 from django.http import FileResponse
@@ -150,7 +151,7 @@ class DocumentViewSet(viewsets.ReadOnlyModelViewSet):
 
         try:
             course = Course.objects.get(pk=course_id, owner=request.user)
-        except (Course.DoesNotExist, ValueError, TypeError):
+        except (Course.DoesNotExist, ValueError, TypeError, DjangoValidationError):
             return Response(
                 {"error": {"code": "invalid_course", "message": "Choose a valid course."}},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -217,6 +218,82 @@ class DocumentViewSet(viewsets.ReadOnlyModelViewSet):
             DocumentSerializer(document).data,
             status=status.HTTP_201_CREATED,
         )
+
+    @action(detail=False, methods=["post"], url_path="clip", throttle_classes=[UploadRateThrottle])
+    def clip(self, request):
+        """Fetch a web page and turn its readable text into a document.
+
+        Uses the web clipper's fetcher, which refuses private, loopback and
+        link-local hosts (including after redirects) and caps the size.
+        """
+        from django.core.files.base import ContentFile
+
+        from apps.documents import clip_views
+
+        url = str(request.data.get("url") or "").strip()
+        try:
+            course = Course.objects.get(pk=request.data.get("course"), owner=request.user)
+        except (Course.DoesNotExist, ValueError, TypeError, DjangoValidationError):
+            return Response(
+                {"error": {"code": "invalid_course", "message": "Choose a valid course."}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not url.startswith(("http://", "https://")):
+            return Response(
+                {"error": {"code": "invalid_url", "message": "Enter a valid http(s) URL."}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            title, body = clip_views._fetch_text(url)
+        except Exception as exc:  # noqa: BLE001 - every fetch failure is a user-facing 400
+            return Response(
+                {"error": {"code": "fetch_failed", "message": f"Could not fetch that page: {exc}"}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if len(body) < 100:
+            return Response(
+                {"error": {"code": "too_little_text", "message": "The page didn't contain enough readable text."}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        import uuid
+
+        safe_name = f"clip-{uuid.uuid4().hex[:8]}.txt"
+        content = f"Source: {url}\nTitle: {title}\n\n{body}"
+        rel_path = default_storage.save(
+            f"documents/{request.user.id}/{safe_name}",
+            ContentFile(content.encode("utf-8")),
+        )
+        document = Document.objects.create(
+            owner=request.user,
+            course=course,
+            title=(title or "Clipped page")[:255],
+            original_filename=safe_name,
+            file=rel_path,
+            file_type=Document.FileType.TXT,
+            file_size=len(content.encode("utf-8")),
+            status=Document.Status.PENDING,
+        )
+
+        try:
+            _enqueue_processing(document)
+        except Exception:  # noqa: BLE001
+            logger.exception("Enqueue failed for clipped document %s", document.id)
+            try:
+                from apps.documents.tasks import process_document_task
+
+                process_document_task(str(document.id))
+            except Exception as exc2:  # noqa: BLE001
+                logger.exception("Inline processing failed for clipped document %s", document.id)
+                try:
+                    document.mark_failed(f"Processing failed: {exc2}")
+                except Exception:  # noqa: BLE001
+                    pass
+
+        return Response(DocumentSerializer(document).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["get"])
     def status(self, request, pk=None):
