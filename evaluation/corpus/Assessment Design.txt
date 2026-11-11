@@ -1,0 +1,19 @@
+A multiple-choice question has a stem and a set of options, and only one of them is supposed to be right. The stem has to ask for one thing, because a question that asks two things can be answered correctly in two ways, and the options have to be plausible enough that a student who does not know the answer still has to think.
+
+Item analysis is what tells the teacher whether a question works. The difficulty index is the share of the students who answered it correctly, and the discrimination index is the difference between that share among the strong students and the share among the weak ones. A question that everybody gets right, or everybody gets wrong, carries no information, and a question that the weak students answer better than the strong ones has to be rewritten.
+
+A distractor is an option that is not the right answer, and the best distractors are the mistakes students actually make. They come from the misconceptions the class has, from a near miss such as a swapped pair of two steps, and from a plausible statement that is true in general but not in this case. Distractors that are obviously wrong make the question easier without making it harder to mark.
+
+The cognitive level of a question decides how much of the course it assesses. A question that asks for a definition is a low level one, a question that asks for a comparison or an application is a higher one. Bloom's taxonomy is the usual way of naming these levels, and a good exam spreads its questions over them instead of testing only the lowest one.
+
+Two forms of wording are known to make a question harder to answer than it should be. A negative stem, such as "which of the following is NOT a benefit", inverts the reasoning and catches students who know the material. Options like "all of the above" and "none of the above" are weak, because a student who knows two of the three options and is unsure about the third cannot tell what the answer will be.
+
+A question that a language model wrote has to be checked before it is used, because the model can mark the wrong option as correct, can write two options that are both right, and can write a stem that the options do not answer. The error rate of the generated questions is therefore a number that has to be measured rather than assumed, and it is the share of the sampled questions that a reviewer finds wrong.
+
+Formative assessment is meant to be used while the topic is still being learned. The feedback has to say what was wrong and what the right answer is, not only whether the answer was right, and the student has to be able to act on it. A test that is only graded and returned does not improve learning by itself.
+
+An item bank is kept so that a question can be reused in a later exam without being seen by the students first, but every reuse shortens the life of the question. The exposure of an item is the number of students who have seen it, and a widely used item has to be taken out of the bank and replaced. Versioning the items, with a record of every change and every use, is what makes that possible.
+
+Partial credit is what a student gets for a partly right answer, and in a multiple-choice question it is usually not given, because the option that is nearly right is usually wrong. This is a deliberate choice: an exam that rewards effort has to be marked by a person or with a written answer, and the marking then has to be moderated between the markers.
+
+Before the exam is written, a blueprint is drawn up: the topics of the course, the weight of each topic in the marks, and the cognitive level expected for each. The questions are then written against the blueprint, and the blueprint is also what shows afterwards that every topic was examined and that nothing was examined three times.

@@ -1,0 +1,96 @@
+{% extends "partials/base.html" %}
+{% block title %}Courses · {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-1">My courses</h1>
+        <p class="text-body-secondary mb-0">
+            Everything in StudyMate belongs to a course. Open one to work in it.
+        </p>
+    </div>
+    <a href="{% url 'courses:create' %}" class="btn btn-primary">
+        <i class="bi bi-plus-lg me-1"></i> New course
+    </a>
+</div>
+
+<form method="get" class="row g-2 mb-4">
+    <div class="col-sm-8 col-lg-5">
+        <label for="courseSearch" class="visually-hidden">Search courses</label>
+        <input type="search" id="courseSearch" name="q" class="form-control"
+               placeholder="Search courses by code, title or instructor"
+               value="{{ query }}">
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-secondary">Search</button>
+    </div>
+    {% if query %}
+    <div class="col-auto">
+        <a href="{% url 'courses:list' %}" class="btn btn-link text-decoration-none">Clear</a>
+    </div>
+    {% endif %}
+</form>
+
+{% if courses %}
+<div class="row g-3">
+    {% for course in courses %}
+    <div class="col-md-6 col-xl-4">
+        <article class="card course-card h-100">
+            <div class="course-band color-{{ course.color }}"></div>
+            <div class="card-body d-flex flex-column">
+                <div class="d-flex align-items-center gap-3 mb-3">
+                    <span class="course-color color-{{ course.color }}">{{ course.code|slice:":2" }}</span>
+                    <div class="min-w-0">
+                        <h2 class="h6 fw-bold mb-0 text-truncate">{{ course.title }}</h2>
+                        <span class="text-body-secondary small">
+                            {{ course.code }}{% if course.semester %} · {{ course.semester }}{% endif %}{% if course.instructor %} · {{ course.instructor }}{% endif %}
+                        </span>
+                    </div>
+                </div>
+
+                {% if course.description %}
+                <p class="text-body-secondary small mb-3">{{ course.description|truncatewords:20 }}</p>
+                {% endif %}
+
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <span class="badge-soft"><i class="bi bi-file-earmark-text me-1"></i>{{ course.document_count }} source{{ course.document_count|pluralize }}</span>
+                    <span class="badge-soft"><i class="bi bi-stars me-1"></i>{{ course.artifact_count }} generated</span>
+                    <span class="badge-soft"><i class="bi bi-patch-question me-1"></i>{{ course.quiz_count }} quiz{{ course.quiz_count|pluralize:"es" }}</span>
+                </div>
+
+                <div class="mt-auto d-flex gap-2">
+                    <a href="{% url 'courses:detail' course.id %}" class="btn btn-primary btn-sm flex-grow-1">
+                        Open course
+                    </a>
+                    <a href="{% url 'exports:material' %}?course={{ course.id }}" class="btn btn-outline-secondary btn-sm"
+                       title="Material generated from {{ course.code }}" aria-label="Material of {{ course.code }}">
+                        <i class="bi bi-stars"></i>
+                    </a>
+                    <a href="{% url 'courses:edit' course.id %}" class="btn btn-outline-secondary btn-sm" title="Edit">
+                        <i class="bi bi-pencil"></i>
+                    </a>
+                </div>
+            </div>
+        </article>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="card">
+    <div class="empty-state">
+        <i class="bi bi-journal-bookmark"></i>
+        <h2 class="h5 fw-semibold mb-2">
+            {% if query %}No courses match "{{ query }}"{% else %}No courses yet{% endif %}
+        </h2>
+        <p class="mb-3">
+            {% if query %}Try a different search term.{% else %}Create a course, then upload your lecture notes and slides to it.{% endif %}
+        </p>
+        {% if not query %}
+        <a href="{% url 'courses:create' %}" class="btn btn-primary">
+            <i class="bi bi-plus-lg me-1"></i> Create your first course
+        </a>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}

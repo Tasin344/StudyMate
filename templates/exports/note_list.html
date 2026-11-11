@@ -1,0 +1,18 @@
+{% comment %} The saved-notes list moved into the course-scoped Material workspace.
+   This template is kept so that anything still pointing at the old
+   template lands on the new page. {% endcomment %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Material · StudyMate AI</title>
+    <meta http-equiv="refresh" content="0; url={% url 'exports:material' %}?kind=notes">
+</head>
+<body>
+    <p>
+        Your saved notes are now part of the Material workspace, where they
+        sit next to the material they were made from.
+        <a href="{% url 'exports:material' %}?kind=notes">Open Material</a>
+    </p>
+</body>
+</html>

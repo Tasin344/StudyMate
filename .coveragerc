@@ -1,0 +1,12 @@
+[run]
+source = apps, studymate
+omit =
+    */migrations/*
+    */tests.py
+    */test_*.py
+    */management/commands/*
+
+[report]
+skip_covered = false
+show_missing = true
+fail_under = 70

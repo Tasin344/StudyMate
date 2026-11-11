@@ -1,0 +1,63 @@
+"""Signal receivers for the documents app.
+
+The uploaded file lives in the private upload root, which nothing else
+prunes, so a deleted document would leave its file behind for ever.  The
+``post_delete`` receiver removes it through the storage API, so the file
+goes away no matter which view deleted the row: the API endpoint, the
+server-rendered page, or a course deletion that cascades to the documents.
+"""
+
+from __future__ import annotations
+
+import logging
+
+from django.db import transaction
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
+
+from .models import Document
+from .services import DocumentIndexer
+
+logger = logging.getLogger("studymate.documents")
+
+
+@receiver(post_delete, sender=Document)
+def delete_document_file(sender, instance: Document, **kwargs) -> None:
+    """Remove the uploaded file from storage when its row is deleted.
+
+    ``save=False`` keeps the receiver from writing the row back: the
+    instance is already gone by the time ``post_delete`` fires.
+    """
+    if not instance.file:
+        return
+
+    def _cleanup() -> None:
+        try:
+            instance.file.delete(save=False)
+        except Exception as exc:  # noqa: BLE001 - a missing file must not break the delete
+            logger.warning(
+                "Could not delete the file of document %s: %s", instance.pk, exc
+            )
+
+    transaction.on_commit(_cleanup)
+
+
+@receiver(post_delete, sender=Document)
+def delete_document_vectors(sender, instance: Document, **kwargs) -> None:
+    """Remove a document's vectors when its row is deleted.
+
+    Covers deletions that bypass the API (admin, shell, cascades) so
+    ChromaDB does not keep stale vectors until the periodic cleanup.
+    """
+    if getattr(instance, "_vectors_removed", False):
+        return
+
+    def _remove() -> None:
+        try:
+            DocumentIndexer().remove_from_index(instance)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "Could not remove vectors for document %s: %s", instance.pk, exc
+            )
+
+    transaction.on_commit(_remove)

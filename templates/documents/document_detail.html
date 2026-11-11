@@ -1,0 +1,167 @@
+{% extends "partials/base.html" %}
+{% block title %}{{ document.title }} · {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div class="d-flex align-items-center gap-3">
+        <span class="doc-icon doc-icon-{{ document.file_type }}" style="width:48px;height:48px;font-size:1.3rem;">
+            <i class="bi bi-file-earmark-{{ document.file_type|slice:':1' }}-text"></i>
+        </span>
+        <div>
+            <h1 class="h4 fw-bold mb-1">{{ document.title }}</h1>
+            <span class="text-body-secondary small">
+                {{ document.course.code }} · {{ document.original_filename }} ·
+                {{ document.file_size|filesizeformat }}
+            </span>
+        </div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'documents:download' document.id %}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-download me-1"></i> Download
+        </a>
+        <form method="post" action="{% url 'documents:delete' document.id %}"
+              data-confirm="Delete this document and its indexed content?">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-danger btn-sm">
+                <i class="bi bi-trash me-1"></i> Delete
+            </button>
+        </form>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <span class="stat-label">Status</span>
+            <div class="mt-2">
+                <span class="status-pill status-{{ document.status }}">
+                    {{ document.get_status_display }}
+                </span>
+            </div>
+            {% if document.status_message %}
+            <div class="text-body-secondary small mt-2">{{ document.status_message }}</div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <span class="stat-label">Pages</span>
+            <div class="stat-value">{{ document.page_count }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <span class="stat-label">Chunks</span>
+            <div class="stat-value">{{ document.chunk_count }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <span class="stat-label">Words</span>
+            <div class="stat-value">{{ document.word_count }}</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card mb-3">
+            <div class="card-header"><i class="bi bi-card-text me-1"></i> Summary</div>
+            <div class="card-body">
+                {% if document.summary %}
+                <p class="mb-2" style="line-height:1.7;">{{ document.summary }}</p>
+                {% else %}
+                <p class="text-body-secondary mb-2">No summary available yet. The document may still be processing.</p>
+                {% endif %}
+                {% if document.key_terms %}
+                <div class="mt-2">
+                    <span class="text-body-secondary small fw-medium">Key terms:</span>
+                    {% for term in document.key_terms %}
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis me-1 mt-1">{{ term }}</span>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">Extracted text by page</div>
+            <div class="card-body">
+                {% for page in pages %}
+                <div class="border-bottom pb-3 mb-3">
+                    <div class="fw-medium small mb-2">
+                        <i class="bi bi-file-earmark-text me-1"></i>
+                        {% if document.file_type == 'pptx' %}Slide{% else %}Page{% endif %} {{ page.page_number }}
+                        <span class="text-body-secondary fw-normal">· {{ page.char_count }} characters</span>
+                    </div>
+                    <div class="small text-body-secondary" style="white-space:pre-wrap;line-height:1.7;">
+                        {{ page.text|truncatechars:600 }}
+                    </div>
+                </div>
+                {% empty %}
+                <p class="text-body-secondary mb-0">
+                    No text was extracted. The document may still be processing.
+                </p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card mb-3">
+            <div class="card-header d-flex align-items-center justify-content-between py-2">
+                <span><i class="bi bi-highlighter me-1"></i> Highlights ({{ highlights|length }})</span>
+            </div>
+            <div class="card-body py-2">
+                <form method="post" action="{% url 'documents:highlight-create' document.id %}" class="mb-3">
+                    {% csrf_token %}
+                    <input type="hidden" name="page_number" value="1">
+                    <textarea name="text" class="form-control form-control-sm mb-2" rows="2" placeholder="Paste the passage to highlight…" required></textarea>
+                    <div class="d-flex gap-2 mb-2">
+                        <input name="note" class="form-control form-control-sm" placeholder="Note (optional)">
+                        <select name="color" class="form-select form-select-sm" style="width:auto;">
+                            <option value="yellow">Yellow</option>
+                            <option value="green">Green</option>
+                            <option value="blue">Blue</option>
+                            <option value="pink">Pink</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-primary">Save highlight</button>
+                </form>
+                {% for h in highlights %}
+                <div class="py-2 border-bottom">
+                    <div class="small" style="background:var(--hl-{{ h.color }},#fef3c7);padding:2px 4px;border-radius:4px;">{{ h.text|truncatechars:120 }}</div>
+                    {% if h.note %}<div class="text-body-secondary small mt-1">{{ h.note }}</div>{% endif %}
+                    <div class="d-flex align-items-center gap-2 mt-1">
+                        <span class="text-body-secondary small">Page {{ h.page_number }}</span>
+                        <form method="post" action="{% url 'documents:highlight-delete' document.id h.id %}" class="ms-auto">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-sm btn-outline-danger" style="padding:0 .4rem;font-size:.7rem;">×</button>
+                        </form>
+                    </div>
+                </div>
+                {% empty %}
+                <p class="text-body-secondary mb-0 small">No highlights yet.</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">Chunks ({{ chunk_total }})</div>
+            <div class="card-body" style="max-height:600px;overflow-y:auto;">
+                {% for chunk in chunks %}
+                <div class="border-bottom pb-2 mb-2">
+                    <div class="text-body-secondary" style="font-size:.75rem;">
+                        #{{ chunk.index }} · {{ chunk.citation_label }} ·
+                        ~{{ chunk.token_estimate }} tokens
+                    </div>
+                    <div class="small" style="line-height:1.6;">{{ chunk.text|truncatechars:220 }}</div>
+                </div>
+                {% empty %}
+                <p class="text-body-secondary mb-0">No chunks yet.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

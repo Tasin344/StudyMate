@@ -1,0 +1,98 @@
+{% extends "partials/base.html" %}
+{% block title %}Create account · {{ SITE_NAME }}{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+{% block navbar %}{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="auth-card p-4 p-md-5">
+        <div class="text-center mb-4">
+            <span class="brand-mark mb-3" style="width:52px;height:52px;font-size:1.4rem;">
+                <i class="bi bi-mortarboard-fill"></i>
+            </span>
+            <h1 class="h4 fw-bold mb-1">Create your account</h1>
+            <p class="text-body-secondary mb-0">
+                Upload your course material and study with an AI tutor that cites its sources.
+            </p>
+        </div>
+
+        <form method="post" novalidate>
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+            <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+            {% endif %}
+
+            <div class="mb-3">
+                <label for="id_username" class="form-label fw-medium">Username</label>
+                <input type="text" name="username" id="id_username" class="form-control"
+                       autocomplete="username" required
+                       value="{{ form.username.value|default:'' }}">
+                {% if form.username.errors %}
+                <div class="text-danger small mt-1">{{ form.username.errors|join:", " }}</div>
+                {% endif %}
+            </div>
+
+            <div class="mb-3">
+                <label for="id_email" class="form-label fw-medium">Email</label>
+                <input type="email" name="email" id="id_email" class="form-control"
+                       autocomplete="email" required
+                       value="{{ form.email.value|default:'' }}">
+                {% if form.email.errors %}
+                <div class="text-danger small mt-1">{{ form.email.errors|join:", " }}</div>
+                {% endif %}
+            </div>
+
+            <div class="mb-3">
+                <label for="id_full_name" class="form-label fw-medium">Full name</label>
+                <input type="text" name="full_name" id="id_full_name" class="form-control"
+                       placeholder="Your full name"
+                       value="{{ form.full_name.value|default:'' }}">
+                {% if form.full_name.errors %}
+                <div class="text-danger small mt-1">{{ form.full_name.errors|join:", " }}</div>
+                {% endif %}
+            </div>
+
+            <div class="mb-3">
+                <label for="id_institution" class="form-label fw-medium">Institution <span class="text-body-secondary fw-normal">(optional)</span></label>
+                <input type="text" name="institution" id="id_institution" class="form-control"
+                       placeholder="e.g. BUBT"
+                       value="{{ form.institution.value|default:'' }}">
+            </div>
+
+            <div class="mb-3">
+                <label for="id_preferred_language" class="form-label fw-medium">Preferred language</label>
+                {{ form.preferred_language }}
+                <div class="form-text">The AI tutor will answer in this language by default.</div>
+            </div>
+
+            <div class="mb-3">
+                <label for="id_password1" class="form-label fw-medium">Password</label>
+                <input type="password" name="password1" id="id_password1" class="form-control"
+                       autocomplete="new-password" required>
+                {% if form.password1.errors %}
+                <div class="text-danger small mt-1">{{ form.password1.errors|join:", " }}</div>
+                {% endif %}
+            </div>
+
+            <div class="mb-4">
+                <label for="id_password2" class="form-label fw-medium">Confirm password</label>
+                <input type="password" name="password2" id="id_password2" class="form-control"
+                       autocomplete="new-password" required>
+                {% if form.password2.errors %}
+                <div class="text-danger small mt-1">{{ form.password2.errors|join:", " }}</div>
+                {% endif %}
+            </div>
+
+            <button type="submit" class="btn btn-primary w-100 btn-lg">
+                <i class="bi bi-person-plus me-1"></i> Create account
+            </button>
+        </form>
+
+        <p class="text-center text-body-secondary small mt-4 mb-0">
+            Already have an account?
+            <a href="{% url 'accounts:login' %}" class="fw-semibold text-decoration-none">Sign in</a>
+        </p>
+    </div>
+</div>
+{% endblock %}

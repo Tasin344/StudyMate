@@ -1,0 +1,28 @@
+{% extends "partials/base.html" %}
+{% load static %}
+{% block title %}Pomodoro · {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+<div class="course-hero mb-4">
+    <div style="position:relative;z-index:1;">
+        <div class="course-hero-code">Focus</div>
+        <h1 class="course-hero-title mb-1">Pomodoro sessions</h1>
+    </div>
+</div>
+<div class="card mb-4">
+    <div class="card-body">
+        <p class="text-body-secondary small">Use the timer on the Planner page. Completed sessions are logged here.</p>
+        {% for s in sessions %}
+        <div class="d-flex align-items-center gap-3 py-2 border-bottom">
+            <div class="flex-grow-1">
+                <div class="small fw-medium">{{ s.duration_minutes }} min{% if s.course %} · {{ s.course.code }}{% endif %}</div>
+                <div class="text-body-secondary small">{{ s.started_at|date:"M j, H:i" }}{% if s.completed %} · completed{% endif %}</div>
+            </div>
+        </div>
+        {% empty %}
+        <div class="empty-state py-3"><p class="mb-0 small">No sessions yet.</p></div>
+        {% endfor %}
+    </div>
+</div>
+<a href="{% url 'planner:home' %}" class="btn btn-outline-secondary">Back to planner</a>
+{% endblock %}

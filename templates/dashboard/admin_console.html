@@ -1,0 +1,332 @@
+{% extends "partials/base.html" %}
+{% block title %}Admin console · {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+{% comment %} ---------------- The hero: is the platform healthy? ------------------ {% endcomment %}
+<div class="course-hero mb-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div class="min-w-0">
+            <div class="course-hero-code">Platform console</div>
+            <h1 class="course-hero-title mb-1">
+                {% if health.healthy %}Everything is running{% else %}Some parts need attention{% endif %}
+            </h1>
+            <p class="text-body-secondary mb-0">
+                {{ counters|length }} headline numbers over the last {{ window_days }} days,
+                with the week before for comparison.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="status-pill status-{% if health.healthy %}ready{% else %}failed{% endif %}">
+                <i class="bi bi-{% if health.healthy %}check-circle{% else %}exclamation-triangle{% endif %}"></i>
+                {% if health.healthy %}Healthy{% else %}Degraded{% endif %}
+            </span>
+            <a href="{% url 'admin:index' %}" class="btn btn-primary">
+                <i class="bi bi-sliders me-1"></i> Manage records
+            </a>
+        </div>
+    </div>
+</div>
+
+{% comment %} ---------------- The headline numbers ---------------- {% endcomment %}
+<div class="row g-3 mb-4">
+    {% for counter in counters %}
+    <div class="col-6 col-lg-4 col-xl-2">
+        <div class="stat-card">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="stat-label">{{ counter.label }}</span>
+                <span class="stat-icon bg-{{ counter.tone }}-soft">
+                    <i class="bi bi-{{ counter.icon }}"></i>
+                </span>
+            </div>
+            <div class="stat-value">{{ counter.value }}</div>
+            <div class="text-body-secondary small d-flex align-items-center gap-1">
+                {% if counter.delta > 0 %}
+                <i class="bi bi-arrow-up-short text-success"></i>
+                <span class="text-success fw-medium">{{ counter.delta }}</span>
+                {% elif counter.delta < 0 %}
+                <i class="bi bi-arrow-down-short text-danger"></i>
+                <span class="text-danger fw-medium">{{ counter.delta_abs }}</span>
+                {% else %}
+                <i class="bi bi-dash text-body-secondary"></i>
+                {% endif %}
+                <span>new this week</span>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="row g-4">
+    <!-- Left column -->
+    <div class="col-lg-7">
+        <!-- The document pipeline -->
+        <div class="panel mb-4">
+            <div class="panel-head">
+                <span><i class="bi bi-diagram-3 me-1"></i> Document pipeline</span>
+                <span class="text-body-secondary small">
+                    {{ pipeline.pages }} pages · {{ pipeline.chunks }} chunks indexed
+                </span>
+            </div>
+            <div class="panel-body">
+                <div class="d-flex align-items-center gap-3 mb-3">
+                    <div class="progress progress-thin flex-grow-1" style="height:10px;">
+                        {% if pipeline.percent_ready %}
+                        <div class="progress-bar bg-success" style="width: {{ pipeline.percent_ready }}%"></div>
+                        {% endif %}
+                        {% if pipeline.in_flight %}
+                        <div class="progress-bar bg-warning" style="width: {% widthratio pipeline.in_flight pipeline.total 100 %}%"></div>
+                        {% endif %}
+                        {% if pipeline.failed %}
+                        <div class="progress-bar bg-danger" style="width: {% widthratio pipeline.failed pipeline.total 100 %}%"></div>
+                        {% endif %}
+                    </div>
+                    <span class="fw-semibold small text-nowrap">{{ pipeline.percent_ready }}% ready</span>
+                </div>
+
+                <div class="row g-2 small">
+                    <div class="col-6 col-md-3">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="status-pill status-ready">Ready</span>
+                            <span class="fw-semibold">{{ pipeline.counts.ready|default:0 }}</span>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="status-pill status-processing">In flight</span>
+                            <span class="fw-semibold">{{ pipeline.in_flight }}</span>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="status-pill status-failed">Failed</span>
+                            <span class="fw-semibold">{{ pipeline.failed }}</span>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="status-pill status-pending">Total</span>
+                            <span class="fw-semibold">{{ pipeline.total }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                {% if failed_documents %}
+                <hr class="my-3">
+                <div class="small fw-semibold text-danger mb-2">
+                    <i class="bi bi-exclamation-triangle me-1"></i>
+                    Material that could not be indexed
+                </div>
+                {% for document in failed_documents %}
+                <div class="d-flex align-items-start gap-2 py-1">
+                    <i class="bi bi-x-circle text-danger mt-1"></i>
+                    <div class="flex-grow-1 min-w-0">
+                        <div class="text-truncate fw-medium">{{ document.title }}</div>
+                        <div class="text-body-secondary small">
+                            {{ document.course.code }} · {{ document.owner.username }} ·
+                            {{ document.status_message|default:"No message"|truncatechars:80 }}
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+                {% endif %}
+
+                {% if stuck_documents %}
+                <hr class="my-3">
+                <div class="small fw-semibold text-warning-emphasis mb-2">
+                    <i class="bi bi-hourglass-split me-1"></i>
+                    Still in the pipeline
+                </div>
+                {% for document in stuck_documents %}
+                <div class="d-flex align-items-center gap-2 py-1 small">
+                    <i class="bi bi-clock text-warning-emphasis"></i>
+                    <span class="text-truncate">{{ document.title }}</span>
+                    <span class="text-body-secondary ms-auto text-nowrap">
+                        {{ document.progress }}% · {{ document.updated_at|timesince }} ago
+                    </span>
+                </div>
+                {% endfor %}
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- The courses with the most material -->
+        <div class="panel mb-4">
+            <div class="panel-head">
+                <span><i class="bi bi-journal-bookmark me-1"></i> Busiest courses</span>
+            </div>
+            <div class="panel-body">
+                {% for course in top_courses %}
+                <div class="d-flex align-items-center gap-3 py-2 border-bottom">
+                    <span class="course-color color-{{ course.color }}">{{ course.code|slice:":2" }}</span>
+                    <div class="flex-grow-1 min-w-0">
+                        <div class="fw-medium small text-truncate">{{ course.code }} · {{ course.title }}</div>
+                        <div class="text-body-secondary small">
+                            {{ course.owner.username }} ·
+                            {{ course.document_count }} source{{ course.document_count|pluralize }} ·
+                            {{ course.quiz_count }} quiz{{ course.quiz_count|pluralize:"es" }}
+                        </div>
+                    </div>
+                    <span class="badge-soft small text-nowrap">{{ course.session_count }} chat{{ course.session_count|pluralize }}</span>
+                </div>
+                {% empty %}
+                <p class="text-body-secondary mb-0 small">No courses yet.</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- What the platform was used for -->
+        {% if usage %}
+        <div class="panel mb-4">
+            <div class="panel-head">
+                <span><i class="bi bi-activity me-1"></i> What the platform was used for</span>
+                <span class="text-body-secondary small">last 30 days</span>
+            </div>
+            <div class="panel-body">
+                {% for entry in usage %}
+                <div class="topic-row">
+                    <span class="small flex-shrink-1" style="min-width:170px;">{{ entry.label }}</span>
+                    <div class="topic-bar">
+                        <div class="progress progress-thin">
+                            <div class="progress-bar {% if forloop.counter0 == 0 %}bg-primary{% else %}bg-primary-soft{% endif %}"
+                                 style="width: {% widthratio entry.count usage.0.count 100 %}%"></div>
+                        </div>
+                    </div>
+                    <span class="small fw-semibold" style="width:44px;text-align:right;">{{ entry.count }}</span>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Right column -->
+    <div class="col-lg-5">
+        <!-- The health of the pieces -->
+        <div class="panel mb-4">
+            <div class="panel-head">
+                <span><i class="bi bi-heart-pulse me-1"></i> System health</span>
+                <a href="{% url 'health' %}" class="small text-body-secondary">health endpoint</a>
+            </div>
+            <div class="panel-body">
+                {% for check in health.checks %}
+                <div class="d-flex align-items-center gap-2 py-2 border-bottom">
+                    <span class="stat-icon bg-{% if check.state == 'ok' %}emerald{% elif check.state == 'error' or check.state == 'slow' %}rose{% else %}amber{% endif %}-soft">
+                        <i class="bi bi-{{ check.icon }}"></i>
+                    </span>
+                    <div class="flex-grow-1 min-w-0">
+                        <div class="fw-medium small">{{ check.label }}</div>
+                        <div class="text-body-secondary small">{{ check.detail }}</div>
+                    </div>
+                    <span class="status-pill status-{% if check.state == 'ok' %}ready{% elif check.state == 'error' or check.state == 'slow' %}failed{% else %}pending{% endif %}">
+                        {{ check.state }}
+                    </span>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- The refusal rate -->
+        <div class="panel mb-4">
+            <div class="panel-head">
+                <span><i class="bi bi-shield-check me-1"></i> Grounded answers</span>
+                <span class="text-body-secondary small">last 30 days</span>
+            </div>
+            <div class="panel-body">
+                <div class="d-flex align-items-center gap-3 mb-3">
+                    <div class="flex-grow-1">
+                        <div class="fs-3 fw-bold">{{ refusals.percent_refused }}%</div>
+                        <div class="text-body-secondary small">
+                            of {{ refusals.answers }} answer{{ refusals.answers|pluralize }} were
+                            refused as <em>not found in the material</em>
+                        </div>
+                    </div>
+                </div>
+                <div class="progress progress-thin">
+                    <div class="progress-bar bg-warning" style="width: {{ refusals.percent_refused }}%"></div>
+                </div>
+                <div class="text-body-secondary small mt-2">
+                    {{ refusals.web_source }} answer{{ refusals.web_source|pluralize }} came from
+                    labelled web sources.
+                </div>
+            </div>
+        </div>
+
+        <!-- The students who used it most -->
+        <div class="panel mb-4">
+            <div class="panel-head">
+                <span><i class="bi bi-people me-1"></i> Most active students</span>
+            </div>
+            <div class="panel-body">
+                {% for entry in top_students %}
+                <div class="d-flex align-items-center gap-2 py-2 border-bottom">
+                    <span class="avatar avatar-sm">{{ entry.user.display_name|first|upper }}</span>
+                    <div class="flex-grow-1 min-w-0">
+                        <div class="fw-medium small text-truncate">{{ entry.user.display_name }}</div>
+                        <div class="text-body-secondary small">
+                            {{ entry.questions }} question{{ entry.questions|pluralize }} in all ·
+                            {{ entry.courses }} course{{ entry.courses|pluralize }}
+                            {% if entry.last_seen %}· active {{ entry.last_seen|date:"d M" }}{% endif %}
+                        </div>
+                    </div>
+                    <span class="badge-soft small text-nowrap">{{ entry.recent_questions }} this week</span>
+                </div>
+                {% empty %}
+                <p class="text-body-secondary mb-0 small">No questions have been asked yet.</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- The newest accounts -->
+        <div class="panel mb-4">
+            <div class="panel-head">
+                <span><i class="bi bi-person-plus me-1"></i> Newest students</span>
+            </div>
+            <div class="panel-body">
+                {% for student in recent_students %}
+                <div class="d-flex align-items-center gap-2 py-2 border-bottom">
+                    <span class="avatar avatar-sm">{{ student.display_name|first|upper }}</span>
+                    <div class="flex-grow-1 min-w-0">
+                        <div class="fw-medium small text-truncate">{{ student.display_name }}</div>
+                        <div class="text-body-secondary small">
+                            joined {{ student.date_joined|date:"d M Y" }}
+                            {% if student.institution %}· {{ student.institution }}{% endif %}
+                        </div>
+                    </div>
+                </div>
+                {% empty %}
+                <p class="text-body-secondary mb-0 small">No students yet.</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Straight to the record editors -->
+        <div class="panel mb-4">
+            <div class="panel-head">
+                <span><i class="bi bi-sliders me-1"></i> Manage</span>
+            </div>
+            <div class="panel-body">
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="{% url 'admin:accounts_user_changelist' %}" class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-people me-1"></i> Students
+                    </a>
+                    <a href="{% url 'admin:courses_course_changelist' %}" class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-journal-bookmark me-1"></i> Courses
+                    </a>
+                    <a href="{% url 'admin:documents_document_changelist' %}" class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-file-earmark-text me-1"></i> Sources
+                    </a>
+                    <a href="{% url 'admin:quizzes_quiz_changelist' %}" class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-patch-question me-1"></i> Quizzes
+                    </a>
+                    <a href="{% url 'admin:core_usageevent_changelist' %}" class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-activity me-1"></i> Activity log
+                    </a>
+                    <a href="{% url 'health' %}" class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-heart-pulse me-1"></i> Health
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

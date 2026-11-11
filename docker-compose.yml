@@ -1,0 +1,171 @@
+# StudyMate AI - production compose file.
+#
+#   cp .env.production.example .env    # then fill in the real values
+#   docker compose up -d --build
+#
+# The services:
+#
+#   db      MySQL 8.  The only place the data is kept.
+#   redis   The cache - and therefore the rate limit counters - and the
+#           Celery broker.  Both the web container and the worker need it.
+#   web     gunicorn serving the Django application.  It runs the database
+#           migrations before it starts serving.
+#   worker  The Celery worker that extracts, chunks and embeds the uploaded
+#           documents.  The tasks it runs are "documents.process_document"
+#           and "documents.cleanup_orphan_vectors".
+#
+# The web container and the worker share the vector store and the uploads
+# through named volumes: the ChromaDB collection has to be the same
+# collection for both of them, and an uploaded file has to be readable by
+# the worker that processes it.  The application guards the vector store
+# with a cross-process lock, so only one of them writes to it at a time.
+
+name: studymate
+
+# --------------------------------------------------------------------------
+# The settings both application containers share.
+# --------------------------------------------------------------------------
+x-app-environment: &app-environment
+  # --- Django ---
+  DJANGO_DEBUG: "0"
+  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is missing - copy .env.production.example to .env and fill it in}
+  DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
+  DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:8000}
+  # Turn this on once TLS is terminated in front of the application.
+  DJANGO_SECURE_SSL_REDIRECT: ${DJANGO_SECURE_SSL_REDIRECT:-0}
+  DJANGO_SECURE_HSTS_SECONDS: ${DJANGO_SECURE_HSTS_SECONDS:-0}
+  TIME_ZONE: ${TIME_ZONE:-Asia/Dhaka}
+
+  # --- Database ---
+  USE_MYSQL: "1"
+  DB_HOST: db
+  DB_PORT: "3306"
+  DB_NAME: ${DB_NAME:-studymate}
+  DB_USER: ${DB_USER:-studymate}
+  DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is missing - copy .env.production.example to .env and fill it in}
+
+  # --- Redis, the cache and the Celery broker ---
+  REDIS_URL: redis://redis:6379/0
+  CACHE_USE_REDIS: "1"
+  CELERY_USE_BROKER: "1"
+
+  # --- Vector store ---
+  CHROMA_DIR: /app/chroma_data
+  CHROMA_COLLECTION: ${CHROMA_COLLECTION:-studymate}
+
+  # --- Gunicorn ---
+  GUNICORN_WORKERS: ${GUNICORN_WORKERS:-3}
+  GUNICORN_THREADS: ${GUNICORN_THREADS:-2}
+  GUNICORN_TIMEOUT: ${GUNICORN_TIMEOUT:-120}
+  GUNICORN_MAX_REQUESTS: ${GUNICORN_MAX_REQUESTS:-1000}
+  GUNICORN_MAX_REQUESTS_JITTER: ${GUNICORN_MAX_REQUESTS_JITTER:-100}
+
+# --------------------------------------------------------------------------
+# The image and the volumes both application containers share.
+# --------------------------------------------------------------------------
+x-app-service: &app-service
+  build:
+    context: .
+    dockerfile: Dockerfile
+  image: studymate-web:latest
+  restart: unless-stopped
+  env_file:
+    - .env
+  environment: *app-environment
+  volumes:
+    # The ChromaDB collection.  It has to be the same directory for the web
+    # container and the worker.
+    - chroma_data:/app/chroma_data
+    # The uploaded study material.  It is deliberately outside MEDIA_ROOT,
+    # so it is only reachable through the authenticated download views.
+    - uploads_data:/app/private_uploads
+
+services:
+  # ------------------------------------------------------------------------
+  # MySQL
+  # ------------------------------------------------------------------------
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-authentication-plugin=mysql_native_password
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-studymate}
+      MYSQL_USER: ${DB_USER:-studymate}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is missing - copy .env.production.example to .env and fill it in}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD is missing - copy .env.production.example to .env and fill it in}
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  # ------------------------------------------------------------------------
+  # Redis - the cache with the rate limit counters, and the Celery broker
+  # ------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  # ------------------------------------------------------------------------
+  # The web application
+  # ------------------------------------------------------------------------
+  web:
+    <<: *app-service
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # ------------------------------------------------------------------------
+  # The Celery worker
+  # ------------------------------------------------------------------------
+  worker:
+    <<: *app-service
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # The entry point only migrates the database for the web container, so
+    # the worker does not race it for the migration lock.
+    command: ["celery", "-A", "studymate", "worker", "--loglevel=info"]
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A studymate inspect ping --timeout=5 | grep -q pong"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  # The MySQL data directory.
+  db_data:
+  # The Redis append-only file.
+  redis_data:
+  # The ChromaDB vector store.
+  chroma_data:
+  # The uploaded study material.
+  uploads_data:

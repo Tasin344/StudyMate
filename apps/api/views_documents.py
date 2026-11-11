@@ -1,0 +1,367 @@
+"""Document upload, listing, status and deletion endpoints."""
+
+from __future__ import annotations
+
+import logging
+
+import requests
+
+from django.conf import settings
+from django.core.files.storage import default_storage
+from django.db.models import Q
+from django.http import FileResponse
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+
+from apps.core.models import UsageEvent
+from apps.courses.models import Course
+from apps.documents.models import Chunk, Document, DocumentPage
+from apps.documents.validators import (
+    UploadValidationError,
+    validate_upload,
+)
+
+from apps.documents.views import _sanitize_filename
+from .permissions import IsOwnerOrAdmin
+from .serializers import (
+    ChunkSerializer,
+    DocumentPageSerializer,
+    DocumentSerializer,
+    DocumentUploadSerializer,
+)
+from .throttling import AIRateLimitThrottle, UploadRateThrottle
+
+from apps.documents.youtube import extract_video_id, fetch_youtube_transcript
+
+logger = logging.getLogger("studymate.api")
+
+
+class DocumentViewSet(viewsets.ReadOnlyModelViewSet):
+    """List, inspect and delete the signed-in user's documents."""
+
+    serializer_class = DocumentSerializer
+    permission_classes = [IsAuthenticated, IsOwnerOrAdmin]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def get_queryset(self):
+        queryset = Document.objects.filter(owner=self.request.user).select_related("course")
+
+        course_id = self.request.query_params.get("course")
+        if course_id:
+            queryset = queryset.filter(course_id=course_id)
+
+        status_param = self.request.query_params.get("status")
+        if status_param:
+            queryset = queryset.filter(status=status_param)
+
+        search = self.request.query_params.get("search")
+        if search:
+            queryset = queryset.filter(
+                Q(title__icontains=search) | Q(original_filename__icontains=search)
+            )
+
+        return queryset
+
+    @action(detail=False, methods=["post"], throttle_classes=[UploadRateThrottle])
+    def upload(self, request):
+        """Upload a study material and queue it for processing."""
+        serializer = DocumentUploadSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+
+        uploaded = serializer.validated_data["file"]
+        course = serializer.validated_data["course"]
+        title = (serializer.validated_data.get("title") or "").strip()
+
+        # Validate the upload from the uploaded file object itself, using
+        # only the storage API (no local filesystem path), so the same code
+        # works with remote storage backends such as S3.
+        try:
+            validated = validate_upload(uploaded, uploaded.name, uploaded.size)
+        except UploadValidationError as exc:
+            return Response(
+                {"error": {"code": "invalid_upload", "message": str(exc)}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except Exception:
+            raise
+
+        uploaded.seek(0)
+
+        # Move the validated file into its permanent place.
+        final_name = default_storage.save(
+            f"documents/{course.owner_id}/{validated.safe_name}", uploaded
+        )
+
+        size = uploaded.size
+
+        from django.db import transaction
+
+        try:
+            with transaction.atomic():
+                document = Document.objects.create(
+                    owner=request.user,
+                    course=course,
+                    title=title or validated.safe_name,
+                    original_filename=validated.safe_name,
+                    file=final_name,
+                    file_type=validated.file_type,
+                    file_size=size,
+                    status=Document.Status.PENDING,
+                )
+
+                UsageEvent.objects.create(
+                    user=request.user,
+                    course=course,
+                    event_type=UsageEvent.EventType.DOCUMENT_UPLOAD,
+                    description=f"Uploaded '{document.title}'",
+                )
+        except Exception:
+            default_storage.delete(final_name)
+            raise
+
+        # Queue the background processing job.
+        _enqueue_processing(document)
+
+        return Response(
+            DocumentSerializer(document).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(detail=False, methods=["post"], url_path="youtube", throttle_classes=[AIRateLimitThrottle])
+    def youtube(self, request):
+        """Fetch a YouTube transcript and turn it into a document."""
+        url = (
+            request.data.get("url")
+            or request.data.get("youtube_url")
+            or request.data.get("video_url")
+            or request.data.get("link")
+            or ""
+        )
+        url = str(url).strip()
+        course_id = (
+            request.data.get("course")
+            or request.data.get("course_id")
+            or request.data.get("courseId")
+        )
+        title = (request.data.get("title") or "").strip()
+
+        try:
+            course = Course.objects.get(pk=course_id, owner=request.user)
+        except (Course.DoesNotExist, ValueError, TypeError):
+            return Response(
+                {"error": {"code": "invalid_course", "message": "Choose a valid course."}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not url:
+            return Response(
+                {"error": {"code": "invalid_url", "message": "A YouTube URL is required."}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            video_id = extract_video_id(url)
+            transcript = fetch_youtube_transcript(url)
+        except Exception as exc:  # noqa: BLE001
+            return Response(
+                {"error": {"code": "transcript_failed", "message": str(exc)}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not (transcript or "").strip():
+            return Response(
+                {"error": {"code": "empty_transcript", "message": "No transcript found."}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        from django.core.files.base import ContentFile
+
+        safe_name = f"youtube-{video_id}.txt"
+        content = f"Source: {url}\nTitle: {title or video_id}\n\n{transcript}"
+        rel_path = default_storage.save(
+            f"documents/{request.user.id}/{safe_name}",
+            ContentFile(content.encode("utf-8")),
+        )
+
+        size = len(content.encode("utf-8"))
+        document = Document.objects.create(
+            owner=request.user,
+            course=course,
+            title=(title or f"YouTube transcript ({video_id})")[:255],
+            original_filename=safe_name,
+            file=rel_path,
+            file_type=Document.FileType.TXT,
+            file_size=size,
+            status=Document.Status.PENDING,
+        )
+
+        try:
+            _enqueue_processing(document)
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("Enqueue failed for YouTube document %s", document.id)
+            try:
+                from apps.documents.tasks import process_document_task
+
+                process_document_task(str(document.id))
+            except Exception as exc2:  # noqa: BLE001
+                logger.exception("Inline processing failed for YouTube document %s", document.id)
+                try:
+                    document.mark_failed(f"Processing failed: {exc2}")
+                except Exception:  # noqa: BLE001
+                    pass
+
+        return Response(
+            DocumentSerializer(document).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(detail=True, methods=["get"])
+    def status(self, request, pk=None):
+        """Poll the processing status of a document."""
+        document = self.get_object()
+        return Response(
+            {
+                "id": str(document.id),
+                "status": document.status,
+                "status_display": document.get_status_display(),
+                "status_message": document.status_message,
+                "progress": document.progress,
+                "page_count": document.page_count,
+                "chunk_count": document.chunk_count,
+                "embedded": document.embedded,
+                "summary": document.summary,
+                "key_terms": document.key_terms,
+                }
+        )
+
+    @action(detail=True, methods=["get"])
+    def pages(self, request, pk=None):
+        """The extracted text of every page, for citation preview."""
+        document = self.get_object()
+        queryset = DocumentPage.objects.filter(document=document)
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            return self.get_paginated_response(DocumentPageSerializer(page, many=True).data)
+        return Response(DocumentPageSerializer(queryset, many=True).data)
+
+    @action(detail=True, methods=["get"], url_path="chunks")
+    def chunks(self, request, pk=None):
+        """The stored chunks of a document."""
+        document = self.get_object()
+        queryset = Chunk.objects.filter(document=document)
+        page = request.query_params.get("page")
+        if page:
+            queryset = queryset.filter(page_number=page)
+        chunk_page = self.paginate_queryset(queryset)
+        if chunk_page is not None:
+            return self.get_paginated_response(ChunkSerializer(chunk_page, many=True).data)
+        return Response(ChunkSerializer(queryset, many=True).data)
+
+    @action(detail=True, methods=["delete"])
+    def remove(self, request, pk=None):
+        """Delete a document, its chunks and its vectors."""
+        document = self.get_object()
+
+        course = document.course
+        title = document.title
+
+        # Remove the vectors before the row, so a failure leaves the record
+        # in place and the cleanup job can retry it.
+        from apps.documents.services import DocumentIndexer
+        import logging
+
+        vectors_removed = False
+        try:
+            DocumentIndexer().remove_from_index(document)
+            vectors_removed = True
+        except Exception:  # noqa: BLE001
+            logging.getLogger("studymate.api").warning(
+                "Could not remove document %s from index", document.id, exc_info=True
+            )
+
+        # The post_delete signal also removes vectors; mark them as already
+        # removed so cleanup is not performed twice - but only when the
+        # explicit removal above actually succeeded, so a failure leaves the
+        # signal free to retry.
+        if vectors_removed:
+            document._vectors_removed = True
+        document.delete()
+
+        try:
+            UsageEvent.objects.create(
+                user=request.user,
+                course=course,
+                event_type=UsageEvent.EventType.DOCUMENT_DELETED,
+                description=f"Deleted '{title}'",
+            )
+        except Exception:  # noqa: BLE001
+            logger.warning("Could not record document-deleted usage event", exc_info=True)
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=["get"], url_path="download")
+    def download(self, request, pk=None):
+        """Download the original file."""
+        document = self.get_object()
+        if not document.file:
+            return Response(
+                {"error": {"code": "not_found", "message": "The file is missing."}},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        try:
+            handle = document.file.open("rb")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Could not open document %s for download: %s", document.id, exc)
+            return Response(
+                {"error": {"code": "not_found", "message": "The file is missing."}},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        response = FileResponse(
+            handle, as_attachment=True, filename=_sanitize_filename(document.original_filename)
+        )
+        return response
+
+
+def _enqueue_processing(document) -> None:
+    """Queue the document processing task.
+
+    Falls back to running inline when Celery is eager, when the broker is
+    disabled, or when no broker is reachable, so an upload always makes
+    progress.
+    """
+    from apps.documents.tasks import process_document_task
+
+    if not settings.CELERY_USE_BROKER or settings.CELERY_TASK_ALWAYS_EAGER:
+        _process_inline(document, process_document_task)
+        return
+
+    try:
+        process_document_task.delay(str(document.id))
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(
+            "Could not queue processing for document %s (%s); running inline.",
+            document.id, exc,
+        )
+        _process_inline(document, process_document_task)
+
+
+def _process_inline(document, task) -> None:
+    """Run the processing task in the current process."""
+    try:
+        task(str(document.id))
+    except Exception:  # noqa: BLE001
+        logger.exception("Inline processing failed for %s", document.id)
+        refreshed = False
+        try:
+            document.refresh_from_db()
+            refreshed = True
+        except Exception:  # noqa: BLE001
+            pass
+        from apps.documents.models import Document as DocumentModel
+
+        if refreshed and document.status != DocumentModel.Status.FAILED:
+            document.mark_failed("The document could not be processed.")

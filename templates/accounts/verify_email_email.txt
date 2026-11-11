@@ -1,0 +1,13 @@
+{% autoescape off %}Hello {{ user.display_name }},
+
+Welcome to StudyMate AI.
+
+Confirm that this is your email address by opening the link below:
+
+{{ verify_url }}
+
+If you did not create a StudyMate AI account, you can ignore this message and nothing will happen.
+
+Thanks,
+The StudyMate AI team
+{% endautoescape %}

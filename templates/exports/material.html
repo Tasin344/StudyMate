@@ -1,0 +1,207 @@
+{% extends "partials/base.html" %}
+{% load static %}
+{% load sm_extras %}
+{% block title %}Material{% if selected_course %} · {{ selected_course.code }}{% endif %} · {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-1">Material</h1>
+        <p class="text-body-secondary mb-0">
+            {% if selected_course %}
+            Everything the AI has generated from <strong>{{ selected_course.code }} — {{ selected_course.title }}</strong>.
+            {% else %}
+            Everything you have generated, across every course.
+            {% endif %}
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <div class="btn-group">
+            <a href="{% url 'exports:notes' 'pdf' %}{% if selected_course %}?course={{ selected_course.id }}{% endif %}"
+               class="btn btn-outline-secondary btn-sm" title="Export your saved notes as a PDF">
+                <i class="bi bi-file-earmark-pdf me-1"></i>PDF
+            </a>
+            <a href="{% url 'exports:notes' 'docx' %}{% if selected_course %}?course={{ selected_course.id }}{% endif %}"
+               class="btn btn-outline-secondary btn-sm" title="Export your saved notes as a Word document">
+                <i class="bi bi-file-earmark-word me-1"></i>DOCX
+            </a>
+        </div>
+        <a href="{% if selected_course %}{% url 'courses:detail' selected_course.id %}{% else %}{% url 'courses:list' %}{% endif %}"
+           class="btn btn-primary btn-sm">
+            <i class="bi bi-magic me-1"></i> Generate more
+        </a>
+    </div>
+</div>
+
+{% comment %} ---------------- The course this material belongs to ---------------- {% endcomment %}
+{% if courses %}
+<div class="course-pills mb-4" role="group" aria-label="Choose a course">
+    <a class="course-pill {% if not selected_course %}active{% endif %}"
+       href="{% url 'exports:material' %}?course=all{% if kind %}&kind={{ kind }}{% endif %}">
+        <i class="bi bi-collection"></i>
+        <span>All courses</span>
+    </a>
+    {% for course in courses %}
+    <a class="course-pill {% if selected_course and selected_course.id == course.id %}active{% endif %}"
+       href="{% url 'exports:material' %}?course={{ course.id }}{% if kind %}&kind={{ kind }}{% endif %}">
+        <span class="course-color course-color-xs color-{{ course.color }}">{{ course.code|slice:":2" }}</span>
+        <span class="course-pill-code">{{ course.code }}</span>
+        <span class="course-pill-count">{{ course.artifact_count }}</span>
+    </a>
+    {% endfor %}
+</div>
+{% endif %}
+
+{% comment %} ---------------- The filters ---------------- {% endcomment %}
+<div class="filter-chips mb-4" role="group" aria-label="Filter the material">
+    <a class="filter-chip {% if not kind %}active{% endif %}"
+       href="{% url 'exports:material' %}{% if selected_course %}?course={{ selected_course.id }}{% endif %}">
+        Everything
+        <span class="filter-chip-count">{{ total_artifacts|add:total_notes }}</span>
+    </a>
+    {% for key, label in kinds %}
+    {% with chip_count=counts|get_item:key %}
+    {% if chip_count or kind == key %}
+    <a class="filter-chip {% if kind == key %}active{% endif %}"
+       href="{% url 'exports:material' %}?kind={{ key }}{% if selected_course %}&course={{ selected_course.id }}{% endif %}">
+        {{ label }}
+        <span class="filter-chip-count">{{ chip_count|default:0 }}</span>
+    </a>
+    {% endif %}
+    {% endwith %}
+    {% endfor %}
+</div>
+
+{% if artifacts or notes %}
+<div class="row g-3">
+    {% for artifact in artifacts %}
+    <div class="col-md-6 col-xl-4">
+        <article class="card material-card h-100">
+            <div class="card-body d-flex flex-column">
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <span class="stat-icon bg-{% if artifact.kind == 'summary' %}primary{% elif artifact.kind == 'glossary' %}teal{% elif artifact.kind == 'viva' %}amber{% else %}rose{% endif %}-soft">
+                        <i class="bi bi-{% if artifact.kind == 'summary' %}card-text{% elif artifact.kind == 'glossary' %}journal-text{% elif artifact.kind == 'viva' %}mic{% else %}pencil-square{% endif %}"></i>
+                    </span>
+                    <span class="badge-soft small">{{ artifact.get_kind_display }}</span>
+                    {% if not selected_course %}
+                    <span class="badge-soft small ms-auto">{{ artifact.course.code }}</span>
+                    {% endif %}
+                </div>
+
+                <h2 class="h6 fw-bold material-card-title">{{ artifact.title }}</h2>
+
+                <p class="text-body-secondary small mb-3 material-card-preview">
+                    {{ artifact.text|truncatewords:38 }}
+                </p>
+
+                {% if artifact.source_documents.exists %}
+                <p class="small text-body-secondary mb-3">
+                    <i class="bi bi-files me-1"></i>
+                    {% for document in artifact.source_documents.all %}{{ document.title }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                </p>
+                {% endif %}
+
+                <div class="mt-auto d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-outline-primary btn-sm flex-grow-1"
+                            data-view-artifact="{{ artifact.id }}">
+                        <i class="bi bi-eye me-1" aria-hidden="true"></i> View
+                    </button>
+                    <div class="btn-group">
+                        <a href="{% url 'exports:artifact' artifact.id 'pdf' %}" class="btn btn-outline-secondary btn-sm"
+                           title="Download PDF" aria-label="Download {{ artifact.title }} as PDF">
+                            <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
+                        </a>
+                        <a href="{% url 'exports:artifact' artifact.id 'docx' %}" class="btn btn-outline-secondary btn-sm"
+                           title="Download DOCX" aria-label="Download {{ artifact.title }} as DOCX">
+                            <i class="bi bi-file-earmark-word" aria-hidden="true"></i>
+                        </a>
+                    </div>
+                    <span class="text-body-secondary small text-nowrap">{{ artifact.created_at|date:"d M" }}</span>
+                </div>
+            </div>
+        </article>
+    </div>
+    {% endfor %}
+
+    {% for note in notes %}
+    <div class="col-md-6 col-xl-4">
+        <article class="card material-card h-100">
+            <div class="card-body d-flex flex-column">
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <span class="stat-icon bg-teal-soft"><i class="bi bi-bookmark"></i></span>
+                    <span class="badge-soft small">Saved note</span>
+                    {% if not selected_course %}
+                    <span class="badge-soft small ms-auto">{{ note.course.code }}</span>
+                    {% endif %}
+                </div>
+
+                <h2 class="h6 fw-bold material-card-title">{{ note.title }}</h2>
+                <p class="text-body-secondary small mb-3 material-card-preview">{{ note.body|truncatewords:38 }}</p>
+
+                <div class="mt-auto d-flex align-items-center gap-2">
+                    <span class="text-body-secondary small">
+                        <i class="bi bi-clock me-1"></i>Saved {{ note.created_at|timesince }} ago
+                    </span>
+                    <button type="button" class="btn btn-outline-primary btn-sm ms-auto"
+                            data-view-note="{{ note.id }}">
+                        <i class="bi bi-eye me-1" aria-hidden="true"></i> View
+                    </button>
+                </div>
+            </div>
+        </article>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="card">
+    <div class="empty-state">
+        <i class="bi bi-stars"></i>
+        <h2 class="h5 fw-semibold mb-2">
+            {% if kind %}Nothing of this kind yet{% else %}No material yet{% endif %}
+        </h2>
+        <p class="mb-3">
+            {% if selected_course %}
+            Open <strong>{{ selected_course.code }}</strong> and generate a summary, a glossary, a viva
+            set or a quiz from its material.
+            {% else %}
+            Open a course and generate a summary, a glossary, a viva set or a quiz from its material.
+            {% endif %}
+        </p>
+        <a href="{% url 'courses:list' %}" class="btn btn-primary">Go to your courses</a>
+    </div>
+</div>
+{% endif %}
+
+{% if selected_course and quizzes %}
+<div class="card mt-4">
+    <div class="card-header d-flex align-items-center justify-content-between">
+        <span><i class="bi bi-patch-question me-1"></i> Quizzes in {{ selected_course.code }}</span>
+        <a href="{% url 'quizzes:list' %}" class="btn btn-sm btn-outline-secondary">All quizzes</a>
+    </div>
+    <div class="card-body">
+        {% for quiz in quizzes %}
+        <div class="d-flex align-items-center gap-3 py-2 border-bottom">
+            <div class="flex-grow-1 min-w-0">
+                <a href="{% url 'quizzes:detail' quiz.id %}" class="fw-medium text-decoration-none">{{ quiz.title }}</a>
+                <div class="text-body-secondary small">
+                    {{ quiz.question_total }} questions · {{ quiz.get_difficulty_display }}
+                </div>
+            </div>
+            <a href="{% url 'quizzes:take' quiz.id %}" class="btn btn-sm btn-outline-primary">Take</a>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script nonce="{{ request.csp_nonce }}">
+window.SM_ARTIFACTS = {
+    listUrl: "{% url 'api:artifact-list' %}",
+    noteUrl: "{% url 'api:note-list' %}",
+    saveNoteUrl: "{% url 'api:note-from-artifact' %}"
+};
+</script>
+<script src="{% static 'js/artifacts.js' %}"></script>
+{% endblock %}

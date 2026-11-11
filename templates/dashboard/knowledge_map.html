@@ -1,0 +1,68 @@
+{% extends "partials/base.html" %}
+{% load static %}
+{% block title %}Knowledge map · {{ SITE_NAME }}{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js" defer></script>
+{% endblock %}
+
+{% block content %}
+<div class="course-hero mb-4">
+    <div style="position:relative;z-index:1;">
+        <div class="course-hero-code">Knowledge map</div>
+        <h1 class="course-hero-title mb-1">Your knowledge graph</h1>
+        <p class="text-body-secondary mb-0">Courses, topics and documents — connected.</p>
+    </div>
+</div>
+<div class="card" style="height:60vh;min-height:400px;">
+    <svg id="kmap" width="100%" height="100%"></svg>
+</div>
+<p class="text-body-secondary small mt-2">Drag nodes to rearrange. Scroll to zoom.</p>
+
+{{ nodes|json_script:"kmap-nodes" }}
+{{ links|json_script:"kmap-links" }}
+<script nonce="{{ request.csp_nonce }}">
+window.addEventListener('load', function(){
+  if (!window.d3) return;
+  const nodes = JSON.parse(document.getElementById('kmap-nodes').textContent);
+  const links = JSON.parse(document.getElementById('kmap-links').textContent);
+  const svg = d3.select('#kmap');
+  const width = svg.node().clientWidth;
+  const height = svg.node().clientHeight;
+  const g = svg.append('g');
+  svg.call(d3.zoom().on('zoom', (e) => g.attr('transform', e.transform)));
+
+  const color = {course:'#c2410c', topic:'#0f766e', document:'#7c3aed'};
+  const sim = d3.forceSimulation(nodes)
+    .force('link', d3.forceLink(links).id(d=>d.id).distance(80))
+    .force('charge', d3.forceManyBody().strength(-200))
+    .force('center', d3.forceCenter(width/2, height/2))
+    .force('collide', d3.forceCollide().radius(d=>d.size+6));
+
+  const link = g.append('g').selectAll('line').data(links).enter().append('line')
+    .attr('stroke', 'rgba(0,0,0,0.15)').attr('stroke-width', 1);
+
+  const node = g.append('g').selectAll('g').data(nodes).enter().append('g')
+    .call(d3.drag()
+      .on('start', (e,d)=>{ if(!e.active) sim.alphaTarget(0.3).restart(); d.fx=d.x; d.fy=d.y; })
+      .on('drag', (e,d)=>{ d.fx=e.x; d.fy=e.y; })
+      .on('end', (e,d)=>{ if(!e.active) sim.alphaTarget(0); d.fx=null; d.fy=null; }));
+
+  node.append('circle')
+    .attr('r', d=>d.size)
+    .attr('fill', d=>color[d.group]||'#666')
+    .attr('stroke', '#fff').attr('stroke-width', 1.5);
+
+  node.append('text')
+    .text(d=>d.label)
+    .attr('x', d=>d.size+4).attr('y', 4)
+    .attr('font-size', 11).attr('fill', 'currentColor');
+
+  sim.on('tick', () => {
+    link.attr('x1', d=>d.source.x).attr('y1', d=>d.source.y)
+        .attr('x2', d=>d.target.x).attr('y2', d=>d.target.y);
+    node.attr('transform', d=>`translate(${d.x},${d.y})`);
+  });
+});
+</script>
+{% endblock %}

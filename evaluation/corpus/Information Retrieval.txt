@@ -1,0 +1,15 @@
+A search engine that only looks for the exact words of a query is called a lexical search engine, and its classic structure is the inverted index: a table that maps every term of the collection to the list of documents it appears in, together with where in the document it appears. Querying the index is then a matter of intersecting the posting lists of the query terms.
+
+Before the text is indexed it is tokenised into terms. Stop words such as "the" and "of" carry no meaning and are usually removed, and words are often reduced to a stem or a lemma so that "running", "runs" and "ran" are treated as one term. Stemming improves the recall of a lexical search, at the price of a lower precision, because the terms no longer match what the document really said.
+
+The ranking function of a classical search engine is usually TF-IDF. The term frequency counts how often a term appears in a document, the inverse document frequency counts how rare the term is in the whole collection, and the two are multiplied, so a term that is frequent in a document but rare in the collection counts for a lot.
+
+The vector space model treats every document as a vector of its term weights and every query as a vector in the same space. The score of a document is the cosine similarity between the two vectors. Cosine is used rather than the dot product because the length of a document would otherwise dominate the score, and two passages that say the same thing in different lengths should score the same.
+
+Precision is the share of the retrieved documents that are relevant, recall is the share of the relevant documents that were retrieved, and F1 is their harmonic mean. A system that retrieves little has high precision and low recall, a system that retrieves a lot has the opposite, and the F1 measure punishes both extremes. Changing the number of retrieved passages moves the system along this trade-off.
+
+A test collection is a fixed set of documents, a fixed set of queries and the judgments of which documents are relevant to which query. A retrieval system is measured by running the queries against the collection and comparing the result with the judgments, which is what makes the numbers of two systems comparable at all.
+
+Semantic retrieval replaces the words with vectors. It finds a passage that talks about the same thing even when it shares no word with the question, which lexical search cannot do, but it is worse at the exact match a student often wants, such as a formula, a name or a course code. Hybrid search runs both and merges the two lists, which usually costs more than it gains unless the two are weighted carefully.
+
+Ranked results are measured differently from a plain list. The mean reciprocal rank looks at the position of the first relevant result, which is what matters when the student reads the first hit. NDCG adds the position of every relevant result and discounts the ones further down the list, so that a system that puts all the relevant passages at the top beats a system that buries them.

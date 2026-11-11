@@ -1,0 +1,52 @@
+{% extends "partials/base.html" %}
+{% load static %}
+{% block title %}Upload · {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+        <div class="d-flex align-items-center gap-2 mb-4">
+            <a href="{% url 'documents:list' %}" class="btn btn-outline-secondary btn-sm"
+               aria-label="Back to documents">
+                <i class="bi bi-arrow-left"></i>
+            </a>
+            <h1 class="h4 fw-bold mb-0">Upload study material</h1>
+        </div>
+
+        <div class="card">
+            <div class="card-body">
+                <div class="mb-3">
+                    <label for="course" class="form-label fw-medium">Course</label>
+                    <select id="course" class="form-select">
+                        {% for course in courses %}
+                        <option value="{{ course.id }}">{{ course.code }} — {{ course.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-text">The document is indexed for this course only.</div>
+                </div>
+
+                <div class="drop-zone" id="dropZone" role="button" tabindex="0">
+                    <i class="bi bi-file-earmark-arrow-up fs-2 d-block mb-2 text-body-secondary"></i>
+                    <p class="mb-1 fw-medium">Drop a file here or click to choose</p>
+                    <p class="text-body-secondary small mb-0">
+                        PDF, DOCX, PPTX or TXT · up to {{ MAX_UPLOAD_MB }} MB
+                    </p>
+                </div>
+                <input type="file" id="fileInput" class="d-none" accept=".pdf,.docx,.pptx,.txt"
+                       aria-label="Choose a file to upload">
+                <div id="uploadResult" class="mt-3"></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script nonce="{{ request.csp_nonce }}">
+window.SM_UPLOAD = {
+    uploadUrl: "{% url 'api:document-upload' %}",
+    listUrl: "{% url 'documents:list' %}"
+};
+</script>
+<script src="{% static 'js/upload.js' %}"></script>
+{% endblock %}

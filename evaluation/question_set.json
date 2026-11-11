@@ -1,0 +1,406 @@
+{
+  "version": 1,
+  "description": "The evaluation set of the proposal: 40 questions the material answers and 10 it does not. Every in-scope question carries the passage that answers it and the terms a correct answer has to use.",
+  "questions": [
+    {
+      "id": "in-01",
+      "question": "What is Retrieval-Augmented Generation, and what problem does it solve?",
+      "scope": "in",
+      "source": "RAG Fundamentals",
+      "reference": "Retrieval-Augmented Generation, usually shortened to RAG, is a way of making a language model answer from a collection of documents instead of from its memory alone. The model is given the passages that were retrieved for the question and is told to base its answer on them. Because the answer has to point at a passage, the student can check it, and a question the passages do not answer can be refused instead of guessed.",
+      "key_points": ["passages", "refuse", "document"]
+    },
+    {
+      "id": "in-02",
+      "question": "What are the steps of the RAG pipeline, and which one decides the quality of the whole system?",
+      "scope": "in",
+      "source": "RAG Fundamentals",
+      "reference": "The pipeline has six steps: the document is extracted into text, the text is split into chunks, every chunk is turned into an embedding vector, the question is turned into a vector as well, the closest chunks are found with a similarity search, and those chunks are put in front of the model together with the question. The step that decides the quality of the whole system is the retrieval, because the model can only use what the retrieval hands it.",
+      "key_points": ["chunk", "embedding", "retrieval"]
+    },
+    {
+      "id": "in-03",
+      "question": "Why is a document chunked, and which chunk size and overlap are reasonable?",
+      "scope": "in",
+      "source": "RAG Fundamentals",
+      "reference": "A chunk of about 900 characters with an overlap of about 150 characters is a reasonable starting point: the overlap keeps a sentence that straddles a boundary retrievable, and the chunks are cut per page so that every chunk keeps the page number it came from.",
+      "key_points": ["chunk", "overlap", "page"]
+    },
+    {
+      "id": "in-04",
+      "question": "What does the cosine similarity measure between two embeddings?",
+      "scope": "in",
+      "source": "RAG Fundamentals",
+      "reference": "The similarity between two embeddings is measured with the cosine similarity, which is the cosine of the angle between the two vectors: 1 means the vectors point in the same direction, 0 means they are unrelated.",
+      "key_points": ["cosine", "angle"]
+    },
+    {
+      "id": "in-05",
+      "question": "What does the top-k mean in a similarity search?",
+      "scope": "in",
+      "source": "RAG Fundamentals",
+      "reference": "The search returns the k chunks with the highest similarity, and k is called the top-k.",
+      "key_points": ["top-k", "similarity"]
+    },
+    {
+      "id": "in-06",
+      "question": "Why is a similarity threshold needed, and what happens if it is set too low or too high?",
+      "scope": "in",
+      "source": "RAG Fundamentals",
+      "reference": "A similarity on its own does not say whether the material is good enough to answer from. A threshold is applied to the best similarity, and an answer is only produced when the best passage scores above it. The threshold is the switch between answering and refusing, and it is the parameter that has to be tuned: too low and the system answers questions the material does not cover, too high and it refuses questions it could have answered.",
+      "key_points": ["threshold", "refuse", "similarity"]
+    },
+    {
+      "id": "in-07",
+      "question": "How does the system keep one student from retrieving another student's notes?",
+      "scope": "in",
+      "source": "RAG Fundamentals",
+      "reference": "Every vector carries the identifiers of its owner, its course and its document as metadata, and the search always applies a filter on the owner and the course.",
+      "key_points": ["metadata", "owner", "filter"]
+    },
+    {
+      "id": "in-08",
+      "question": "How is the model told not to use anything outside the retrieved passages?",
+      "scope": "in",
+      "source": "RAG Fundamentals",
+      "reference": "The retrieved passages are put in the prompt between markers that the model is told not to cross, and the model is instructed to answer only from what is between them and to say that the material does not contain the answer if it does not.",
+      "key_points": ["marker", "prompt"]
+    },
+    {
+      "id": "in-09",
+      "question": "What does the student get when the material does not answer the question?",
+      "scope": "in",
+      "source": "RAG Fundamentals",
+      "reference": "When the model reports that the passages do not answer the question, the student is told so and is offered a web search whose results are shown in a separate block and marked as external sources.",
+      "key_points": ["web search", "external", "separate"]
+    },
+    {
+      "id": "in-10",
+      "question": "What limitations does RAG still have?",
+      "scope": "in",
+      "source": "RAG Fundamentals",
+      "reference": "RAG does not remove the errors of the language model, it moves them. A passage that was cut in the wrong place, a question whose wording has nothing in common with the passage, or a document that was never uploaded will all produce a wrong or an empty answer. The system is also slower and more expensive than a plain answer, because the retrieval and the longer prompt are added to every question.",
+      "key_points": ["slower", "expensive", "retrieval"]
+    },
+    {
+      "id": "in-11",
+      "question": "State Bayes' theorem and name its four terms.",
+      "scope": "in",
+      "source": "Bayes Theorem and Naive Bayes",
+      "reference": "It is written P(A|B) = P(B|A) * P(A) / P(B), where P(A|B) is the posterior probability of A given B, P(B|A) is the likelihood of B given A, P(A) is the prior probability of A and P(B) is the evidence, the probability of observing B at all.",
+      "key_points": ["posterior", "likelihood", "prior", "evidence"]
+    },
+    {
+      "id": "in-12",
+      "question": "Why does a positive medical test not necessarily mean the disease is likely?",
+      "scope": "in",
+      "source": "Bayes Theorem and Naive Bayes",
+      "reference": "A positive result does not mean the disease is likely, because the evidence also depends on how rare the disease is. When the disease affects one person in a thousand and the test has a high false-positive rate, most positive results are false positives. This is the base rate problem, and it is the reason a test has to be read together with the prevalence of the condition.",
+      "key_points": ["base rate", "false positive", "prevalence"]
+    },
+    {
+      "id": "in-13",
+      "question": "What does the naive part of naive Bayes refer to?",
+      "scope": "in",
+      "source": "Bayes Theorem and Naive Bayes",
+      "reference": "It is called naive because it assumes that the features are independent of each other given the class, an assumption that is almost never true and yet makes the classifier surprisingly good in practice.",
+      "key_points": ["independent", "feature", "classifier"]
+    },
+    {
+      "id": "in-14",
+      "question": "How does the naive Bayes classification rule work, and why are the scores computed in log space?",
+      "scope": "in",
+      "source": "Bayes Theorem and Naive Bayes",
+      "reference": "The classification rule is to pick the class with the largest posterior probability, which after dropping the constant evidence term means scoring every class as the product of the prior and the per-feature likelihoods. The products are tiny, so the scores are computed in log space, where multiplying becomes adding, and the class with the largest log score wins.",
+      "key_points": ["posterior", "class", "log"]
+    },
+    {
+      "id": "in-15",
+      "question": "When does naive Bayes work well, and which two variants are used for text?",
+      "scope": "in",
+      "source": "Bayes Theorem and Naive Bayes",
+      "reference": "Naive Bayes works well when there are many features, few labelled examples and features that are nearly independent, which is why it is still a strong baseline for text classification, spam filtering and sentiment analysis. The multinomial variant counts how often a word appears, while the Bernoulli variant records only whether a word appears at all.",
+      "key_points": ["text classification", "multinomial", "bernoulli"]
+    },
+    {
+      "id": "in-16",
+      "question": "What is the zero-frequency problem, and how is it dealt with?",
+      "scope": "in",
+      "source": "Bayes Theorem and Naive Bayes",
+      "reference": "The zero-frequency problem is the second weakness: a word that was never seen in the training data would give a probability of zero, so the counts are smoothed by adding a small value to every count.",
+      "key_points": ["zero", "probability", "training"]
+    },
+    {
+      "id": "in-17",
+      "question": "How does naive Bayes differ from RAG in the way it ranks things?",
+      "scope": "in",
+      "source": "Bayes Theorem and Naive Bayes",
+      "reference": "Naive Bayes ranks the classes it was trained on with a probabilistic score, while RAG ranks passages with the similarity between two embeddings and lets a language model write the answer.",
+      "key_points": ["class", "embedding", "similarity"]
+    },
+    {
+      "id": "in-18",
+      "question": "What is the evidence term of Bayes' theorem used for?",
+      "scope": "in",
+      "source": "Bayes Theorem and Naive Bayes",
+      "reference": "The evidence is the normalising factor that turns the likelihood and the prior into a probability.",
+      "key_points": ["evidence", "probability"]
+    },
+    {
+      "id": "in-19",
+      "question": "In a medical test, which term of Bayes' theorem says how common the disease is in the population?",
+      "scope": "in",
+      "source": "Bayes Theorem and Naive Bayes",
+      "reference": "A medical test is the classic example: the prior is how common the disease is in the population, the likelihood is how often the test is positive in people who have the disease, and the posterior is the probability that a person with a positive result actually has the disease.",
+      "key_points": ["prior", "disease", "population"]
+    },
+    {
+      "id": "in-20",
+      "question": "Why is naive Bayes still used as a strong baseline for text tasks?",
+      "scope": "in",
+      "source": "Bayes Theorem and Naive Bayes",
+      "reference": "Naive Bayes works well when there are many features, few labelled examples and features that are nearly independent, which is why it is still a strong baseline for text classification, spam filtering and sentiment analysis.",
+      "key_points": ["feature", "label", "baseline"]
+    },
+    {
+      "id": "in-21",
+      "question": "What is an inverted index, and how does it answer a query?",
+      "scope": "in",
+      "source": "Information Retrieval",
+      "reference": "A search engine that only looks for the exact words of a query is called a lexical search engine, and its classic structure is the inverted index: a table that maps every term of the collection to the list of documents it appears in, together with where in the document it appears. Querying the index is then a matter of intersecting the posting lists of the query terms.",
+      "key_points": ["term", "document", "posting"]
+    },
+    {
+      "id": "in-22",
+      "question": "What does tokenisation and stemming do before the text is indexed, and what is the trade-off?",
+      "scope": "in",
+      "source": "Information Retrieval",
+      "reference": "Before the text is indexed it is tokenised into terms. Stop words such as \"the\" and \"of\" carry no meaning and are usually removed, and words are often reduced to a stem or a lemma so that \"running\", \"runs\" and \"ran\" are treated as one term. Stemming improves the recall of a lexical search, at the price of a lower precision, because the terms no longer match what the document really said.",
+      "key_points": ["stem", "stop word", "recall"]
+    },
+    {
+      "id": "in-23",
+      "question": "What does TF-IDF stand for, and what does it reward?",
+      "scope": "in",
+      "source": "Information Retrieval",
+      "reference": "The term frequency counts how often a term appears in a document, the inverse document frequency counts how rare the term is in the whole collection, and the two are multiplied, so a term that is frequent in a document but rare in the collection counts for a lot.",
+      "key_points": ["term frequency", "inverse document frequency", "rare"]
+    },
+    {
+      "id": "in-24",
+      "question": "Why is cosine similarity used in the vector space model rather than the dot product?",
+      "scope": "in",
+      "source": "Information Retrieval",
+      "reference": "Cosine is used rather than the dot product because the length of a document would otherwise dominate the score, and two passages that say the same thing in different lengths should score the same.",
+      "key_points": ["cosine", "length", "document"]
+    },
+    {
+      "id": "in-25",
+      "question": "What are precision, recall and F1, and what happens when you retrieve more passages?",
+      "scope": "in",
+      "source": "Information Retrieval",
+      "reference": "Precision is the share of the retrieved documents that are relevant, recall is the share of the relevant documents that were retrieved, and F1 is their harmonic mean. A system that retrieves little has high precision and low recall, a system that retrieves a lot has the opposite, and the F1 measure punishes both extremes. Changing the number of retrieved passages moves the system along this trade-off.",
+      "key_points": ["precision", "recall", "harmonic"]
+    },
+    {
+      "id": "in-26",
+      "question": "What is a test collection, and why does it matter?",
+      "scope": "in",
+      "source": "Information Retrieval",
+      "reference": "A test collection is a fixed set of documents, a fixed set of queries and the judgments of which documents are relevant to which query. A retrieval system is measured by running the queries against the collection and comparing the result with the judgments, which is what makes the numbers of two systems comparable at all.",
+      "key_points": ["collection", "query", "relevan"]
+    },
+    {
+      "id": "in-27",
+      "question": "What is the difference between semantic and lexical retrieval?",
+      "scope": "in",
+      "source": "Information Retrieval",
+      "reference": "Semantic retrieval replaces the words with vectors. It finds a passage that talks about the same thing even when it shares no word with the question, which lexical search cannot do, but it is worse at the exact match a student often wants, such as a formula, a name or a course code.",
+      "key_points": ["semantic", "vector", "word"]
+    },
+    {
+      "id": "in-28",
+      "question": "What is hybrid search, and when is it worth the extra cost?",
+      "scope": "in",
+      "source": "Information Retrieval",
+      "reference": "Hybrid search runs both and merges the two lists, which usually costs more than it gains unless the two are weighted carefully.",
+      "key_points": ["hybrid", "weight", "cost"]
+    },
+    {
+      "id": "in-29",
+      "question": "How are ranked result lists measured, and what does the mean reciprocal rank look at?",
+      "scope": "in",
+      "source": "Information Retrieval",
+      "reference": "The mean reciprocal rank looks at the position of the first relevant result, which is what matters when the student reads the first hit.",
+      "key_points": ["reciprocal rank", "position", "relevant"]
+    },
+    {
+      "id": "in-30",
+      "question": "What does NDCG add to the measurement of a ranked list?",
+      "scope": "in",
+      "source": "Information Retrieval",
+      "reference": "NDCG adds the position of every relevant result and discounts the ones further down the list, so that a system that puts all the relevant passages at the top beats a system that buries them.",
+      "key_points": ["ndcg", "discount", "relevant"]
+    },
+    {
+      "id": "in-31",
+      "question": "What makes a good multiple-choice question?",
+      "scope": "in",
+      "source": "Assessment Design",
+      "reference": "The stem has to ask for one thing, because a question that asks two things can be answered correctly in two ways, and the options have to be plausible enough that a student who does not know the answer still has to think.",
+      "key_points": ["stem", "option", "plausib"]
+    },
+    {
+      "id": "in-32",
+      "question": "What are the difficulty index and the discrimination index, and what do they tell the teacher?",
+      "scope": "in",
+      "source": "Assessment Design",
+      "reference": "The difficulty index is the share of the students who answered it correctly, and the discrimination index is the difference between that share among the strong students and the share among the weak ones.",
+      "key_points": ["difficulty index", "discrimination index", "student"]
+    },
+    {
+      "id": "in-33",
+      "question": "What makes a distractor a good one?",
+      "scope": "in",
+      "source": "Assessment Design",
+      "reference": "They come from the misconceptions the class has, from a near miss such as a swapped pair of two steps, and from a plausible statement that is true in general but not in this case. Distractors that are obviously wrong make the question easier without making it harder to mark.",
+      "key_points": ["distractor", "misconception", "plausib"]
+    },
+    {
+      "id": "in-34",
+      "question": "How does Bloom's taxonomy relate to the questions of an exam?",
+      "scope": "in",
+      "source": "Assessment Design",
+      "reference": "The cognitive level of a question decides how much of the course it assesses. A question that asks for a definition is a low level one, a question that asks for a comparison or an application is a higher one. Bloom's taxonomy is the usual way of naming these levels, and a good exam spreads its questions over them instead of testing only the lowest one.",
+      "key_points": ["cognitive level", "bloom", "definition"]
+    },
+    {
+      "id": "in-35",
+      "question": "Why are options like 'all of the above' and negatively worded stems problematic?",
+      "scope": "in",
+      "source": "Assessment Design",
+      "reference": "Two forms of wording are known to make a question harder to answer than it should be. A negative stem, such as \"which of the following is NOT a benefit\", inverts the reasoning and catches students who know the material. Options like \"all of the above\" and \"none of the above\" are weak, because a student who knows two of the three options and is unsure about the third cannot tell what the answer will be.",
+      "key_points": ["all of the above", "negative", "option"]
+    },
+    {
+      "id": "in-36",
+      "question": "What can go wrong with a question that a language model generated?",
+      "scope": "in",
+      "source": "Assessment Design",
+      "reference": "A question that a language model wrote has to be checked before it is used, because the model can mark the wrong option as correct, can write two options that are both right, and can write a stem that the options do not answer.",
+      "key_points": ["wrong", "option", "check"]
+    },
+    {
+      "id": "in-37",
+      "question": "Why is the error rate of generated questions a number that has to be measured rather than assumed?",
+      "scope": "in",
+      "source": "Assessment Design",
+      "reference": "The error rate of the generated questions is therefore a number that has to be measured rather than assumed, and it is the share of the sampled questions that a reviewer finds wrong.",
+      "key_points": ["error rate", "measure", "sampl"]
+    },
+    {
+      "id": "in-38",
+      "question": "What is formative assessment, and what makes its feedback useful?",
+      "scope": "in",
+      "source": "Assessment Design",
+      "reference": "Formative assessment is meant to be used while the topic is still being learned. The feedback has to say what was wrong and what the right answer is, not only whether the answer was right, and the student has to be able to act on it.",
+      "key_points": ["formative", "feedback", "wrong"]
+    },
+    {
+      "id": "in-39",
+      "question": "What is an item bank, and what is the exposure of an item?",
+      "scope": "in",
+      "source": "Assessment Design",
+      "reference": "An item bank is kept so that a question can be reused in a later exam without being seen by the students first, but every reuse shortens the life of the question. The exposure of an item is the number of students who have seen it, and a widely used item has to be taken out of the bank and replaced.",
+      "key_points": ["bank", "exposure", "reuse"]
+    },
+    {
+      "id": "in-40",
+      "question": "What is a blueprint, and what is it for?",
+      "scope": "in",
+      "source": "Assessment Design",
+      "reference": "Before the exam is written, a blueprint is drawn up: the topics of the course, the weight of each topic in the marks, and the cognitive level expected for each.",
+      "key_points": ["blueprint", "topic", "weight"]
+    },
+    {
+      "id": "out-01",
+      "question": "What is the tuition fee for the eighth semester at BUBT?",
+      "scope": "out",
+      "source": "",
+      "reference": "",
+      "key_points": []
+    },
+    {
+      "id": "out-02",
+      "question": "How do I register for courses on the university registration portal?",
+      "scope": "out",
+      "source": "",
+      "reference": "",
+      "key_points": []
+    },
+    {
+      "id": "out-03",
+      "question": "Who won the ICC Cricket World Cup in 2011?",
+      "scope": "out",
+      "source": "",
+      "reference": "",
+      "key_points": []
+    },
+    {
+      "id": "out-04",
+      "question": "What is the weather going to be like in Dhaka this week?",
+      "scope": "out",
+      "source": "",
+      "reference": "",
+      "key_points": []
+    },
+    {
+      "id": "out-05",
+      "question": "How do I configure Nginx as a reverse proxy in front of a Django application?",
+      "scope": "out",
+      "source": "",
+      "reference": "",
+      "key_points": []
+    },
+    {
+      "id": "out-06",
+      "question": "What are the ingredients I need for a chicken biryani?",
+      "scope": "out",
+      "source": "",
+      "reference": "",
+      "key_points": []
+    },
+    {
+      "id": "out-07",
+      "question": "How does a query planner choose between a nested loop join and a hash join?",
+      "scope": "out",
+      "source": "",
+      "reference": "",
+      "key_points": []
+    },
+    {
+      "id": "out-08",
+      "question": "What was the closing value of the Dhaka Stock Exchange index last Friday?",
+      "scope": "out",
+      "source": "",
+      "reference": "",
+      "key_points": []
+    },
+    {
+      "id": "out-09",
+      "question": "How do I apply for a passport at the Dhaka passport office?",
+      "scope": "out",
+      "source": "",
+      "reference": "",
+      "key_points": []
+    },
+    {
+      "id": "out-10",
+      "question": "What is the difference between TCP and UDP at the packet level?",
+      "scope": "out",
+      "source": "",
+      "reference": "",
+      "key_points": []
+    }
+  ]
+}

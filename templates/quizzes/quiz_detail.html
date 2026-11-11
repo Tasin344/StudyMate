@@ -1,0 +1,119 @@
+{% extends "partials/base.html" %}
+{% block title %}{{ quiz.title }} · {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-1">{{ quiz.title }}</h1>
+        <p class="text-body-secondary mb-0">
+            {{ quiz.course.code }} · {{ questions|length }} questions · {{ quiz.get_difficulty_display }}
+            {% if quiz.time_limit_seconds %}· {{ quiz.time_limit_seconds }} second limit{% endif %}
+        </p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'quizzes:take' quiz.id %}" class="btn btn-primary">
+            <i class="bi bi-play-circle me-1"></i>{% if best_score is not None %}Retake quiz{% else %}Start quiz{% endif %}
+        </a>
+        <div class="btn-group">
+            <button class="btn btn-outline-secondary dropdown-toggle" type="button"
+                    data-bs-toggle="dropdown" aria-expanded="false">
+                <i class="bi bi-download me-1"></i>Export
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end">
+                <li><a class="dropdown-item" href="{% url 'exports:quiz' quiz.id 'pdf' %}">PDF (with answers)</a></li>
+                <li><a class="dropdown-item" href="{% url 'exports:quiz' quiz.id 'docx' %}">DOCX (with answers)</a></li>
+                <li><hr class="dropdown-divider"></li>
+                <li><a class="dropdown-item" href="{% url 'exports:quiz' quiz.id 'pdf' %}?answers=0">PDF (questions only)</a></li>
+            </ul>
+        </div>
+        <form method="post" action="{% url 'quizzes:delete' quiz.id %}"
+              data-confirm="Delete this quiz and all its attempts?">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-danger">
+                <i class="bi bi-trash me-1"></i> Delete
+            </button>
+        </form>
+    </div>
+</div>
+
+{% if quiz.description %}
+<p class="text-body-secondary mb-4">{{ quiz.description }}</p>
+{% endif %}
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header">Questions</div>
+            <div class="card-body">
+                {% for question in questions %}
+                <div class="pb-3 mb-3 border-bottom">
+                    <div class="fw-medium mb-2">Q{{ forloop.counter }}. {{ question.text }}</div>
+                    <ol type="A" class="mb-2 ps-4">
+                        {% for option in question.options %}
+                        <li>{{ option }}</li>
+                        {% endfor %}
+                    </ol>
+                    <div class="small text-body-secondary">
+                        <i class="bi bi-tag me-1"></i>{{ question.topic|default:"General" }}
+                        {% if question.source_citation %}· {{ question.source_citation }}{% endif %}
+                    </div>
+                    <details class="mt-2">
+                        <summary class="small text-body-secondary" style="cursor:pointer;">Show answer</summary>
+                        <div class="alert alert-success mt-2 mb-0 py-2 small">
+                            <strong>{{ question.correct_answer }}</strong>
+                            {% if question.explanation %}
+                            <div class="mt-1">{{ question.explanation }}</div>
+                            {% endif %}
+                        </div>
+                    </details>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card mb-4">
+            <div class="card-header">Your attempts</div>
+            <div class="card-body">
+                {% if best_score is not None %}
+                <div class="text-center mb-3">
+                    <div class="display-6 fw-bold">{{ best_score|floatformat:0 }}%</div>
+                    <div class="text-body-secondary small">best score</div>
+                </div>
+                {% endif %}
+
+                {% for attempt in attempts %}
+                <div class="d-flex align-items-center justify-content-between py-2 border-bottom">
+                    <div>
+                        <div class="small fw-medium">{{ attempt.percentage|floatformat:0 }}%</div>
+                        <div class="text-body-secondary" style="font-size:.75rem;">
+                            {{ attempt.correct_count }}/{{ attempt.question_count }} correct ·
+                            {{ attempt.completed_at|timesince }} ago
+                        </div>
+                    </div>
+                    <span class="badge-soft small">
+                        {% if attempt.passed %}<i class="bi bi-check-circle me-1"></i>Passed{% else %}<i class="bi bi-x-circle me-1"></i>Retry{% endif %}
+                    </span>
+                </div>
+                {% empty %}
+                <p class="text-body-secondary mb-0 small">You have not attempted this quiz yet.</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        {% if quiz.topic_tags %}
+        <div class="card">
+            <div class="card-header">Topics covered</div>
+            <div class="card-body">
+                <div class="d-flex flex-wrap gap-1">
+                    {% for tag in quiz.topic_tags %}
+                    <span class="badge-soft small">{{ tag }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

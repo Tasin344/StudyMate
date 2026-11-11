@@ -1,0 +1,164 @@
+{% extends "partials/base.html" %}
+{% load static %}
+{% block title %}Progress · {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+<div class="course-hero mb-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div class="min-w-0">
+            <div class="course-hero-code">StudyMate AI</div>
+            <h1 class="course-hero-title mb-1">Your progress</h1>
+            <p class="text-body-secondary mb-0">Activity, scores and mastery across all courses.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'dashboard:home' %}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1"></i> Dashboard
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <div class="stat-label">Day streak</div>
+            <div class="stat-value">{{ summary.streak_days }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <div class="stat-label">Documents</div>
+            <div class="stat-value">{{ summary.documents }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <div class="stat-label">Questions asked</div>
+            <div class="stat-value">{{ summary.questions_asked }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <div class="stat-label">Average score</div>
+            <div class="stat-value">{{ summary.average_score }}%</div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header"><i class="bi bi-activity me-1"></i> Study activity (last 30 days)</div>
+    <div class="card-body">
+        <div class="chart-wrap">
+            <svg class="activity-chart" id="activityChart" role="img"
+                 aria-label="Daily study activity for the last 30 days"></svg>
+        </div>
+        <p class="text-body-secondary small mt-2 mb-0" id="activitySummary"></p>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card mb-4">
+            <div class="card-header"><i class="bi bi-clipboard-data me-1"></i> Recent quiz scores</div>
+            <div class="card-body">
+                {% for score in scores %}
+                <div class="d-flex align-items-center gap-3 py-2 border-bottom">
+                    <div class="flex-grow-1 min-w-0">
+                        <div class="fw-medium small text-truncate">{{ score.quiz_title }}</div>
+                        <div class="text-body-secondary small">{{ score.course_code }}</div>
+                    </div>
+                    <div class="progress progress-thin w-120">
+                        <div class="progress-bar {% if score.percentage >= 70 %}bg-success{% elif score.percentage >= 40 %}bg-warning{% else %}bg-danger{% endif %}"
+                             style="width: {{ score.percentage }}%"></div>
+                    </div>
+                    <span class="fw-semibold small w-48 text-end">{{ score.percentage|floatformat:0 }}%</span>
+                </div>
+                {% empty %}
+                <p class="text-body-secondary mb-0">No quiz attempts yet.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card mb-4">
+            <div class="card-header d-flex align-items-center justify-content-between">
+                <span><i class="bi bi-bullseye me-1"></i> Weak topics</span>
+                {% if weak_topics %}
+                <button type="button" class="btn btn-sm btn-primary" id="practiceWeakBtn"
+                        data-course-id="">
+                    <i class="bi bi-lightning-charge me-1" aria-hidden="true"></i>Practice
+                </button>
+                {% endif %}
+            </div>
+            <div class="card-body">
+                <p class="text-body-secondary small mb-3">Topics you missed. Practice targets them.</p>
+                {% for topic in weak_topics %}
+                <div class="topic-row">
+                    <span class="small flex-shrink-0 w-110">{{ topic.topic }}</span>
+                    <div class="topic-bar">
+                        <div class="d-flex justify-content-between small text-body-secondary mb-1">
+                            <span>{{ topic.correct }} correct</span>
+                            <span>{{ topic.incorrect }} missed</span>
+                        </div>
+                        <div class="progress progress-thin">
+                            <div class="progress-bar bg-danger" style="width: {{ topic.score }}%"></div>
+                        </div>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="empty-state py-3">
+                    <i class="bi bi-check2-circle"></i>
+                    <p class="mb-0 small">Take a quiz and your weak topics will appear here.</p>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-header"><i class="bi bi-bars me-1"></i> Topic mastery</div>
+            <div class="card-body">
+                {% for topic in mastery %}
+                <div class="topic-row">
+                    <span class="small flex-shrink-0 text-truncate w-110">{{ topic.topic }}</span>
+                    <div class="topic-bar">
+                        <div class="progress progress-thin">
+                            <div class="progress-bar {% if topic.score >= 70 %}bg-success{% elif topic.score >= 40 %}bg-warning{% else %}bg-danger{% endif %}"
+                                 style="width: {{ topic.score }}%"></div>
+                        </div>
+                    </div>
+                    <span class="small text-body-secondary w-40 text-end">{{ topic.score }}%</span>
+                </div>
+                {% empty %}
+                <p class="text-body-secondary mb-0 small">Mastery appears once you have answered questions.</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header"><i class="bi bi-layers me-1"></i> Flashcard review</div>
+            <div class="card-body">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <div>
+                        <div class="fs-3 fw-bold">{{ due_cards }}</div>
+                        <div class="text-body-secondary small">cards due for review</div>
+                    </div>
+                    <a href="{% url 'quizzes:decks' %}" class="btn btn-outline-primary btn-sm">Review now</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{{ activity|json_script:"activityData" }}
+<script nonce="{{ request.csp_nonce }}">
+window.SM_DASHBOARD = {
+    practiceUrl: "{% url 'api:quiz-practice-weak-topics' %}",
+    courses: []
+};
+</script>
+<script src="{% static 'js/dashboard.js' %}"></script>
+{% endblock %}
+path = "/home/tasin/Desktop/sdp/StudyMate/templates/dashboard/progress.html"

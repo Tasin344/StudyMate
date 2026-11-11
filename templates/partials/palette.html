@@ -1,0 +1,31 @@
+{% comment %} The command palette: one box that reaches everything the student owns.
+   Opened with Ctrl+K, searched with the keyboard alone. {% endcomment %}
+<div class="modal fade" id="commandPalette" tabindex="-1" aria-hidden="true" aria-labelledby="commandPaletteLabel">
+    <div class="modal-dialog modal-dialog-centered palette-dialog">
+        <div class="modal-content palette-panel">
+            <h2 class="visually-hidden" id="commandPaletteLabel">Search everything</h2>
+            <div class="palette-input-wrap">
+                <i class="bi bi-search palette-search-icon" aria-hidden="true"></i>
+                <input type="search" id="paletteInput" class="palette-input"
+                       placeholder="Search courses, sources, chats, quizzes and notes…"
+                       autocomplete="off" spellcheck="false"
+                       role="combobox" aria-expanded="true" aria-controls="paletteResults"
+                       aria-autocomplete="list">
+                <kbd class="palette-kbd d-none d-sm-inline">Esc</kbd>
+            </div>
+
+            <div class="palette-results" id="paletteResults" role="listbox" aria-label="Search results">
+                <p class="palette-hint">
+                    <i class="bi bi-stars me-2" aria-hidden="true"></i>
+                    Type to search.
+                </p>
+            </div>
+
+            <div class="palette-footer d-none d-md-flex">
+                <span><kbd>↑↓</kbd> navigate</span>
+                <span><kbd>↵</kbd> open</span>
+                <span><kbd>Esc</kbd> close</span>
+            </div>
+        </div>
+    </div>
+</div>

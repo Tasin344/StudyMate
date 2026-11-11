@@ -1,0 +1,79 @@
+{% extends "partials/base.html" %}
+{% load static %}
+{% block title %}Review {{ deck.title }} · {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-1">{{ deck.title }}</h1>
+        <p class="text-body-secondary mb-0">
+            {{ deck.cards.count }} cards total · {{ due_cards }} due now
+        </p>
+    </div>
+    <a href="{% url 'quizzes:decks' %}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left"></i> All decks
+    </a>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+        <div class="text-center mb-3">
+            <span class="badge-soft" id="cardCounter">1 / {{ cards|length }}</span>
+        </div>
+
+        {% comment %} The card is a button, but it must not carry an aria-label: that
+           would hide the question and the answer from a screen reader. {% endcomment %}
+        <div class="flashcard mb-3" id="flashcard" role="button" tabindex="0">
+            <div class="flashcard-inner">
+                <div class="flashcard-face flashcard-front">
+                    <div class="text-body-secondary small mb-3">
+                        <i class="bi bi-question-circle me-1" aria-hidden="true"></i>Tap to reveal the answer
+                    </div>
+                    <h2 class="h5 fw-semibold" id="cardFront">{{ cards.0.front }}</h2>
+                </div>
+                <div class="flashcard-face flashcard-back">
+                    <div class="text-body-secondary small mb-3">
+                        <i class="bi bi-lightbulb me-1" aria-hidden="true"></i>Answer
+                    </div>
+                    <p class="mb-0" id="cardBack">{{ cards.0.back }}</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex gap-2 justify-content-center">
+            <button type="button" class="btn btn-outline-danger" id="btnMissed">
+                <i class="bi bi-x-lg me-1" aria-hidden="true"></i> Missed
+            </button>
+            <button type="button" class="btn btn-outline-secondary" id="btnFlip">
+                <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i> Flip
+            </button>
+            <button type="button" class="btn btn-success" id="btnGotIt">
+                <i class="bi bi-check-lg me-1" aria-hidden="true"></i> Got it
+            </button>
+        </div>
+
+        <p class="text-center text-body-secondary small mt-3 mb-0" id="reviewHint">
+            Missed cards come back in this session; correct cards move to a longer interval.
+        </p>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script nonce="{{ request.csp_nonce }}">
+window.SM_FLASHCARDS = {
+    reviewUrl: "{% url 'api:deck-review' deck.id %}",
+    cards: [
+        {% for card in cards %}
+        {
+            id: "{{ card.id }}",
+            front: "{{ card.front|escapejs }}",
+            back: "{{ card.back|escapejs }}",
+            topic: "{{ card.topic|escapejs }}"
+        }{% if not forloop.last %},{% endif %}
+        {% endfor %}
+    ]
+};
+</script>
+<script src="{% static 'js/flashcards.js' %}"></script>
+{% endblock %}

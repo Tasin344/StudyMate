@@ -1,0 +1,62 @@
+{% extends "partials/base.html" %}
+{% block title %}Sign in · {{ SITE_NAME }}{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+{% block navbar %}{% endblock %}
+
+{% block content %}
+<div class="auth-shell">
+    <div class="auth-glow" aria-hidden="true"></div>
+    <div class="auth-card">
+        <div class="text-center mb-5">
+            <svg class="mb-4" width="48" height="48" viewBox="0 0 32 32" aria-hidden="true">
+                <defs>
+                    <linearGradient id="sm-logo-lg" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0" stop-color="#f97316"/>
+                        <stop offset="1" stop-color="#ea580c"/>
+                    </linearGradient>
+                </defs>
+                <rect x="2" y="2" width="28" height="28" rx="9" fill="url(#sm-logo-lg)"/>
+                <path d="M9 11.5h14M9 16h9M9 20.5h11" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+                <circle cx="23.5" cy="20.5" r="2.2" fill="#fff"/>
+            </svg>
+            <h1 class="h3 fw-bold mb-2" style="font-family:var(--sm-font-heading);">Welcome back</h1>
+            <p class="text-body-secondary mb-0">Sign in to your StudyMate AI account</p>
+        </div>
+
+        {% if form.errors %}
+        <div class="alert alert-danger" role="alert">
+            <i class="bi bi-exclamation-triangle me-1"></i>
+            Your username or password is incorrect. Please try again.
+        </div>
+        {% endif %}
+
+        <form method="post" novalidate>
+            {% csrf_token %}
+            <div class="mb-3">
+                <label for="id_username" class="form-label">Username</label>
+                <input type="text" name="username" id="id_username" class="form-control"
+                       autocomplete="username" autofocus required
+                       value="{{ form.username.value|default:'' }}">
+            </div>
+            <div class="mb-4">
+                <label for="id_password" class="form-label">Password</label>
+                <input type="password" name="password" id="id_password" class="form-control"
+                       autocomplete="current-password" required>
+            </div>
+            <input type="hidden" name="next" value="{{ next }}">
+            <button type="submit" class="btn btn-primary w-100 btn-lg">
+                Sign in
+            </button>
+        </form>
+
+        <p class="text-center text-body-secondary small mt-4 mb-0">
+            <a href="{% url 'accounts:password_reset' %}" class="fw-semibold text-decoration-none">Forgot your password?</a>
+        </p>
+
+        <p class="text-center text-body-secondary small mt-3 mb-0">
+            New to StudyMate AI?
+            <a href="{% url 'accounts:register' %}" class="fw-semibold text-decoration-none">Create an account</a>
+        </p>
+    </div>
+</div>
+{% endblock %}

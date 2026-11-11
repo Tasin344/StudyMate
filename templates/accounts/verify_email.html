@@ -1,0 +1,31 @@
+{% extends "partials/base.html" %}
+{% block title %}Email verification · {{ SITE_NAME }}{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+{% block navbar %}{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="auth-card p-4 p-md-5">
+        <div class="text-center mb-4">
+            <span class="brand-mark mb-3" style="width:52px;height:52px;font-size:1.4rem;">
+                <i class="bi bi-mortarboard-fill"></i>
+            </span>
+            {% if verified %}
+            <h1 class="h4 fw-bold mb-1">Your email is verified</h1>
+            <p class="text-body-secondary mb-0">
+                The address {{ user.email }} is confirmed. Sign in and start studying.
+            </p>
+            {% else %}
+            <h1 class="h4 fw-bold mb-1">This link is not valid</h1>
+            <p class="text-body-secondary mb-0">
+                The verification link is broken or has expired, so the address could not be confirmed.
+            </p>
+            {% endif %}
+        </div>
+
+        <a href="{% url 'accounts:login' %}" class="btn btn-primary w-100 btn-lg">
+            <i class="bi bi-box-arrow-in-right me-1"></i> Sign in
+        </a>
+    </div>
+</div>
+{% endblock %}

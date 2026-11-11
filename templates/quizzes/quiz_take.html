@@ -1,0 +1,104 @@
+{% extends "partials/base.html" %}
+{% load static %}
+{% load sm_extras %}
+{% block title %}{{ quiz.title }} · {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <div>
+        <h1 class="h4 fw-bold mb-1">{{ quiz.title }}</h1>
+        <p class="text-body-secondary mb-0">
+            {{ questions|length }} questions · {{ quiz.get_difficulty_display }}
+        </p>
+    </div>
+    <div class="d-flex align-items-center gap-3">
+        {% if quiz.time_limit_seconds %}
+        <div class="text-end">
+            <div class="quiz-timer" id="quizTimer">{{ quiz_remaining|mmss }}</div>
+            <div class="text-body-secondary small">seconds left</div>
+        </div>
+        {% endif %}
+        <a href="{% url 'quizzes:detail' quiz.id %}" class="btn btn-outline-secondary btn-sm"
+           aria-label="Leave the quiz without submitting">
+            <i class="bi bi-x-lg" aria-hidden="true"></i>
+        </a>
+    </div>
+</div>
+
+<div class="progress progress-thin mb-4" id="progressTrack" style="height:8px;">
+    <div class="progress-bar" id="progressBar" style="width:0%"></div>
+</div>
+
+<form id="quizForm">
+    {% for question in questions %}
+    <div class="card mb-3" data-question-card="{{ question.id }}">
+        <div class="card-body">
+            <div class="d-flex gap-3">
+                <span class="quiz-marker" aria-hidden="true">{{ forloop.counter }}</span>
+                <div class="flex-grow-1">
+                    {% comment %} A fieldset/legend ties the question text to the radio
+                       group below it, so a screen reader announces the
+                       question when the student reaches the first option. {% endcomment %}
+                    <fieldset>
+                        <legend class="fw-medium mb-3">{{ question.text }}</legend>
+
+                        {% for option in question.options %}
+                        <label class="quiz-option" data-option-index="{{ forloop.counter0 }}">
+                            <input type="radio" name="q{{ question.id }}" value="{{ forloop.counter0 }}"
+                                   class="form-check-input mt-0">
+                            <span class="flex-grow-1">{{ option }}</span>
+                        </label>
+                        {% endfor %}
+                    </fieldset>
+
+                    <div class="feedback-area mt-2" style="display:none;">
+                        <div class="alert py-2 small mb-0"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+
+    <div class="card">
+        <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="text-body-secondary small" id="answerCount">0 of {{ questions|length }} answered</div>
+            <button type="submit" class="btn btn-primary btn-lg" id="submitQuiz">
+                <i class="bi bi-check2-circle me-1"></i> Submit answers
+            </button>
+        </div>
+    </div>
+</form>
+
+<!-- Result modal -->
+<div class="modal fade" id="resultModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="resultTitle">Your result</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="resultBody"></div>
+            <div class="modal-footer">
+                <a href="{% url 'quizzes:detail' quiz.id %}" class="btn btn-outline-secondary">Quiz details</a>
+                <a href="{% url 'dashboard:home' %}" class="btn btn-primary">Back to dashboard</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script nonce="{{ request.csp_nonce }}">
+window.SM_QUIZ = {
+    submitUrl: "{% url 'api:quiz-submit' quiz.id %}",
+    timeLimit: {{ quiz.time_limit_seconds|default:0 }},
+    // The server stamps the start of the attempt and enforces the limit.
+    // The countdown is anchored to that stamp so both clocks agree.
+    startTime: {{ quiz_start_ms|default:0 }},
+    serverNow: {{ quiz_server_now_ms|default:0 }},
+    remaining: {{ quiz_remaining|default:0 }}
+};
+</script>
+<script src="{% static 'js/quiz.js' %}"></script>
+{% endblock %}

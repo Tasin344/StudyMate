@@ -1,0 +1,15 @@
+Bayes' theorem relates the probability of an event to the probabilities of the conditions under which it occurs. It is written P(A|B) = P(B|A) * P(A) / P(B), where P(A|B) is the posterior probability of A given B, P(B|A) is the likelihood of B given A, P(A) is the prior probability of A and P(B) is the evidence, the probability of observing B at all.
+
+The prior is what was believed before any evidence arrived, the likelihood is how well the evidence fits the hypothesis, the posterior is the updated belief, and the evidence is the normalising factor that turns the likelihood and the prior into a probability. A medical test is the classic example: the prior is how common the disease is in the population, the likelihood is how often the test is positive in people who have the disease, and the posterior is the probability that a person with a positive result actually has the disease.
+
+A positive result does not mean the disease is likely, because the evidence also depends on how rare the disease is. When the disease affects one person in a thousand and the test has a high false-positive rate, most positive results are false positives. This is the base rate problem, and it is the reason a test has to be read together with the prevalence of the condition.
+
+Naive Bayes is a classifier that applies Bayes' theorem to every feature of an example and then multiplies the results together. It is called naive because it assumes that the features are independent of each other given the class, an assumption that is almost never true and yet makes the classifier surprisingly good in practice.
+
+The classification rule is to pick the class with the largest posterior probability, which after dropping the constant evidence term means scoring every class as the product of the prior and the per-feature likelihoods. The products are tiny, so the scores are computed in log space, where multiplying becomes adding, and the class with the largest log score wins.
+
+Naive Bayes works well when there are many features, few labelled examples and features that are nearly independent, which is why it is still a strong baseline for text classification, spam filtering and sentiment analysis. The multinomial variant counts how often a word appears, while the Bernoulli variant records only whether a word appears at all.
+
+The independence assumption is the main weakness. When two features are correlated the probabilities are multiplied as if they were separate pieces of evidence, which makes the posterior too confident. The zero-frequency problem is the second weakness: a word that was never seen in the training data would give a probability of zero, so the counts are smoothed by adding a small value to every count.
+
+Naive Bayes and RAG answer the same question in different ways. Naive Bayes ranks the classes it was trained on with a probabilistic score, while RAG ranks passages with the similarity between two embeddings and lets a language model write the answer. The first needs labelled data, the second needs a corpus of documents.

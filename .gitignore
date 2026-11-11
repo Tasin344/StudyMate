@@ -1,0 +1,58 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Django
+*.sqlite3
+db.sqlite3
+/media/
+/private_uploads/
+/.uploads_test/
+/staticfiles/
+/logs/*.log
+
+# Secrets
+.env
+*.pem
+*.key
+
+# ChromaDB local data
+/chroma_data/
+/chroma_data/*
+/.chroma_test/
+/.chroma_evaluation/
+
+# The reports of the evaluation runs
+/reports/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Env backups hold real secrets (only the *.example templates are committed)
+.env.*
+!.env.example
+!.env.production.example
+
+# Data dumps: database backups (user data, password hashes) and Redis snapshots
+/backups/
+dump.rdb
+
+# Rotated logs
+/logs/*.log.*
+
+# Build / packaging leftovers and coverage output
+/build/
+.coverage
+htmlcov/
+
+# Local tooling and scratch
+.claude/
+/pull.txt
+/.tmp_stemmer/

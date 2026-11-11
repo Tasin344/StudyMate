@@ -1,0 +1,388 @@
+{% extends "partials/base.html" %}
+{% load static %}
+{% block title %}{{ course.code }} · {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+<!-- Course hero -->
+<div class="course-hero mb-4" style="--hero-glow: rgba(79, 70, 229, .18);">
+    <div class="d-flex flex-wrap align-items-start justify-content-between gap-3">
+        <div class="d-flex align-items-center gap-3 min-w-0">
+            <span class="course-color color-{{ course.color }}" style="width:54px;height:54px;font-size:1.25rem;">
+                {{ course.code|slice:":2" }}
+            </span>
+            <div class="min-w-0">
+                <div class="course-hero-code">{{ course.code }}{% if course.semester %} · {{ course.semester }}{% endif %}</div>
+                <h1 class="course-hero-title mb-1">{{ course.title }}</h1>
+                <span class="text-body-secondary small">
+                    {% if course.instructor %}{{ course.instructor }} · {% endif %}
+                    {{ summary.documents }} source{{ summary.documents|pluralize }}
+                    · {{ artifact_count }} generated
+                    · {{ note_count }} saved note{{ note_count|pluralize }}
+                </span>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'dashboard:course' course.id %}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-graph-up me-1"></i> Progress
+            </a>
+            <a href="{% url 'exports:material' %}?course={{ course.id }}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-stars me-1"></i> Material
+            </a>
+            <a href="{% url 'courses:edit' course.id %}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-pencil me-1"></i> Edit
+            </a>
+            <form method="post" action="{% url 'courses:delete' course.id %}" class="d-inline"
+                  data-confirm="Delete {{ course.code }} and all of its material? This cannot be undone.">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-danger btn-sm">
+                    <i class="bi bi-trash me-1"></i> Delete
+                </button>
+            </form>
+        </div>
+    </div>
+
+    {% if course.description %}
+    <p class="text-body-secondary mb-0 mt-3">{{ course.description }}</p>
+    {% endif %}
+</div>
+
+<!-- Stats -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="stat-label">Documents</span>
+                <span class="stat-icon bg-primary-soft"><i class="bi bi-file-earmark-text"></i></span>
+            </div>
+            <div class="stat-value">{{ summary.documents }}</div>
+            <div class="text-body-secondary small">{{ summary.pages }} pages · {{ summary.chunks }} chunks</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="stat-label">Questions asked</span>
+                <span class="stat-icon bg-teal-soft"><i class="bi bi-chat-dots"></i></span>
+            </div>
+            <div class="stat-value">{{ summary.questions_asked }}</div>
+            <div class="text-body-secondary small">across {{ summary.attempts }} quiz attempts</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="stat-label">Average score</span>
+                <span class="stat-icon bg-amber-soft"><i class="bi bi-graph-up"></i></span>
+            </div>
+            <div class="stat-value">{{ summary.average_score }}%</div>
+            <div class="text-body-secondary small">best {{ summary.best_score }}%</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="stat-label">Flashcards</span>
+                <span class="stat-icon bg-rose-soft"><i class="bi bi-layers"></i></span>
+            </div>
+            <div class="stat-value">{{ summary.flashcards }}</div>
+            <div class="text-body-secondary small">{{ summary.flashcards_due }} due for review</div>
+        </div>
+    </div>
+</div>
+
+<!-- The material generated from *this* course.  It belongs to the course,
+     so it lives here rather than only in the cross-course list. -->
+<div class="panel mb-4">
+    <div class="panel-head">
+        <span>
+            <i class="bi bi-stars me-1"></i> Generated material
+            <span class="badge-soft ms-1">{{ artifact_count }}</span>
+        </span>
+        <a href="{% url 'exports:material' %}?course={{ course.id }}" class="btn btn-sm btn-outline-secondary">
+            Open in Material <i class="bi bi-arrow-right ms-1"></i>
+        </a>
+    </div>
+    <div class="panel-body">
+        {% if artifacts or notes %}
+        <div class="row g-3">
+            {% for artifact in artifacts %}
+            <div class="col-md-6 col-xl-4">
+                <article class="card material-card h-100">
+                    <div class="card-body d-flex flex-column">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <span class="stat-icon bg-{% if artifact.kind == 'summary' %}primary{% elif artifact.kind == 'glossary' %}teal{% elif artifact.kind == 'viva' %}amber{% else %}rose{% endif %}-soft">
+                                <i class="bi bi-{% if artifact.kind == 'summary' %}card-text{% elif artifact.kind == 'glossary' %}journal-text{% elif artifact.kind == 'viva' %}mic{% else %}pencil-square{% endif %}"></i>
+                            </span>
+                            <span class="badge-soft small">{{ artifact.get_kind_display }}</span>
+                            <span class="text-body-secondary small ms-auto">{{ artifact.created_at|date:"d M" }}</span>
+                        </div>
+                        <h3 class="h6 fw-bold material-card-title">{{ artifact.title }}</h3>
+                        <p class="text-body-secondary small mb-3 material-card-preview">{{ artifact.text|truncatewords:34 }}</p>
+                        <div class="mt-auto d-flex align-items-center gap-2">
+                            <button type="button" class="btn btn-outline-primary btn-sm flex-grow-1"
+                                    data-view-artifact="{{ artifact.id }}">
+                                <i class="bi bi-eye me-1" aria-hidden="true"></i> View
+                            </button>
+                            <a href="{% url 'exports:artifact' artifact.id 'pdf' %}" class="btn btn-outline-secondary btn-sm"
+                               title="Download PDF" aria-label="Download {{ artifact.title }} as PDF">
+                                <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
+                            </a>
+                            <a href="{% url 'exports:artifact' artifact.id 'docx' %}" class="btn btn-outline-secondary btn-sm"
+                               title="Download DOCX" aria-label="Download {{ artifact.title }} as DOCX">
+                                <i class="bi bi-file-earmark-word" aria-hidden="true"></i>
+                            </a>
+                        </div>
+                    </div>
+                </article>
+            </div>
+            {% endfor %}
+
+            {% for note in notes %}
+            <div class="col-md-6 col-xl-4">
+                <article class="card material-card h-100">
+                    <div class="card-body d-flex flex-column">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <span class="stat-icon bg-teal-soft"><i class="bi bi-bookmark"></i></span>
+                            <span class="badge-soft small">Saved note</span>
+                            <span class="text-body-secondary small ms-auto">{{ note.created_at|date:"d M" }}</span>
+                        </div>
+                        <h3 class="h6 fw-bold material-card-title">{{ note.title }}</h3>
+                        <p class="text-body-secondary small mb-3 material-card-preview">{{ note.body|truncatewords:34 }}</p>
+                        <div class="mt-auto d-flex align-items-center gap-2">
+                            <button type="button" class="btn btn-outline-primary btn-sm flex-grow-1"
+                                    data-view-note="{{ note.id }}">
+                                <i class="bi bi-eye me-1" aria-hidden="true"></i> View
+                            </button>
+                        </div>
+                    </div>
+                </article>
+            </div>
+            {% endfor %}
+        </div>
+        {% if artifact_count > artifacts|length or note_count > notes|length %}
+        <p class="text-body-secondary small mt-3 mb-0">
+            <a href="{% url 'exports:material' %}?course={{ course.id }}">See all {{ artifact_count }} generated
+            item{{ artifact_count|pluralize }} and {{ note_count }} note{{ note_count|pluralize }} →</a>
+        </p>
+        {% endif %}
+        {% else %}
+        <div class="empty-state py-4">
+            <i class="bi bi-stars"></i>
+            <h2 class="h6 fw-semibold mb-2">Nothing generated from this course yet</h2>
+            <p class="mb-3">Use the study tools on the right to build a summary, a quiz, flashcards, a viva set or a glossary.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Left column: documents + upload -->
+    <div class="col-lg-7">
+        <!-- Upload -->
+        <div class="card mb-4">
+            <div class="card-header d-flex align-items-center justify-content-between">
+                <span><i class="bi bi-cloud-arrow-up me-1"></i> Upload study material</span>
+                <span class="text-body-secondary small">PDF · DOCX · PPTX · TXT, max {{ MAX_UPLOAD_MB }} MB</span>
+            </div>
+            <div class="card-body">
+                <div class="drop-zone" id="dropZone" role="button" tabindex="0"
+                     aria-label="Choose a file to upload">
+                    <i class="bi bi-file-earmark-arrow-up fs-2 d-block mb-2 text-body-secondary"></i>
+                    <p class="mb-1 fw-medium">Drop a file here or click to choose</p>
+                    <p class="text-body-secondary small mb-0">
+                        The text is extracted, split into chunks and indexed so the AI tutor can cite it.
+                    </p>
+                </div>
+                <input type="file" id="fileInput" class="d-none"
+                       accept=".pdf,.docx,.pptx,.txt">
+                <div id="uploadList" class="mt-3"></div>
+            </div>
+        </div>
+
+        <!-- Documents -->
+        <div class="card mb-4">
+            <div class="card-header">Documents <span class="badge-soft ms-1">{{ documents|length }}</span></div>
+            <div id="documentList">
+                {% for document in documents %}
+                <div class="doc-row" data-document-id="{{ document.id }}">
+                    <span class="doc-icon doc-icon-{{ document.file_type }}">
+                        <i class="bi bi-file-earmark-{{ document.file_type|slice:':1' }}-text"></i>
+                    </span>
+                    <div class="flex-grow-1 min-w-0">
+                        <div class="fw-medium text-truncate">{{ document.title }}</div>
+                        <div class="text-body-secondary small">
+                            {{ document.original_filename }} · {{ document.file_size|filesizeformat }}
+                            {% if document.page_count %}· {{ document.page_count }} pages{% endif %}
+                        </div>
+                        <div class="progress progress-thin mt-1 d-none" data-progress-bar>
+                            <div class="progress-bar" style="width: 0%"></div>
+                        </div>
+                    </div>
+                    <span class="status-pill status-{{ document.status }}" data-status>
+                        <i class="bi bi-{% if document.status == 'ready' %}check-circle{% elif document.status == 'failed' %}x-circle{% else %}clock{% endif %}"></i>
+                        {{ document.get_status_display }}
+                    </span>
+                    <button type="button" class="btn btn-sm btn-outline-danger" title="Delete"
+                            aria-label="Delete {{ document.title }}"
+                            data-delete-document="{{ document.id }}">
+                        <i class="bi bi-trash" aria-hidden="true"></i>
+                    </button>
+                </div>
+                {% empty %}
+                <div class="empty-state">
+                    <i class="bi bi-folder2-open"></i>
+                    <p class="mb-0">No documents uploaded yet.</p>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Quizzes -->
+        <div class="card mb-4">
+            <div class="card-header">Quizzes</div>
+            <div class="card-body">
+                {% for quiz in quizzes %}
+                <div class="d-flex align-items-center gap-3 py-2 border-bottom">
+                    <i class="bi bi-patch-question text-body-secondary"></i>
+                    <div class="flex-grow-1 min-w-0">
+                        <a href="{% url 'quizzes:detail' quiz.id %}" class="fw-medium text-decoration-none">
+                            {{ quiz.title }}
+                        </a>
+                        <div class="text-body-secondary small">
+                            {{ quiz.question_count }} questions · {{ quiz.get_difficulty_display }}
+                            {% if quiz.best_score is not None %} · best {{ quiz.best_score }}%{% endif %}
+                        </div>
+                    </div>
+                    <a href="{% url 'quizzes:take' quiz.id %}" class="btn btn-sm btn-outline-primary">Take</a>
+                </div>
+                {% empty %}
+                <p class="text-body-secondary mb-0">No quizzes yet. Generate one from your material.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Right column: AI tools -->
+    <div class="col-lg-5">
+        <!-- AI tutor -->
+        <div class="card mb-4">
+            <div class="card-header"><i class="bi bi-stars me-1"></i> AI tutor</div>
+            <div class="card-body">
+                <p class="text-body-secondary small mb-3">
+                    Ask a question and the tutor answers only from this course's material, with page-level citations.
+                </p>
+                <a href="{% url 'chat:create' %}?course={{ course.id }}" class="btn btn-primary w-100 mb-2">
+                    <i class="bi bi-chat-dots me-1"></i> Start a chat
+                </a>
+                {% if sessions %}
+                <hr>
+                <p class="text-body-secondary small fw-medium mb-2">Recent chats</p>
+                {% for session in sessions %}
+                <a href="{% url 'chat:detail' session.id %}"
+                   class="d-block text-decoration-none text-body-emphasis small py-1 text-truncate">
+                    <i class="bi bi-chat-left-text me-1"></i>{{ session.title }}
+                </a>
+                {% endfor %}
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Study tools -->
+        <div class="card mb-4">
+            <div class="card-header"><i class="bi bi-magic me-1"></i> Generate study tools</div>
+            <div class="card-body">
+                <p class="text-body-secondary small mb-3">
+                    Built from <strong>{{ ready_documents }}</strong> indexed document(s) in this course.
+                </p>
+                <div class="d-grid gap-2">
+                    <button type="button" class="btn btn-outline-primary text-start" data-generate="summary">
+                        <i class="bi bi-card-text me-2" aria-hidden="true"></i>Summary
+                        <span class="d-block small text-body-secondary ms-4">Section-by-section overview</span>
+                    </button>
+                    <button type="button" class="btn btn-outline-primary text-start" data-generate="quiz">
+                        <i class="bi bi-patch-question me-2" aria-hidden="true"></i>MCQ quiz
+                        <span class="d-block small text-body-secondary ms-4">Timed, with answers and explanations</span>
+                    </button>
+                    <button type="button" class="btn btn-outline-primary text-start" data-generate="flashcards">
+                        <i class="bi bi-layers me-2" aria-hidden="true"></i>Flashcards
+                        <span class="d-block small text-body-secondary ms-4">With a spaced-review schedule</span>
+                    </button>
+                    <button type="button" class="btn btn-outline-primary text-start" data-generate="viva">
+                        <i class="bi bi-mic me-2" aria-hidden="true"></i>Viva questions
+                        <span class="d-block small text-body-secondary ms-4">Oral-exam style with model answers</span>
+                    </button>
+                    <button type="button" class="btn btn-outline-primary text-start" data-generate="glossary">
+                        <i class="bi bi-journal-text me-2" aria-hidden="true"></i>Key-terms glossary
+                        <span class="d-block small text-body-secondary ms-4">Terms and definitions</span>
+                    </button>
+                </div>
+                <div id="generateStatus" class="mt-3"></div>
+            </div>
+        </div>
+
+        <!-- Weak topics -->
+        <div class="card mb-4">
+            <div class="card-header"><i class="bi bi-bullseye me-1"></i> Weak topics</div>
+            <div class="card-body">
+                {% if weak_topics %}
+                <p class="text-body-secondary small mb-3">Topics you have answered incorrectly.</p>
+                {% for topic in weak_topics %}
+                <div class="d-flex align-items-center justify-content-between py-1">
+                    <span class="small">{{ topic.topic }}</span>
+                    <span class="badge-soft small">{{ topic.incorrect }} missed</span>
+                </div>
+                {% endfor %}
+                <button type="button" class="btn btn-primary btn-sm w-100 mt-3" id="practiceWeakTopics">
+                    <i class="bi bi-lightning-charge me-1" aria-hidden="true"></i> Practice my weak topics
+                </button>
+                {% else %}
+                <p class="text-body-secondary small mb-0">
+                    Take a quiz and your weak topics will appear here, ready for targeted practice.
+                </p>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Find in material -->
+        <div class="card mb-4">
+            <div class="card-header"><i class="bi bi-search me-1"></i> Find in my material</div>
+            <div class="card-body">
+                <div class="input-group">
+                    <label for="materialSearch" class="visually-hidden">Search your material</label>
+                    <input type="search" id="materialSearch" class="form-control"
+                           placeholder="Which pages cover this topic?">
+                    <button type="button" class="btn btn-outline-primary" id="materialSearchBtn">Search</button>
+                </div>
+                <div id="materialResults" class="mt-3"></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script nonce="{{ request.csp_nonce }}">
+window.SM_ARTIFACTS = {
+    listUrl: "{% url 'api:artifact-list' %}",
+    noteUrl: "{% url 'api:note-list' %}",
+    saveNoteUrl: "{% url 'api:note-from-artifact' %}"
+};
+window.SM_COURSE = {
+    courseId: "{{ course.id }}",
+    uploadUrl: "{% url 'api:document-upload' %}",
+    documentStatusUrl: "/api/documents/{id}/status/",
+    searchUrl: "{% url 'api:search-material' %}",
+    generateUrls: {
+        summary: "{% url 'api:generate-summary' %}",
+        quiz: "{% url 'api:generate-quiz' %}",
+        flashcards: "{% url 'api:generate-flashcards' %}",
+        viva: "{% url 'api:generate-viva' %}",
+        glossary: "{% url 'api:generate-glossary' %}"
+    },
+    practiceWeakUrl: "{% url 'api:quiz-practice-weak-topics' %}",
+    deleteUrl: "/api/documents/{id}/remove/",
+};
+</script>
+<script src="{% static 'js/artifacts.js' %}"></script>
+<script src="{% static 'js/course.js' %}"></script>
+{% endblock %}

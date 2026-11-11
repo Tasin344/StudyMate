@@ -1,0 +1,54 @@
+{% extends "partials/base.html" %}
+{% block title %}Chats · {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-1">Your chats</h1>
+        <p class="text-body-secondary mb-0">Every conversation with the AI tutor.</p>
+    </div>
+    <a href="{% url 'chat:create' %}" class="btn btn-primary">
+        <i class="bi bi-plus-lg me-1"></i> New chat
+    </a>
+</div>
+
+{% if courses %}
+<div class="course-pills mb-4" role="group" aria-label="Choose a course">
+    <a class="course-pill {% if not selected_course %}active{% endif %}" href="{% url 'chat:list' %}">
+        <i class="bi bi-collection"></i>
+        <span>All courses</span>
+    </a>
+    {% for course in courses %}
+    <a class="course-pill {% if selected_course and selected_course.id == course.id %}active{% endif %}"
+       href="{% url 'chat:list' %}?course={{ course.id }}">
+        <span class="course-color course-color-xs color-{{ course.color }}">{{ course.code|slice:":2" }}</span>
+        <span class="course-pill-code">{{ course.code }}</span>
+    </a>
+    {% endfor %}
+</div>
+{% endif %}
+
+<div class="card">
+    {% for session in sessions %}
+    <a href="{% url 'chat:detail' session.id %}"
+       class="d-flex align-items-center gap-3 p-3 border-bottom text-decoration-none text-body-emphasis">
+        <span class="stat-icon bg-primary-soft"><i class="bi bi-chat-left-text"></i></span>
+        <div class="flex-grow-1 min-w-0">
+            <div class="fw-medium text-truncate">{{ session.title }}</div>
+            <div class="text-body-secondary small">
+                {{ session.course.code }} · {{ session.message_count }} question{{ session.message_count|pluralize }} ·
+                {{ session.get_answer_style_display }} · {{ session.updated_at|timesince }} ago
+            </div>
+        </div>
+        <i class="bi bi-chevron-right text-body-secondary"></i>
+    </a>
+    {% empty %}
+    <div class="empty-state">
+        <i class="bi bi-chat-left-text"></i>
+        <h2 class="h5 fw-semibold mb-2">No chats yet</h2>
+        <p class="mb-3">Start a conversation and ask your AI tutor about your course material.</p>
+        <a href="{% url 'chat:create' %}" class="btn btn-primary">Start a chat</a>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

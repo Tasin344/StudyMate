@@ -1,0 +1,64 @@
+# StudyMate AI - Python dependencies
+# Install with: pip install -r requirements.txt
+# Target: Python 3.11+
+
+# --- Web framework ---
+Django>=5.0,<7.0
+djangorestframework>=3.15
+django-cors-headers>=4.3
+django-filter>=24.0
+django-redis>=5.0
+python-dotenv>=1.0
+
+# --- Database ---
+PyMySQL>=1.1           # MySQL driver for Django (the project database is MySQL)
+
+# --- Async tasks ---
+celery>=5.3
+redis>=5.0
+
+# --- WSGI server (production) ---
+gunicorn>=21.2         # Behind nginx or a load balancer
+whitenoise>=6.6            # Static file serving + compression in production
+
+# --- AI / LLM ---
+google-genai>=1.0      # Gemini API (generation + embeddings)
+chromadb>=0.5
+numpy>=1.26
+rank-bm25>=0.2         # BM25 hybrid search
+
+# --- Document processing ---
+pypdf>=4.0             # PDF text extraction
+python-docx>=1.1       # DOCX text extraction
+python-pptx>=0.6       # PPTX text extraction
+lxml>=5.0              # XML/HTML parsing
+Pillow>=10.0           # Image processing (avatars)
+
+# --- Export ---
+reportlab>=4.0         # PDF generation
+xlsxwriter>=3.0        # Excel export
+
+# --- Validation ---
+pydantic>=2.0          # Structured output validation
+
+# --- File storage (optional) ---
+# Uploads go to the local disk by default.  Install this and set
+# AWS_STORAGE_BUCKET_NAME to keep them on S3 (or any S3-compatible
+# service) instead.
+django-storages[s3]>=1.14
+
+# --- Error tracking (optional) ---
+# Nothing happens until SENTRY_DSN is set.
+sentry-sdk>=2.0
+
+# --- Web search fallback (DuckDuckGo, no API key required) ---
+ddgs>=9.0
+requests>=2.31
+httpx>=0.27
+
+# --- Utilities ---
+python-dateutil>=2.8
+PyYAML>=6.0
+
+# Setup (migrations, demo account, dev server) is NOT done by pip.
+# Run `python run.py` (or double-click start.bat on Windows) instead.

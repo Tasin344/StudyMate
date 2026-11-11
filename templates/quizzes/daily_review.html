@@ -1,0 +1,41 @@
+{% extends "partials/base.html" %}
+{% load static %}
+{% block title %}Daily review · {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+<div class="course-hero mb-4">
+    <div class="orb-3d" aria-hidden="true"></div>
+    <div style="position:relative;z-index:1;">
+        <div class="course-hero-code">Daily review</div>
+        <h1 class="course-hero-title mb-1">{{ total_due }} cards due</h1>
+        <p class="text-body-secondary mb-0">{{ total_cards }} cards across {{ decks|length }} decks. Knock out the due ones first.</p>
+    </div>
+</div>
+
+{% if decks %}
+<div class="row g-3">
+    {% for d in decks %}
+    <div class="col-md-6 col-lg-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <div class="fw-semibold">{{ d.title }}</div>
+                    {% if d.due %}<span class="badge-soft">{{ d.due }} due</span>{% endif %}
+                </div>
+                <div class="text-body-secondary small mb-3">{{ d.course.code }} · {{ d.total }} cards</div>
+                <a href="{% url 'quizzes:deck_review' d.id %}" class="btn btn-sm btn-primary">
+                    <i class="bi bi-play-fill me-1"></i>Review
+                </a>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <i class="bi bi-collection"></i>
+    <p>No flashcard decks yet. Generate some from a course.</p>
+    <a href="{% url 'quizzes:decks' %}" class="btn btn-primary">Flashcards</a>
+</div>
+{% endif %}
+{% endblock %}

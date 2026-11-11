@@ -1,0 +1,731 @@
+"""Chat endpoints: the AI tutor, citations, feedback and the web fallback."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import time
+
+from django.db import transaction
+from django.core.serializers.json import DjangoJSONEncoder
+from django.http import StreamingHttpResponse
+from django.db.models import Count, Q
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+
+from apps.ai_engine.exceptions import AIEngineError
+from apps.ai_engine.rag import (
+    NOT_FOUND_MARKER,
+    PROMPT_VERSION,
+    RAGService,
+    _build_trace,
+    _looks_like_refusal,
+)
+from apps.ai_engine.web_search import search_web
+from apps.chat.models import ChatSession, Citation, Message, MessageFeedback
+from apps.core.models import UsageEvent
+
+from .permissions import IsOwnerOrAdmin
+from .serializers import (
+    AskQuestionSerializer,
+    ChatSessionDetailSerializer,
+    ChatSessionSerializer,
+    MessageFeedbackSerializer,
+    MessageSerializer,
+    WebSearchRequestSerializer,
+)
+from .throttling import AIRateLimitThrottle, ChatRateThrottle
+
+logger = logging.getLogger("studymate.api")
+
+
+class ChatSessionViewSet(viewsets.ModelViewSet):
+    """Manage chat sessions and ask the tutor questions."""
+
+    serializer_class = ChatSessionSerializer
+    permission_classes = [IsAuthenticated, IsOwnerOrAdmin]
+
+    def get_queryset(self):
+        queryset = (
+            ChatSession.objects.filter(user=self.request.user)
+            .select_related("course")
+            .annotate(
+                # The annotation is prefixed because ``message_count`` is a
+                # property on the model and a property shadows an
+                # annotation of the same name.
+                questions_annotated=Count(
+                    "messages",
+                    filter=Q(messages__role=Message.Role.USER),
+                    distinct=True,
+                ),
+            )
+            # An aggregate annotation drops the ordering of the model, so
+            # it is set again: a paginated list without an order is not
+            # stable from one page to the next.
+            .order_by("-updated_at")
+        )
+
+        course_id = self.request.query_params.get("course")
+        if course_id:
+            queryset = queryset.filter(course_id=course_id)
+
+        if self.request.query_params.get("archived") == "true":
+            queryset = queryset.filter(is_archived=True)
+
+        return queryset
+
+    def get_serializer_class(self):
+        if self.action == "retrieve":
+            return ChatSessionDetailSerializer
+        return ChatSessionSerializer
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+    @action(detail=True, methods=["post"], throttle_classes=[ChatRateThrottle, AIRateLimitThrottle])
+    def ask(self, request, pk=None):
+        """Ask the AI tutor a question about the course material."""
+        session = self.get_object()
+        serializer = AskQuestionSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+
+        data = serializer.validated_data
+        question = data["question"]
+        course = data["course"]
+
+        # The question must belong to the same course as the session.
+        if course.id != session.course_id:
+            return Response(
+                {
+                    "error": {
+                        "code": "course_mismatch",
+                        "message": "That course does not match this chat session.",
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        raw_style = request.data.get("answer_style")
+        raw_language = request.data.get("language")
+        if raw_style is not None and raw_style not in {"simple", "detailed", "exam"}:
+            return Response(
+                {
+                    "error": {
+                        "code": "invalid_style",
+                        "message": "answer_style must be one of: simple, detailed, exam.",
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if raw_language is not None and raw_language not in {"en", "bn"}:
+            return Response(
+                {
+                    "error": {
+                        "code": "invalid_language",
+                        "message": "language must be one of: en, bn.",
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        style = raw_style or session.answer_style
+        language = raw_language or session.language
+
+        # Persist the student's question in a short transaction so the DB
+        # lock is released before the (slow) model call below.
+        with transaction.atomic():
+            user_message = Message.objects.create(
+                session=session,
+                role=Message.Role.USER,
+                content=question,
+                language=language,
+            )
+
+        used_web_fallback = False
+
+        service = RAGService()
+        try:
+            answer = service.answer_question(
+                question,
+                user_id=str(request.user.id),
+                course_id=str(course.id),
+                answer_style=style,
+                language=language,
+            )
+        except AIEngineError as exc:
+            user_message.delete()
+            logger.exception("Tutor failed")
+            return Response(
+                {"error": {"code": "ai_error", "message": str(exc)}},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except Exception as exc:  # noqa: BLE001
+            user_message.delete()
+            logger.exception("Tutor failed")
+            raise
+
+        # Run the optional web-search fallback outside any transaction.
+        final_content = answer.answer
+        final_status = answer.status
+        final_web_results = answer.web_results
+        if answer.is_not_found and data.get("allow_web_search"):
+            try:
+                web_results = search_web(question, max_results=5)
+            except Exception:  # noqa: BLE001
+                web_results = []
+            if web_results:
+                try:
+                    web_answer = service.answer_with_web_sources(
+                        question,
+                        user_id=str(request.user.id),
+                        course_id=str(course.id),
+                        web_results=web_results,
+                        language=language,
+                    )
+                except Exception:
+                    web_answer = None
+
+                if web_answer and web_answer.answer:
+                    final_content = (
+                        f"{answer.answer}\n\n---\n\n{web_answer.answer}"
+                    )
+                    final_status = Message.AnswerStatus.WEB_SOURCE
+                    final_web_results = web_results
+                    used_web_fallback = True
+
+        # Persist the answer, citations and session update in a second short
+        # transaction.
+        with transaction.atomic():
+            assistant_message = Message.objects.create(
+                session=session,
+                role=Message.Role.ASSISTANT,
+                content=final_content,
+                answer_status=final_status,
+                answer_style=style,
+                language=language,
+                top_similarity=answer.top_similarity,
+                latency_ms=answer.latency_ms,
+                model_used=answer.model,
+                web_results=final_web_results,
+                retrieval_trace=answer.retrieval_trace,
+                prompt_version=answer.prompt_version,
+                prompt_tokens=answer.prompt_tokens,
+                response_tokens=answer.response_tokens,
+            )
+
+            self._store_citations(assistant_message, answer.chunks)
+
+            session.title = session.title if session.title != "New chat" else self._make_title(question)
+            session.save(update_fields=["title", "updated_at"])
+
+        # Record audit events outside the transaction so a transient failure
+        # recording them cannot roll back the persisted turn.
+        if used_web_fallback:
+            try:
+                UsageEvent.objects.create(
+                    user=request.user,
+                    course=course,
+                    event_type=UsageEvent.EventType.WEB_SEARCH,
+                    description="Used the web-search fallback",
+                )
+            except Exception:  # noqa: BLE001
+                logger.warning("Could not record web-search usage event", exc_info=True)
+
+        try:
+            UsageEvent.objects.create(
+                user=request.user,
+                course=course,
+                event_type=UsageEvent.EventType.CHAT_QUESTION,
+                description=question[:200],
+                metadata={
+                    "status": assistant_message.answer_status,
+                    "similarity": answer.top_similarity,
+                    "injection_detected": answer.injection_detected,
+                },
+            )
+        except Exception:  # noqa: BLE001
+            logger.warning("Could not record chat usage event", exc_info=True)
+
+        return Response(
+            {
+                "question": MessageSerializer(user_message).data,
+                "answer": MessageSerializer(assistant_message).data,
+                "session_id": str(session.id),
+                "not_found": assistant_message.answer_status
+                == Message.AnswerStatus.NOT_FOUND,
+                "web_search_available": assistant_message.answer_status
+                == Message.AnswerStatus.NOT_FOUND,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    @action(detail=True, methods=["post"], throttle_classes=[ChatRateThrottle, AIRateLimitThrottle])
+    def ask_stream(self, request, pk=None):
+        """Stream the AI tutor's answer token-by-token over Server-Sent Events."""
+        session = self.get_object()
+        serializer = AskQuestionSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+
+        data = serializer.validated_data
+        question = data["question"]
+        course = data["course"]
+
+        if course.id != session.course_id:
+            return Response(
+                {
+                    "error": {
+                        "code": "course_mismatch",
+                        "message": "That course does not match this chat session.",
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        raw_style = request.data.get("answer_style")
+        raw_language = request.data.get("language")
+        if raw_style is not None and raw_style not in {"simple", "detailed", "exam"}:
+            return Response(
+                {
+                    "error": {
+                        "code": "invalid_style",
+                        "message": "answer_style must be one of: simple, detailed, exam.",
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if raw_language is not None and raw_language not in {"en", "bn"}:
+            return Response(
+                {
+                    "error": {
+                        "code": "invalid_language",
+                        "message": "language must be one of: en, bn.",
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        style = raw_style or session.answer_style
+        language = raw_language or session.language
+
+        with transaction.atomic():
+            user_message = Message.objects.create(
+                session=session,
+                role=Message.Role.USER,
+                content=question,
+                language=language,
+            )
+
+        service = RAGService()
+        try:
+            search = service.search(
+                question,
+                user_id=str(request.user.id),
+                course_id=str(course.id),
+            )
+        except AIEngineError as exc:
+            user_message.delete()
+            logger.exception("Tutor failed")
+            return Response(
+                {"error": {"code": "ai_error", "message": str(exc)}},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        def _tokens(text: str):
+            for part in re.findall(r"\S+\s*", text or ""):
+                yield part
+            if text and not re.search(r"\s$", text or ""):
+                # ensure a trailing remainder with no whitespace is emitted
+                pass
+
+        def _sse(payload: dict) -> str:
+            return f"data: {json.dumps(payload, cls=DjangoJSONEncoder, ensure_ascii=False)}\n\n"
+
+        def stream():
+            accumulated: list[str] = []
+            final_content = ""
+            final_status = Message.AnswerStatus.GROUNDED
+            final_web_results = []
+            used_web_fallback = False
+            chunks = search.chunks
+            started = time.perf_counter()
+
+            try:
+                if not search.is_confident or not search.chunks:
+                    text = service._build_not_found_message(language)
+                    final_status = Message.AnswerStatus.NOT_FOUND
+                    for token in _tokens(text):
+                        accumulated.append(token)
+                        yield _sse({"token": token, "delta": token})
+                    final_content = text
+                else:
+                    from apps.ai_engine.prompts import (
+                        build_tutor_prompt,
+                        build_tutor_system_prompt,
+                        new_nonce as _new_nonce,
+                    )
+
+                    nonce = _new_nonce()
+                    system_prompt = build_tutor_system_prompt(style, language, nonce=nonce)
+                    prompt = build_tutor_prompt(
+                        question, search.contexts, NOT_FOUND_MARKER, nonce=nonce
+                    )
+
+                    for token in service.client.generate_stream(
+                        prompt,
+                        system_instruction=system_prompt,
+                        temperature=0.0,
+                        max_output_tokens=4096,
+                    ):
+                        accumulated.append(token)
+                        yield _sse({"token": token, "delta": token})
+
+                    raw = "".join(accumulated).strip()
+                    if NOT_FOUND_MARKER in raw.upper() or (
+                        not service.client.use_fallback and _looks_like_refusal(raw)
+                    ):
+                        final_status = Message.AnswerStatus.NOT_FOUND
+                        final_content = service._build_not_found_message(language)
+                    else:
+                        final_status = Message.AnswerStatus.GROUNDED
+                        final_content = raw
+
+                    if (
+                        final_status == Message.AnswerStatus.NOT_FOUND
+                        and data.get("allow_web_search")
+                    ):
+                        try:
+                            web_results = search_web(question, max_results=5)
+                        except Exception:  # noqa: BLE001
+                            web_results = []
+                        if web_results:
+                            try:
+                                web_answer = service.answer_with_web_sources(
+                                    question,
+                                    user_id=str(request.user.id),
+                                    course_id=str(course.id),
+                                    web_results=web_results,
+                                    language=language,
+                                )
+                            except Exception:  # noqa: BLE001
+                                web_answer = None
+
+                            if web_answer and web_answer.answer:
+                                separator = "\n\n---\n\n"
+                                for token in _tokens(separator + web_answer.answer):
+                                    accumulated.append(token)
+                                    yield _sse({"token": token, "delta": token})
+                                final_content = (
+                                    f"{service._build_not_found_message(language)}"
+                                    f"{separator}{web_answer.answer}"
+                                )
+                                final_status = Message.AnswerStatus.WEB_SOURCE
+                                final_web_results = web_results
+                                used_web_fallback = True
+
+                # Persist the answer.
+                with transaction.atomic():
+                    assistant_message = Message.objects.create(
+                        session=session,
+                        role=Message.Role.ASSISTANT,
+                        content=final_content,
+                        answer_status=final_status,
+                        answer_style=style,
+                        language=language,
+                        top_similarity=search.top_similarity,
+                        latency_ms=int((time.perf_counter() - started) * 1000),
+                        model_used=service.client.active_model,
+                        web_results=final_web_results,
+                        retrieval_trace=_build_trace(search, started),
+                        prompt_version=PROMPT_VERSION,
+                    )
+                    self._store_citations(assistant_message, chunks)
+
+                    session.title = session.title if session.title != "New chat" else self._make_title(question)
+                    session.save(update_fields=["title", "updated_at"])
+
+                if used_web_fallback:
+                    try:
+                        UsageEvent.objects.create(
+                            user=request.user,
+                            course=course,
+                            event_type=UsageEvent.EventType.WEB_SEARCH,
+                            description="Used the web-search fallback",
+                        )
+                    except Exception:  # noqa: BLE001
+                        logger.warning("Could not record web-search usage event", exc_info=True)
+
+                try:
+                    UsageEvent.objects.create(
+                        user=request.user,
+                        course=course,
+                        event_type=UsageEvent.EventType.CHAT_QUESTION,
+                        description=question[:200],
+                        metadata={
+                            "status": assistant_message.answer_status,
+                            "similarity": search.top_similarity,
+                            "injection_detected": False,
+                        },
+                    )
+                except Exception:  # noqa: BLE001
+                    logger.warning("Could not record chat usage event", exc_info=True)
+
+                yield _sse(
+                    {
+                        "done": True,
+                        "question": MessageSerializer(user_message).data,
+                        "answer": MessageSerializer(assistant_message).data,
+                        "session_id": str(session.id),
+                        "not_found": assistant_message.answer_status
+                        == Message.AnswerStatus.NOT_FOUND,
+                        "web_search_available": assistant_message.answer_status
+                        == Message.AnswerStatus.NOT_FOUND,
+                    }
+                )
+            except Exception as exc:  # noqa: BLE001
+                try:
+                    user_message.delete()
+                except Exception:  # noqa: BLE001
+                    pass
+                logger.exception("Tutor streaming failed")
+                yield _sse({"error": {"code": "ai_error", "message": str(exc)}})
+
+        response = StreamingHttpResponse(stream(), content_type="text/event-stream")
+        response["Cache-Control"] = "no-cache"
+        response["X-Accel-Buffering"] = "no"
+        return response
+
+
+    @action(detail=True, methods=["post"])
+    def feedback(self, request, pk=None):
+        """Record helpful / not-helpful feedback on an answer."""
+        session = self.get_object()
+        message_id = request.data.get("message")
+        rating = request.data.get("rating")
+        comment = (request.data.get("comment") or "")[:500]
+
+        if not message_id:
+            return Response(
+                {
+                    "error": {
+                        "code": "missing_field",
+                        "message": "A message id is required.",
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if rating not in MessageFeedback.Rating.values:
+            return Response(
+                {
+                    "error": {
+                        "code": "invalid_rating",
+                        "message": "Rating must be 'helpful' or 'not_helpful'.",
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            message = Message.objects.get(pk=message_id, session=session, role=Message.Role.ASSISTANT)
+        except (Message.DoesNotExist, ValueError, TypeError):
+            return Response(
+                {
+                    "error": {
+                        "code": "not_found",
+                        "message": "That message does not exist.",
+                    }
+                },
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        feedback, created = MessageFeedback.objects.get_or_create(
+            message=message,
+            defaults={
+                "user": request.user,
+                "rating": rating,
+                "comment": comment,
+            },
+        )
+        if not created:
+            feedback.rating = rating
+            feedback.comment = comment
+            feedback.save(update_fields=["rating", "comment"])
+        return Response(MessageFeedbackSerializer(feedback).data)
+
+    @action(detail=True, methods=["get"], url_path="citation")
+    def citation(self, request, pk=None):
+        """Return the original passage behind a citation."""
+        session = self.get_object()
+        citation_id = request.query_params.get("citation")
+
+        try:
+            citation = Citation.objects.get(pk=citation_id, message__session=session)
+        except (Citation.DoesNotExist, ValueError, TypeError):
+            return Response(
+                {
+                    "error": {
+                        "code": "not_found",
+                        "message": "That citation does not exist.",
+                    }
+                },
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # Return the full page text so the preview shows the real passage.
+        from apps.documents.models import DocumentPage
+
+        page = DocumentPage.objects.filter(
+            document=citation.document, page_number=citation.page_number
+        ).first()
+
+        return Response(
+            {
+                "id": str(citation.id),
+                "document_title": citation.document_title,
+                "page_number": citation.page_number,
+                "page_label": citation.page_label,
+                "reference": citation.reference,
+                "snippet": citation.snippet,
+                "similarity": citation.similarity,
+                "page_text": page.text if page else citation.snippet,
+            }
+        )
+
+    @action(detail=False, methods=["post"], throttle_classes=[ChatRateThrottle])
+    def web_search(self, request):
+        """Run the optional web search and summarise the external sources."""
+        serializer = WebSearchRequestSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+
+        question = serializer.validated_data["question"]
+        course = serializer.validated_data["course"]
+
+        try:
+            results = search_web(question, max_results=5)
+        except Exception:  # noqa: BLE001
+            results = []
+        if not results:
+            return Response(
+                {
+                    "error": {
+                        "code": "no_results",
+                        "message": "The web search returned no results.",
+                    }
+                },
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        service = RAGService()
+        try:
+            answer = service.answer_with_web_sources(
+                question,
+                user_id=str(request.user.id),
+                course_id=str(course.id),
+                web_results=results,
+            )
+        except AIEngineError as exc:
+            return Response(
+                {"error": {"code": "ai_error", "message": str(exc)}},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        try:
+            UsageEvent.objects.create(
+                user=request.user,
+                course=course,
+                event_type=UsageEvent.EventType.WEB_SEARCH,
+                description="Used the web-search fallback",
+            )
+        except Exception:  # noqa: BLE001
+            logger.warning("Could not record web-search usage event", exc_info=True)
+
+        return Response(
+            {
+                "answer": answer.answer,
+                "status": answer.status,
+                "sources": results,
+                "is_external": True,
+            }
+        )
+
+    # -- helpers --------------------------------------------------------
+    def _store_citations(self, message: Message, chunks) -> None:
+        """Create the citation rows for an answer."""
+        if not chunks:
+            return
+
+        from apps.documents.models import Chunk as ChunkModel
+
+        # The chunks are looked up in one query.  Looking them up one by
+        # one made an answer with five citations cost six queries, which
+        # is the most frequent request the tutor handles.
+        wanted: dict[tuple[str, int], object] = {}
+        for chunk in chunks:
+            try:
+                index = int(chunk.metadata.get("chunk_index", 0) or 0)
+            except (TypeError, ValueError):
+                index = 0
+            wanted[(str(chunk.document_id), index)] = chunk
+
+        found: dict[tuple[str, int], object] = {}
+        document_ids = {document_id for document_id, _ in wanted}
+        if document_ids:
+            for db_chunk in ChunkModel.objects.filter(document_id__in=list(document_ids)):
+                key = (str(db_chunk.document_id), db_chunk.index)
+                if key in wanted:
+                    found[key] = db_chunk
+
+        # Only persist citations for documents that still exist: a document
+        # deleted between retrieval and persistence would otherwise violate
+        # the non-null foreign key and roll back the whole turn.
+        from apps.documents.models import Document
+
+        candidate_document_ids = {
+            str(chunk.document_id)
+            for chunk in chunks
+            if getattr(chunk, "document_id", None) is not None
+        }
+        surviving_document_ids: set[str] = set()
+        if candidate_document_ids:
+            surviving_document_ids = {
+                str(pk)
+                for pk in Document.objects.filter(
+                    pk__in=list(candidate_document_ids)
+                ).values_list("pk", flat=True)
+            }
+
+        citations = []
+        for order, chunk in enumerate(chunks):
+            if str(getattr(chunk, "document_id", "")) not in surviving_document_ids:
+                continue
+            try:
+                index = int(chunk.metadata.get("chunk_index", 0) or 0)
+            except (TypeError, ValueError):
+                index = 0
+            db_chunk = found.get((str(chunk.document_id), index))
+            citations.append(
+                Citation(
+                    message=message,
+                    chunk=db_chunk,
+                    document_id=chunk.document_id,
+                    document_title=chunk.document_title,
+                    page_number=chunk.page_number,
+                    page_label=chunk.page_label,
+                    snippet=chunk.text[:1200],
+                    similarity=chunk.similarity,
+                    order=order,
+                )
+            )
+        try:
+            if citations:
+                Citation.objects.bulk_create(citations)
+        except Exception:  # noqa: BLE001
+            logger.warning("Could not persist citations", exc_info=True)
+
+    @staticmethod
+    def _make_title(question: str) -> str:
+        """Derive a short session title from the first question."""
+        words = question.strip().split()
+        if len(words) <= 6:
+            return question.strip()[:200] or "New chat"
+        return " ".join(words[:6])[:200]

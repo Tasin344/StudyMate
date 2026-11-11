@@ -1,0 +1,56 @@
+{% extends "partials/base.html" %}
+{% block title %}New chat · {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="d-flex align-items-center gap-2 mb-4">
+            <a href="{% url 'chat:list' %}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-arrow-left"></i>
+            </a>
+            <h1 class="h4 fw-bold mb-0">Start a new chat</h1>
+        </div>
+
+        <div class="card">
+            <div class="card-body">
+                <form method="post">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label for="course" class="form-label fw-medium">Course</label>
+                        <select name="course" id="course" class="form-select" required>
+                            {% for course in courses %}
+                            <option value="{{ course.id }}" {% if selected_course and selected_course.id == course.id %}selected{% endif %}>
+                                {{ course.code }} — {{ course.title }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-text">The tutor answers only from this course's material.</div>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="answer_style" class="form-label fw-medium">Answer style</label>
+                            <select name="answer_style" id="answer_style" class="form-select">
+                                <option value="simple">Simple</option>
+                                <option value="detailed">Detailed</option>
+                                <option value="exam">Exam-oriented</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="language" class="form-label fw-medium">Language</label>
+                            <select name="language" id="language" class="form-select">
+                                <option value="en">English</option>
+                                <option value="bn">বাংলা (Bangla)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100 mt-4 btn-lg">
+                        <i class="bi bi-chat-dots me-1"></i> Start chatting
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

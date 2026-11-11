@@ -1,0 +1,199 @@
+{% extends "partials/base.html" %}
+{% load static %}
+{% block title %}{{ session.title }} · {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+<div class="chat-layout">
+    <!-- Sidebar -->
+    <aside class="chat-sidebar">
+        <div class="chat-sidebar-head">
+            <a href="{% url 'courses:detail' session.course.id %}" class="d-flex align-items-center gap-2 text-decoration-none text-body-emphasis mb-3">
+                <i class="bi bi-arrow-left"></i> Back to {{ session.course.code }}
+            </a>
+            <div class="text-body-secondary small text-uppercase fw-semibold mb-2" style="letter-spacing:.06em;">
+                Chats in {{ session.course.code }}
+            </div>
+            <form method="post" action="{% url 'chat:create' %}" class="d-flex gap-2">
+                {% csrf_token %}
+                <input type="hidden" name="course" value="{{ session.course.id }}">
+                <button type="submit" class="btn btn-primary btn-sm w-100">
+                    <i class="bi bi-plus-lg me-1"></i> New chat
+                </button>
+            </form>
+        </div>
+        <div class="chat-session-list">
+            {% for other in course_sessions %}
+            <a class="chat-session-item {% if other.id == session.id %}active{% endif %}"
+               href="{% url 'chat:detail' other.id %}">
+                {{ other.title }}
+            </a>
+            {% empty %}
+            <p class="text-body-secondary small p-3 mb-0">No chats yet.</p>
+            {% endfor %}
+        </div>
+    </aside>
+
+    <!-- Chat panel -->
+    <section class="chat-panel">
+        <header class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom">
+            <div class="min-w-0">
+                <h1 class="h6 fw-semibold mb-0 text-truncate">{{ session.title }}</h1>
+                <span class="text-body-secondary small">
+                    {{ session.course.code }} · {{ session.get_answer_style_display }}
+                </span>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <select id="answerStyle" class="form-select form-select-sm" style="width:auto;"
+                        aria-label="Answer style">
+                    <option value="simple" {% if session.answer_style == 'simple' %}selected{% endif %}>Simple</option>
+                    <option value="detailed" {% if session.answer_style == 'detailed' %}selected{% endif %}>Detailed</option>
+                    <option value="exam" {% if session.answer_style == 'exam' %}selected{% endif %}>Exam-oriented</option>
+                </select>
+                <select id="language" class="form-select form-select-sm" style="width:auto;"
+                        aria-label="Answer language">
+                    <option value="en" {% if session.language == 'en' %}selected{% endif %}>English</option>
+                    <option value="bn" {% if session.language == 'bn' %}selected{% endif %}>বাংলা</option>
+                </select>
+                <form method="post" action="{% url 'chat:delete' session.id %}"
+                      data-confirm="Delete this conversation?">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete chat"
+                            aria-label="Delete this chat">
+                        <i class="bi bi-trash" aria-hidden="true"></i>
+                    </button>
+                </form>
+            </div>
+        </header>
+
+        <div class="chat-messages" id="chatMessages">
+            {% for message in chat_messages %}
+            <div class="message message-{{ message.role }}" data-message-id="{{ message.id }}">
+                <div class="message-avatar">
+                    {% if message.role == 'user' %}
+                    <i class="bi bi-person"></i>
+                    {% else %}
+                    <i class="bi bi-stars"></i>
+                    {% endif %}
+                </div>
+                <div class="message-body">
+                    {% if message.answer_status == 'not_found' %}
+                    <div class="not-found-banner mb-2">
+                        <i class="bi bi-exclamation-circle me-1"></i>
+                        This answer was not found in your uploaded material.
+                    </div>
+                    {% elif message.answer_status == 'web_source' %}
+                    <div class="web-source-banner mb-2">
+                        <i class="bi bi-globe me-1"></i>
+                        The part below comes from <strong>external web sources</strong>,
+                        not from your course material.
+                    </div>
+                    {% endif %}
+
+                    <div class="message-bubble" data-content>{{ message.content }}</div>
+
+                    {% if message.citations.exists %}
+                    <div class="mt-2 d-flex flex-wrap gap-1" data-citations>
+                        {% for citation in message.citations.all %}
+                        <span class="citation-chip" role="button" tabindex="0"
+                              data-citation-id="{{ citation.id }}"
+                              data-reference="{{ citation.reference }}">
+                            <i class="bi bi-file-earmark-text"></i>
+                            {{ citation.document_title }} · {{ citation.page_label }} {{ citation.page_number }}
+                            <span class="similarity">{{ citation.similarity|floatformat:2 }}</span>
+                        </span>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
+                    {% if message.role == 'assistant' %}
+                    <div class="d-flex align-items-center gap-2 mt-2">
+                        <div class="btn-group btn-group-sm">
+                            <button type="button" class="btn btn-outline-secondary" data-feedback="helpful"
+                                    data-message-id="{{ message.id }}" title="Helpful" aria-label="This answer was helpful">
+                                <i class="bi bi-hand-thumbs-up" aria-hidden="true"></i>
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" data-feedback="not_helpful"
+                                    data-message-id="{{ message.id }}" title="Not helpful" aria-label="This answer was not helpful">
+                                <i class="bi bi-hand-thumbs-down" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        {% if message.top_similarity %}
+                        <span class="text-body-secondary small">
+                            match {{ message.top_similarity|floatformat:2 }}
+                        </span>
+                        {% endif %}
+                        <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" data-save-note="{{ message.id }}">
+                            <i class="bi bi-bookmark me-1" aria-hidden="true"></i>Save
+                        </button>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% empty %}
+            <div class="empty-state">
+                <i class="bi bi-stars"></i>
+                <h2 class="h6 fw-semibold mb-2">Ask your AI tutor</h2>
+                <p class="mb-3">
+                    Questions are answered using only the material in
+                    <strong>{{ session.course.code }}</strong>, with page-level citations.
+                </p>
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="chat-composer">
+            <form id="askForm">
+                <div class="d-flex gap-2 align-items-end">
+                    <textarea id="questionInput" class="form-control" rows="2"
+                              placeholder="Ask a question about your material… (Ctrl+Enter to send)"
+                              aria-label="Your question"
+                              maxlength="2000"></textarea>
+                    <button type="submit" class="btn btn-primary px-3" id="sendButton" title="Send"
+                            aria-label="Send the question">
+                        <i class="bi bi-send" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                    <small class="text-body-secondary">
+                        <i class="bi bi-shield-check me-1"></i>
+                        Answers are grounded in your own material only.
+                    </small>
+                    <button type="button" class="btn btn-sm btn-link text-decoration-none p-0 ms-auto"
+                            id="webSearchButton" style="display:none;">
+                        <i class="bi bi-globe me-1"></i>Search the web instead
+                    </button>
+                </div>
+            </form>
+        </div>
+    </section>
+</div>
+
+<!-- Citation preview modal -->
+<div class="modal fade" id="citationModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="citationTitle">Source passage</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="text-body-secondary small mb-2" id="citationMeta"></div>
+                <div class="citation-preview" id="citationBody"></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script nonce="{{ request.csp_nonce }}">
+window.SM_CHAT = {
+    courseId: "{{ session.course.id }}",
+    askUrl: "{% url 'api:chat-ask' session.id %}",
+    citationUrl: "{% url 'api:chat-citation' session.id %}",
+    feedbackUrl: "{% url 'api:chat-feedback' session.id %}",
+    saveNoteUrl: "{% url 'api:note-from-message' %}"
+};
+</script>
+<script src="{% static 'js/chat.js' %}"></script>
+{% endblock %}

@@ -1,0 +1,78 @@
+{% extends "partials/base.html" %}
+{% block title %}Documents · {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-1">Documents</h1>
+        <p class="text-body-secondary mb-0">Every study material you have uploaded.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'documents:clip' %}" class="btn btn-outline-secondary">
+            <i class="bi bi-scissors me-1"></i> Clip URL
+        </a>
+        <a href="{% url 'documents:upload' %}" class="btn btn-primary">
+            <i class="bi bi-cloud-arrow-up me-1"></i> Upload
+        </a>
+    </div>
+</div>
+
+{% if courses %}
+<div class="course-pills mb-4" role="group" aria-label="Choose a course">
+    <a class="course-pill {% if not selected_course %}active{% endif %}" href="{% url 'documents:list' %}">
+        <i class="bi bi-collection"></i>
+        <span>All courses</span>
+    </a>
+    {% for course in courses %}
+    <a class="course-pill {% if selected_course and selected_course.id == course.id %}active{% endif %}"
+       href="{% url 'documents:list' %}?course={{ course.id }}">
+        <span class="course-color course-color-xs color-{{ course.color }}">{{ course.code|slice:":2" }}</span>
+        <span class="course-pill-code">{{ course.code }}</span>
+    </a>
+    {% endfor %}
+</div>
+{% endif %}
+
+<div class="card">
+    {% for document in documents %}
+    <div class="doc-row">
+        <span class="doc-icon doc-icon-{{ document.file_type }}">
+            <i class="bi bi-file-earmark-{{ document.file_type|slice:':1' }}-text"></i>
+        </span>
+        <div class="flex-grow-1 min-w-0">
+            <a href="{% url 'documents:detail' document.id %}" class="fw-medium text-decoration-none">
+                {{ document.title }}
+            </a>
+            <div class="text-body-secondary small">
+                {{ document.course.code }} · {{ document.file_size|filesizeformat }}
+                {% if document.page_count %}· {{ document.page_count }} pages{% endif %}
+                {% if document.chunk_count %}· {{ document.chunk_count }} chunks{% endif %}
+            </div>
+        </div>
+        <span class="status-pill status-{{ document.status }}">
+            <i class="bi bi-{% if document.status == 'ready' %}check-circle{% elif document.status == 'failed' %}x-circle{% else %}clock{% endif %}"></i>
+            {{ document.get_status_display }}
+        </span>
+        <a href="{% url 'documents:download' document.id %}" class="btn btn-sm btn-outline-secondary"
+           title="Download" aria-label="Download {{ document.title }}">
+            <i class="bi bi-download" aria-hidden="true"></i>
+        </a>
+        <form method="post" action="{% url 'documents:delete' document.id %}"
+              data-confirm="Delete '{{ document.title }}' and its indexed content?">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete"
+                    aria-label="Delete {{ document.title }}">
+                <i class="bi bi-trash" aria-hidden="true"></i>
+            </button>
+        </form>
+    </div>
+    {% empty %}
+    <div class="empty-state">
+        <i class="bi bi-folder2-open"></i>
+        <h2 class="h5 fw-semibold mb-2">No documents yet</h2>
+        <p class="mb-3">Upload your lecture slides, notes and previous papers to get started.</p>
+        <a href="{% url 'documents:upload' %}" class="btn btn-primary">Upload a document</a>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

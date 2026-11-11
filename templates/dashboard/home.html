@@ -1,0 +1,261 @@
+{% extends "partials/base.html" %}
+{% load static %}
+{% block title %}Dashboard · {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+{% comment %} Hero: where you are and what to do next {% endcomment %}
+<div class="course-hero mb-4">
+    <div class="orb-3d" aria-hidden="true"></div>
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3" style="position:relative;z-index:1;">
+        <div class="min-w-0">
+            <div class="course-hero-code">
+                {% if active_course %}Your course{% else %}StudyMate AI{% endif %}
+            </div>
+            <h1 class="course-hero-title mb-1">
+                {% if active_course %}
+                {{ active_course.code }} — {{ active_course.title }}
+                {% else %}
+                Welcome back, {{ user.display_name }}
+                {% endif %}
+            </h1>
+            <p class="text-body-secondary mb-0">
+                {% if active_course %}
+                {{ summary.documents }} source{{ summary.documents|pluralize }} ·
+                {{ summary.questions_asked }} question{{ summary.questions_asked|pluralize }} asked ·
+                {{ due_cards }} card{{ due_cards|pluralize }} due
+                {% else %}
+                Here is how your studies are going.
+                {% endif %}
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'chat:create' %}{% if active_course %}?course={{ active_course.id }}{% endif %}"
+               class="btn btn-primary">
+                <i class="bi bi-chat-dots me-1"></i> Ask the tutor
+            </a>
+            <a href="{% url 'exports:material' %}{% if active_course %}?course={{ active_course.id }}{% endif %}"
+               class="btn btn-outline-secondary">
+                <i class="bi bi-stars me-1"></i> Material
+            </a>
+            <a href="{% url 'courses:create' %}" class="btn btn-outline-secondary">
+                <i class="bi bi-plus-lg me-1"></i> New course
+            </a>
+        </div>
+    </div>
+</div>
+
+{% comment %} Today's snapshot: bento grid {% endcomment %}
+<div class="bento mb-4">
+    <div class="bento-hero stat-card reveal">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+            <span class="stat-label">Day streak</span>
+            <span class="stat-icon bg-amber-soft"><i class="bi bi-fire"></i></span>
+        </div>
+        <div class="stat-value">{{ summary.streak_days }}</div>
+        <div class="text-body-secondary small">days in a row</div>
+    </div>
+    <div class="stat-card reveal">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+            <span class="stat-label">Documents</span>
+            <span class="stat-icon bg-primary-soft"><i class="bi bi-file-earmark-text"></i></span>
+        </div>
+        <div class="stat-value">{{ summary.documents }}</div>
+        <div class="text-body-secondary small">{{ summary.pages }} pages indexed</div>
+    </div>
+    <div class="stat-card reveal">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+            <span class="stat-label">Questions asked</span>
+            <span class="stat-icon bg-teal-soft"><i class="bi bi-chat-dots"></i></span>
+        </div>
+        <div class="stat-value">{{ summary.questions_asked }}</div>
+        <div class="text-body-secondary small">to the AI tutor</div>
+    </div>
+    <div class="stat-card bento-wide reveal">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+            <span class="stat-label">Average score</span>
+            <span class="stat-icon bg-rose-soft"><i class="bi bi-graph-up"></i></span>
+        </div>
+        <div class="stat-value">{{ summary.average_score }}%</div>
+        <div class="text-body-secondary small">best {{ summary.best_score }}%</div>
+    </div>
+</div>
+
+{% comment %} Today's tasks + due cards {% endcomment %}
+<div class="row g-4 mb-4">
+    <div class="col-lg-7">
+        <div class="card mb-3">
+            <div class="card-header"><i class="bi bi-check2-square me-1"></i> Today</div>
+            <div class="card-body p-0">
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item d-flex align-items-center gap-3">
+                        <i class="bi bi-layers text-primary"></i>
+                        <div class="flex-grow-1">
+                            <div class="fw-medium small">{{ due_cards }} card{{ due_cards|pluralize }} due for review</div>
+                        </div>
+                        <a href="{% url 'quizzes:decks' %}" class="btn btn-sm btn-outline-primary">Review</a>
+                    </li>
+                    <li class="list-group-item d-flex align-items-center gap-3">
+                        <i class="bi bi-bullseye text-danger"></i>
+                        <div class="flex-grow-1">
+                            <div class="fw-medium small">Practice weak topics</div>
+                        </div>
+                        <a href="{% url 'dashboard:progress' %}" class="btn btn-sm btn-outline-secondary">Open</a>
+                    </li>
+                    <li class="list-group-item d-flex align-items-center gap-3">
+                        <i class="bi bi-chat-dots text-teal"></i>
+                        <div class="flex-grow-1">
+                            <div class="fw-medium small">Ask the tutor a question</div>
+                        </div>
+                        <a href="{% url 'chat:create' %}{% if active_course %}?course={{ active_course.id }}{% endif %}" class="btn btn-sm btn-outline-secondary">Chat</a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+
+        {% if due_cards %}{% endif %}
+
+        {% if recent_material or recent_sessions %}
+        <div class="card">
+            <div class="card-header d-flex align-items-center justify-content-between">
+                <span><i class="bi bi-clock-history me-1"></i> Continue learning</span>
+                <a href="{% url 'exports:material' %}" class="btn btn-sm btn-outline-secondary">All material</a>
+            </div>
+            <div class="card-body">
+                <div class="row g-2">
+                    {% for artifact in recent_material %}
+                    <div class="col-md-6">
+                        <a class="material-tile d-block" href="{% url 'exports:material' %}?course={{ artifact.course_id }}">
+                            <span class="stat-icon bg-{% if artifact.kind == 'summary' %}primary{% elif artifact.kind == 'glossary' %}teal{% elif artifact.kind == 'viva' %}amber{% else %}rose{% endif %}-soft">
+                                <i class="bi bi-{% if artifact.kind == 'summary' %}card-text{% elif artifact.kind == 'glossary' %}journal-text{% elif artifact.kind == 'viva' %}mic{% else %}pencil-square{% endif %}"></i>
+                            </span>
+                            <span class="flex-grow-1 min-w-0">
+                                <span class="d-block fw-semibold small text-truncate">{{ artifact.title }}</span>
+                                <span class="d-block text-body-secondary small">
+                                    {{ artifact.course.code }} · {{ artifact.get_kind_display }}
+                                </span>
+                            </span>
+                        </a>
+                    </div>
+                    {% endfor %}
+                    {% for session in recent_sessions %}
+                    <div class="col-md-6">
+                        <a class="material-tile d-block" href="{% url 'chat:detail' session.id %}">
+                            <span class="stat-icon bg-teal-soft"><i class="bi bi-chat-left-text"></i></span>
+                            <span class="flex-grow-1 min-w-0">
+                                <span class="d-block fw-semibold small text-truncate">{{ session.title }}</span>
+                                <span class="d-block text-body-secondary small">
+                                    {{ session.course.code }} · {{ session.question_count }} question{{ session.question_count|pluralize }}
+                                </span>
+                            </span>
+                        </a>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card mb-3">
+            <div class="card-header py-2"><i class="bi bi-lightning-charge me-1"></i> Quick actions</div>
+            <div class="card-body py-2">
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="{% url 'quizzes:daily_review' %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-calendar2-check me-1"></i>Daily review</a>
+                    <a href="{% url 'dashboard:knowledge-map' %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-diagram-3 me-1"></i>Knowledge map</a>
+                    <a href="{% url 'planner:home' %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-calendar-check me-1"></i>Planner</a>
+                    <a href="{% url 'documents:clip' %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-scissors me-1"></i>Clip URL</a>
+                    <a href="{% url 'planner:note-create' %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-journal-plus me-1"></i>New note</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header d-flex align-items-center justify-content-between py-2">
+                <span><i class="bi bi-calendar-event me-1"></i> Upcoming deadlines</span>
+                <a href="{% url 'planner:home' %}" class="btn btn-sm btn-outline-secondary">Planner</a>
+            </div>
+            <div class="card-body py-2">
+                {% for d in upcoming_deadlines %}
+                <div class="d-flex align-items-center gap-2 py-1 border-bottom">
+                    <i class="bi bi-{% if d.kind == 'exam' %}journal-check{% elif d.kind == 'assignment' %}file-earmark-text{% else %}calendar-event{% endif %} text-primary"></i>
+                    <div class="flex-grow-1 min-w-0">
+                        <div class="small fw-medium text-truncate">{{ d.title }}</div>
+                        <div class="text-body-secondary small">{{ d.due_at|date:"M j, H:i" }}{% if d.course %} · {{ d.course.code }}{% endif %}</div>
+                    </div>
+                </div>
+                {% empty %}
+                <p class="text-body-secondary mb-0 small">No upcoming deadlines. <a href="{% url 'planner:home' %}">Add one</a>.</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header d-flex align-items-center justify-content-between">
+                <span><i class="bi bi-bullseye me-1"></i> Weak topics</span>
+                <a href="{% url 'dashboard:progress' %}" class="btn btn-sm btn-outline-secondary">All progress</a>
+            </div>
+            <div class="card-body">
+                <p class="text-body-secondary small mb-3">Topics you missed. Practice targets them.</p>
+                <div id="weakTopicsList">
+                    <p class="text-body-secondary mb-0 small">Take a quiz to surface weak topics.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% comment %} Your courses {% endcomment %}
+<div class="card mb-4">
+    <div class="card-header d-flex align-items-center justify-content-between py-2">
+        <span><i class="bi bi-journal-bookmark me-1"></i> Your courses</span>
+        <a href="{% url 'courses:list' %}" class="btn btn-sm btn-outline-secondary">View all</a>
+    </div>
+    <div class="card-body py-2">
+        {% if courses %}
+        <div class="d-flex flex-wrap gap-2">
+            {% for course in courses %}
+            <a href="{% url 'courses:detail' course.id %}"
+               class="course-chip text-decoration-none">
+                <span class="course-color course-color-sm color-{{ course.color }}">{{ course.code|slice:":2" }}</span>
+                <span class="course-chip-title">{{ course.title }}</span>
+                <span class="course-chip-meta">{{ course.document_count }} docs · {{ course.quiz_count }} quizzes</span>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state py-3">
+            <svg class="empty-illustration" viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <rect x="12" y="20" width="72" height="56" rx="8" stroke="currentColor" stroke-width="2"/>
+                <path d="M28 40h40M28 52h28M28 64h20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                <circle cx="72" cy="28" r="10" fill="currentColor" opacity="0.15"/>
+                <path d="M68 28h8M72 24v8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <h2 class="h6 fw-semibold mb-2">No courses yet</h2>
+            <p class="mb-3">Get started in three steps.</p>
+            <ol class="text-start small mb-3" style="max-width:320px;margin:0 auto;">
+                <li>Create a course for your subject.</li>
+                <li>Upload your notes or slides.</li>
+                <li>Ask the tutor anything.</li>
+            </ol>
+            <a href="{% url 'courses:create' %}" class="btn btn-primary">Create a course</a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script nonce="{{ request.csp_nonce }}">
+window.SM_DASHBOARD = {
+    practiceUrl: "{% url 'api:quiz-practice-weak-topics' %}",
+    courses: [
+        {% for course in courses %}
+        { id: "{{ course.id }}", code: "{{ course.code|escapejs }}" },
+        {% endfor %}
+    ]
+};
+</script>
+<script src="{% static 'js/dashboard.js' %}"></script>
+{% endblock %}
+path = "/home/tasin/Desktop/sdp/StudyMate/templates/dashboard/home.html"

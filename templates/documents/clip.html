@@ -1,0 +1,32 @@
+{% extends "partials/base.html" %}
+{% load static %}
+{% block title %}Clip a web page · {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+<div class="course-hero mb-4">
+    <div style="position:relative;z-index:1;">
+        <div class="course-hero-code">Web clipper</div>
+        <h1 class="course-hero-title mb-1">Clip a page into your library</h1>
+        <p class="text-body-secondary mb-0">Paste a URL. We'll extract the readable text and index it for chat and quizzes.</p>
+    </div>
+</div>
+<div class="card">
+    <div class="card-body">
+        <form method="post" action="{% url 'documents:clip-create' %}">
+            {% csrf_token %}
+            <div class="mb-3">
+                <label class="form-label small fw-semibold">URL</label>
+                <input type="url" name="url" class="form-control" placeholder="https://..." required>
+            </div>
+            <div class="mb-3">
+                <label class="form-label small fw-semibold">Course</label>
+                <select name="course" class="form-select" required>
+                    {% for c in courses %}<option value="{{ c.id }}">{{ c.code }} — {{ c.title }}</option>{% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-scissors me-1"></i>Clip</button>
+            <a href="{% url 'documents:list' %}" class="btn btn-outline-secondary">Cancel</a>
+        </form>
+    </div>
+</div>
+{% endblock %}

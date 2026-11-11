@@ -1,0 +1,84 @@
+{% extends "partials/base.html" %}
+{% block title %}Quizzes · {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-1">Quizzes</h1>
+        <p class="text-body-secondary mb-0">Timed MCQ quizzes generated from your material.</p>
+    </div>
+    <a href="{% url 'courses:list' %}" class="btn btn-primary">
+        <i class="bi bi-plus-lg me-1"></i> Generate from a course
+    </a>
+</div>
+
+{% if courses %}
+<div class="course-pills mb-4" role="group" aria-label="Choose a course">
+    <a class="course-pill {% if not selected_course %}active{% endif %}" href="{% url 'quizzes:list' %}">
+        <i class="bi bi-collection"></i>
+        <span>All courses</span>
+    </a>
+    {% for course in courses %}
+    <a class="course-pill {% if selected_course and selected_course.id == course.id %}active{% endif %}"
+       href="{% url 'quizzes:list' %}?course={{ course.id }}">
+        <span class="course-color course-color-xs color-{{ course.color }}">{{ course.code|slice:":2" }}</span>
+        <span class="course-pill-code">{{ course.code }}</span>
+    </a>
+    {% endfor %}
+</div>
+{% endif %}
+
+{% if quizzes %}
+<div class="row g-3">
+    {% for quiz in quizzes %}
+    <div class="col-md-6 col-xl-4">
+        <div class="card h-100">
+            <div class="card-body d-flex flex-column">
+                <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+                    <h2 class="h6 fw-bold mb-0">{{ quiz.title }}</h2>
+                    {% if quiz.source == 'weak_topics' %}
+                    <span class="badge-soft small"><i class="bi bi-bullseye me-1"></i>Weak topics</span>
+                    {% endif %}
+                </div>
+
+                <div class="text-body-secondary small mb-3">
+                    {{ quiz.course.code }} · {{ quiz.question_count }} questions ·
+                    {{ quiz.get_difficulty_display }}
+                    {% if quiz.time_limit_seconds %}
+                    · {{ quiz.time_limit_seconds }}s limit
+                    {% endif %}
+                </div>
+
+                {% if quiz.topic_tags %}
+                <div class="d-flex flex-wrap gap-1 mb-3">
+                    {% for tag in quiz.topic_tags|slice:":4" %}
+                    <span class="badge-soft small">{{ tag }}</span>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                <div class="mt-auto d-flex align-items-center gap-2">
+                    <a href="{% url 'quizzes:take' quiz.id %}" class="btn btn-primary btn-sm flex-grow-1">
+                        {% if quiz.id in best_scores %}Retake{% else %}Start{% endif %}
+                    </a>
+                    <a href="{% url 'quizzes:detail' quiz.id %}" class="btn btn-outline-secondary btn-sm"
+                       title="Details" aria-label="Details of {{ quiz.title }}">
+                        <i class="bi bi-info-circle" aria-hidden="true"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="card">
+    <div class="empty-state">
+        <i class="bi bi-patch-question"></i>
+        <h2 class="h5 fw-semibold mb-2">No quizzes yet</h2>
+        <p class="mb-3">Open a course and generate an MCQ quiz from your material.</p>
+        <a href="{% url 'courses:list' %}" class="btn btn-primary">Go to courses</a>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

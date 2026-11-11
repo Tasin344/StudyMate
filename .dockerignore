@@ -1,0 +1,42 @@
+# Version control and CI
+.git
+.gitignore
+.github
+.claude
+
+# Python
+__pycache__
+*.py[cod]
+*.egg-info
+.venv
+venv
+env
+.mypy_cache
+.pytest_cache
+.ruff_cache
+
+# Django
+db.sqlite3
+*.sqlite3
+staticfiles
+media
+private_uploads
+.uploads_test
+
+# The local vector stores and the reports of the evaluation runs
+chroma_data
+.chroma_test
+.chroma_evaluation
+logs
+reports
+
+# Secrets - a real .env must never end up in an image
+.env
+.env.*
+!.env.production.example
+*.pem
+*.key
+
+# Documentation and the proposal are not needed at run time
+*.md
+SDP Proposal.pdf

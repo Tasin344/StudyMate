@@ -1,0 +1,84 @@
+"""Custom user model with role-based access control."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import timedelta
+
+from django.contrib.auth.models import AbstractUser
+from django.db import models
+from django.utils import timezone
+
+
+class User(AbstractUser):
+    """Project user.
+
+    Extends Django's ``AbstractUser`` with a role, a stable public id (used
+    in API payloads and ChromaDB metadata so that usernames can be changed
+    without breaking the vector store) and a study streak counter.
+    """
+
+    class Role(models.TextChoices):
+        STUDENT = "student", "Student"
+        ADMIN = "admin", "Admin"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    email = models.EmailField("email address", unique=True)
+    full_name = models.CharField(max_length=150, blank=True)
+    role = models.CharField(max_length=20, choices=Role.choices, default=Role.STUDENT)
+    institution = models.CharField(max_length=150, blank=True)
+    preferred_language = models.CharField(
+        max_length=10,
+        default="en",
+        choices=[("en", "English"), ("bn", "Bangla")],
+        help_text="Language used for AI responses.",
+    )
+    avatar = models.ImageField(upload_to="avatars/", blank=True, null=True)
+    streak_days = models.PositiveIntegerField(default=0)
+    last_active_date = models.DateField(null=True, blank=True)
+    failed_login_attempts = models.PositiveIntegerField(default=0)
+    locked_until = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    REQUIRED_FIELDS = ["email"]
+
+    class Meta:
+        ordering = ["-date_joined"]
+
+    def __str__(self) -> str:
+        return self.username
+
+    # -- roles ----------------------------------------------------------
+    @property
+    def is_admin_role(self) -> bool:
+        return self.role == self.Role.ADMIN or self.is_superuser
+
+    @property
+    def display_name(self) -> str:
+        return self.full_name or self.get_full_name() or self.username
+
+    # -- activity -------------------------------------------------------
+    def touch_activity(self) -> bool:
+        """Update the daily streak.  Returns True when the streak advanced."""
+        from django.db import transaction
+
+        today = timezone.localdate()
+        with transaction.atomic():
+            locked = type(self).objects.select_for_update().get(pk=self.pk)
+            if locked.last_active_date == today:
+                self.streak_days = locked.streak_days
+                self.last_active_date = locked.last_active_date
+                return False
+
+            if locked.last_active_date == today - timedelta(days=1):
+                locked.streak_days += 1
+            else:
+                locked.streak_days = 1
+
+            locked.last_active_date = today
+            locked.save(update_fields=["streak_days", "last_active_date"])
+
+            self.streak_days = locked.streak_days
+            self.last_active_date = locked.last_active_date
+            return True

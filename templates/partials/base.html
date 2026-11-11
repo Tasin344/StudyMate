@@ -1,0 +1,333 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ SITE_NAME }}{% endblock %}</title>
+
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="{% static 'css/app.css' %}" rel="stylesheet">
+    <link rel="manifest" href="{% static 'manifest.json' %}">
+
+    {% comment %} The theme is applied before the first paint, so a student who chose
+       the dark theme never sees a white flash on the way to it. {% endcomment %}
+    <script nonce="{{ request.csp_nonce }}">
+        (function () {
+            try {
+                var saved = localStorage.getItem("sm-theme");
+                if (saved === "dark" || saved === "light") {
+                    document.documentElement.setAttribute("data-bs-theme", saved);
+                } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
+                    document.documentElement.setAttribute("data-bs-theme", "light");
+                } else {
+                    document.documentElement.setAttribute("data-bs-theme", "dark");
+                }
+            } catch (error) { /* a blocked storage API is not a reason to fail */ }
+        })();
+    </script>
+
+    {% block extra_head %}{% endblock %}
+    <script nonce="{{ request.csp_nonce }}">
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js').catch(() => {});
+        });
+      }
+    </script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+
+<a class="skip-link" href="#mainContent">Skip to the main content</a>
+
+{% block navbar %}
+<nav class="navbar navbar-expand-lg app-navbar sticky-top" aria-label="Main navigation">
+    <div class="container-fluid">
+        <a class="navbar-brand d-flex align-items-center gap-2" href="{% url 'dashboard:home' %}">
+            <svg class="brand-mark" width="28" height="28" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+                <defs>
+                    <linearGradient id="sm-logo" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0" stop-color="#c2410c"/>
+                        <stop offset="1" stop-color="#ea580c"/>
+                    </linearGradient>
+                </defs>
+                <rect x="2" y="2" width="28" height="28" rx="8" fill="url(#sm-logo)"/>
+                <path d="M10 11h12M10 16h8M10 21h10" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+                <circle cx="23" cy="21" r="2" fill="#fff"/>
+            </svg>
+            <span class="fw-semibold d-none d-sm-inline">StudyMate <span class="text-gradient">AI</span></span>
+        </a>
+
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu"
+                aria-controls="navMenu" aria-expanded="false" aria-label="Toggle navigation">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <div class="collapse navbar-collapse" id="navMenu">
+            {% if user.is_authenticated %}
+            {% comment %} ---------------- The course switcher ---------------- {% endcomment %}
+            {% comment %} Everything in StudyMate belongs to a course, so the course
+               the student is working in is always one click away. {% endcomment %}
+            <div class="dropdown course-switcher me-lg-2">
+                <button class="btn btn-sm course-switcher-btn dropdown-toggle" type="button"
+                        data-bs-toggle="dropdown" aria-expanded="false"
+                        title="Switch the course you are working in">
+                    {% if sm_active_course %}
+                    <span class="course-color color-{{ sm_active_course.color }} course-color-xs">{{ sm_active_course.code|slice:":2" }}</span>
+                    <span class="course-switcher-label">{{ sm_active_course.code }}</span>
+                    {% else %}
+                    <i class="bi bi-collection" aria-hidden="true"></i>
+                    <span class="course-switcher-label">All courses</span>
+                    {% endif %}
+                </button>
+                <div class="dropdown-menu dropdown-menu-scrollable course-switcher-menu">
+                    <div class="dropdown-header">Working in</div>
+                    <form method="post" action="{% url 'dashboard:set-active-course' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button class="dropdown-item course-switcher-item" type="submit" name="course" value="">
+                            <span class="course-color course-color-xs color-neutral"><i class="bi bi-collection"></i></span>
+                            <span class="flex-grow-1">
+                                <span class="d-block fw-medium">All courses</span>
+                                <span class="d-block small text-body-secondary">Everything, across every course</span>
+                            </span>
+                            {% if not sm_active_course %}<i class="bi bi-check2 text-primary"></i>{% endif %}
+                        </button>
+                    </form>
+                    {% if sm_courses %}
+                    <div class="dropdown-header">Your courses</div>
+                    {% for course in sm_courses %}
+                    <form method="post" action="{% url 'dashboard:set-active-course' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button class="dropdown-item course-switcher-item" type="submit" name="course" value="{{ course.id }}">
+                            <span class="course-color course-color-xs color-{{ course.color }}">{{ course.code|slice:":2" }}</span>
+                            <span class="flex-grow-1 min-w-0">
+                                <span class="d-block fw-medium text-truncate">{{ course.code }} · {{ course.title }}</span>
+                                <span class="d-block small text-body-secondary">
+                                    {{ course.document_count }} source{{ course.document_count|pluralize }}
+                                    · {{ course.artifact_count }} generated
+                                </span>
+                            </span>
+                            {% if sm_active_course and sm_active_course.id == course.id %}<i class="bi bi-check2 text-primary"></i>{% endif %}
+                        </button>
+                    </form>
+                    {% endfor %}
+                    {% endif %}
+                    <div class="dropdown-divider"></div>
+                    <a class="dropdown-item" href="{% url 'courses:create' %}">
+                        <i class="bi bi-plus-lg me-2"></i>New course
+                    </a>
+                    <a class="dropdown-item" href="{% url 'courses:list' %}">
+                        <i class="bi bi-journal-bookmark me-2"></i>All courses
+                    </a>
+                </div>
+            </div>
+
+            <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                <li class="nav-item">
+                    <a class="nav-link {% if request.resolver_match.namespace == 'dashboard' %}active{% endif %}"
+                       href="{% url 'dashboard:home' %}" {% if request.resolver_match.namespace == 'dashboard' %}aria-current="page"{% endif %}>
+                        <i class="bi bi-grid-1x2"></i> <span class="d-none d-xl-inline">Dashboard</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if request.resolver_match.namespace == 'planner' %}active{% endif %}"
+                       href="{% url 'planner:home' %}">
+                        <i class="bi bi-calendar-check"></i> <span class="d-none d-xl-inline">Planner</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if request.resolver_match.namespace == 'courses' %}active{% endif %}"
+                       href="{% url 'courses:list' %}" {% if request.resolver_match.namespace == 'courses' %}aria-current="page"{% endif %}>
+                        <i class="bi bi-journal-bookmark"></i> <span class="d-none d-xl-inline">Courses</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if request.resolver_match.url_name == 'knowledge-map' %}active{% endif %}"
+                       href="{% url 'dashboard:knowledge-map' %}">
+                        <i class="bi bi-diagram-3"></i> <span class="d-none d-xl-inline">Map</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if request.resolver_match.url_name == 'progress' %}active{% endif %}"
+                       href="{% url 'dashboard:progress' %}">
+                        <i class="bi bi-graph-up"></i> <span class="d-none d-xl-inline">Progress</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if request.resolver_match.namespace == 'exports' %}active{% endif %}"
+                       href="{% url 'exports:material' %}" {% if request.resolver_match.namespace == 'exports' %}aria-current="page"{% endif %}>
+                        <i class="bi bi-stars"></i> <span class="d-none d-xl-inline">Material</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if request.resolver_match.url_name == 'daily_review' %}active{% endif %}"
+                       href="{% url 'quizzes:daily_review' %}">
+                        <i class="bi bi-calendar2-check"></i> <span class="d-none d-xl-inline">Daily</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if request.resolver_match.namespace == 'quizzes' %}active{% endif %}"
+                       href="{% url 'quizzes:list' %}" {% if request.resolver_match.namespace == 'quizzes' %}aria-current="page"{% endif %}>
+                        <i class="bi bi-patch-question"></i> <span class="d-none d-xl-inline">Quizzes</span>
+                    </a>
+                </li>
+                {% if user.is_admin_role %}
+                <li class="nav-item">
+                    <a class="nav-link {% if request.resolver_match.url_name == 'admin-console' %}active{% endif %}"
+                       href="{% url 'dashboard:admin-console' %}" {% if request.resolver_match.url_name == 'admin-console' %}aria-current="page"{% endif %}>
+                        <i class="bi bi-speedometer2"></i> <span class="d-none d-xl-inline">Console</span>
+                    </a>
+                </li>
+                {% endif %}
+            </ul>
+
+            <ul class="navbar-nav align-items-lg-center">
+                <li class="nav-item">
+                    <button type="button" class="btn btn-sm btn-ghost" id="paletteButton"
+                            title="Search everything (Ctrl+K)" aria-label="Search everything">
+                        <i class="bi bi-search"></i>
+                        <span class="d-none d-xl-inline ms-1">Search</span>
+                        <kbd class="d-none d-xl-inline ms-1">Ctrl K</kbd>
+                    </button>
+                </li>
+                <li class="nav-item">
+                    <button type="button" class="btn btn-sm btn-ghost" id="themeToggle"
+                            title="Switch between the light and the dark theme" aria-label="Switch the theme">
+                        <i class="bi bi-moon-stars" id="themeIcon"></i>
+                    </button>
+                </li>
+                <li class="nav-item d-none d-lg-flex">
+                    <span class="nav-link d-flex align-items-center gap-1 text-body-secondary">
+                        <i class="bi bi-fire"></i>
+                        <span id="streakCount">{{ user.streak_days }}</span>
+                    </span>
+                </li>
+                <li class="nav-item dropdown">
+                    <a class="nav-link dropdown-toggle d-flex align-items-center gap-2" href="#" role="button"
+                       data-bs-toggle="dropdown" aria-expanded="false" aria-label="Account menu" aria-haspopup="true">
+                        <span class="avatar avatar-sm">{{ user.display_name|first|upper }}</span>
+                        <span class="d-none d-lg-inline">{{ user.display_name }}</span>
+                    </a>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                        <li><span class="dropdown-item-text small text-body-secondary">{{ user.email }}</span></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item" href="{% url 'dashboard:home' %}"><i class="bi bi-grid-1x2 me-2"></i> Dashboard</a></li>
+                        <li><a class="dropdown-item" href="{% url 'dashboard:progress' %}"><i class="bi bi-graph-up me-2"></i> Progress</a></li>
+                        <li><a class="dropdown-item" href="{% url 'courses:list' %}"><i class="bi bi-journal-bookmark me-2"></i> Courses</a></li>
+                        <li><a class="dropdown-item" href="{% url 'exports:material' %}"><i class="bi bi-stars me-2"></i> My material</a></li>
+                        <li><a class="dropdown-item" href="{% url 'documents:list' %}"><i class="bi bi-file-earmark-text me-2"></i> Sources</a></li>
+                        <li><a class="dropdown-item" href="{% url 'chat:list' %}"><i class="bi bi-chat-left-text me-2"></i> Chats</a></li>
+                        <li><a class="dropdown-item" href="{% url 'quizzes:list' %}"><i class="bi bi-patch-question me-2"></i> Quizzes</a></li>
+                        <li><a class="dropdown-item" href="{% url 'quizzes:decks' %}"><i class="bi bi-layers me-2"></i> Flashcards</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item" href="{% url 'accounts:profile' %}"><i class="bi bi-person me-2"></i> Profile</a></li>
+                        {% if user.is_admin_role %}
+                        <li><a class="dropdown-item" href="{% url 'dashboard:admin-console' %}"><i class="bi bi-speedometer2 me-2"></i> Admin console</a></li>
+                        <li><a class="dropdown-item" href="{% url 'admin:index' %}"><i class="bi bi-sliders me-2"></i> Manage records</a></li>
+                        {% endif %}
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <form method="post" action="{% url 'accounts:logout' %}">
+                                {% csrf_token %}
+                                <button type="submit" class="dropdown-item text-danger">
+                                    <i class="bi bi-box-arrow-right me-2"></i> Sign out
+                                </button>
+                            </form>
+                        </li>
+                    </ul>
+                </li>
+            </ul>
+            {% else %}
+            <ul class="navbar-nav ms-auto">
+                <li class="nav-item"><a class="nav-link" href="{% url 'accounts:login' %}">Sign in</a></li>
+                <li class="nav-item ms-lg-2">
+                    <a class="btn btn-primary btn-sm px-3" href="{% url 'accounts:register' %}">Get started</a>
+                </li>
+            </ul>
+            {% endif %}
+        </div>
+    </div>
+</nav>
+{% endblock %}
+
+<main id="mainContent" class="{% block main_class %}container py-4{% endblock %}">
+    {% block breadcrumbs %}
+    {% include "partials/breadcrumbs.html" %}
+    {% endblock %}
+
+    {% block messages %}
+    {% if messages %}
+    <div class="messages mb-3">
+        {% for message in messages %}
+        <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% endblock %}
+
+    {% block content %}{% endblock %}
+</main>
+
+<footer class="app-footer">
+    <div class="container d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <span class="text-body-secondary small">
+            StudyMate AI &middot; Retrieval-Augmented Generation for course-specific learning
+        </span>
+        <span class="text-body-secondary small d-none d-sm-inline">
+            <i class="bi bi-shield-check me-1"></i>Your material stays yours
+        </span>
+    </div>
+</footer>
+
+{% include "partials/palette.html" %}
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="{% static 'js/app.js' %}"></script>
+<script src="{% static 'js/shell.js' %}"></script>
+{% block extra_js %}{% endblock %}
+    <script nonce="{{ request.csp_nonce }}">
+      (function () {
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        var obs = new IntersectionObserver(function (entries) {
+            entries.forEach(function (e) {
+                if (e.isIntersecting) { e.target.classList.add('is-visible'); obs.unobserve(e.target); }
+            });
+        }, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
+        document.querySelectorAll('.reveal').forEach(function (el) { obs.observe(el); });
+        document.querySelectorAll('.btn-primary, .btn-magnetic').forEach(function (btn) {
+            btn.addEventListener('mousemove', function (e) {
+                var r = btn.getBoundingClientRect();
+                var x = (e.clientX - r.left - r.width / 2) * 0.15;
+                var y = (e.clientY - r.top - r.height / 2) * 0.15;
+                btn.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+            });
+            btn.addEventListener('mouseleave', function () { btn.style.transform = ''; });
+        });
+      })();
+    </script>
+    <!-- Mobile bottom nav -->
+    <nav class="mobile-bottom-nav d-md-none" aria-label="Mobile navigation">
+        <a href="{% url 'dashboard:home' %}" class="{% if request.resolver_match.url_name == 'home' %}active{% endif %}">
+            <i class="bi bi-house"></i><span>Home</span>
+        </a>
+        <a href="{% url 'planner:home' %}" class="{% if request.resolver_match.namespace == 'planner' %}active{% endif %}">
+            <i class="bi bi-calendar-check"></i><span>Planner</span>
+        </a>
+        <a href="{% url 'quizzes:daily_review' %}" class="{% if request.resolver_match.url_name == 'daily_review' %}active{% endif %}">
+            <i class="bi bi-calendar2-check"></i><span>Daily</span>
+        </a>
+        <a href="{% url 'documents:list' %}" class="{% if request.resolver_match.namespace == 'documents' %}active{% endif %}">
+            <i class="bi bi-file-earmark"></i><span>Docs</span>
+        </a>
+        <a href="{% url 'chat:list' %}" class="{% if request.resolver_match.namespace == 'chat' %}active{% endif %}">
+            <i class="bi bi-chat"></i><span>Chat</span>
+        </a>
+    </nav>
+</body>
+</html>

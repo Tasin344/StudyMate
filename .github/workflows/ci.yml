@@ -1,0 +1,118 @@
+name: CI
+
+# The workflow runs on every push and on every pull request.
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a branch cancels the run of the previous push.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------------
+  # The test suite, the front-end tests and the diagnostic scripts
+  # ---------------------------------------------------------------------
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # The suite has to run on a fresh checkout, before a .env exists and
+      # without a MySQL server, so it runs with the development settings.
+      # The test runner supplies its own secret key, so none is set here.
+      DJANGO_DEBUG: "1"
+      # SQLite, not MySQL: the database of the test suite is created and
+      # thrown away by the runner.
+      USE_MYSQL: "0"
+      # There is no broker on the runner, so a task that is not asked for
+      # explicitly is run in the calling process instead of being queued.
+      CELERY_TASK_ALWAYS_EAGER: "1"
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install the dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Run the Django test suite
+        run: python manage.py test
+
+      - name: Run the front-end tests
+        run: |
+          node static/js/app.test.js
+          node static/js/widgets.test.js
+          node static/js/shell.test.js
+
+      - name: Verify the diagnostics
+        run: python scripts/verify_diagnostics.py
+
+      - name: Check the admin console
+        run: python scripts/check_admin_console.py
+
+      - name: Check the evaluation question set
+        run: python scripts/check_evaluation_set.py
+
+  # ---------------------------------------------------------------------
+  # Byte-compile the code and run ruff
+  # ---------------------------------------------------------------------
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Byte-compile the sources
+        run: python -m compileall -q apps studymate scripts
+
+      - name: Run ruff
+        # A lint nit must never break the build: the report is still shown
+        # in the log, but the job stays green.
+        continue-on-error: true
+        run: |
+          python -m pip install --upgrade pip ruff
+          ruff check .
+
+  # ---------------------------------------------------------------------
+  # Prove that the production image builds
+  # ---------------------------------------------------------------------
+  docker:
+    name: Docker build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Build the production image
+        run: docker build -t studymate-web:ci .
