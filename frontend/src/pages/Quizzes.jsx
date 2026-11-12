@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AnimatedBar, CountUp, EYEBROW, EmptyState, FilterChips, H1, ICON_BTN, LoadingSkeleton, ProgressRing, btn, plural, ui } from '../components/ui';
+import { AnimatedBar, CountUp, EYEBROW, EmptyState, FilterChips, H1, ICON_BTN, LoadingSkeleton, ProgressRing, btn, ui } from '../components/ui';
 import { API, getAll, listOf } from '../lib/api';
 import { QuizCard, QuizRunner } from './Courses';
 import {
@@ -8,6 +8,7 @@ import {
 } from '../learning/offlineReview';
 import { PracticeMistakesButton } from '../learning/practice';
 import { ShareModal } from '../learning/sharing';
+import { t } from '../lib/i18n';
 
 // ─── Quizzes ───────────────────────────────────────────────────────────────────
 export function QuizzesPage({ quizId }) {
@@ -24,13 +25,13 @@ export function QuizzesPage({ quizId }) {
         return () => { alive = false; };
     }, [quizId]);
 
-    if (quizId) return <QuizRunner quizId={quizId} exitLabel="All quizzes" onExit={() => { window.location.hash = '#/quizzes'; }} />;
+    if (quizId) return <QuizRunner quizId={quizId} exitLabel={t('quizzes.allQuizzes')} onExit={() => { window.location.hash = '#/quizzes'; }} />;
     if (loading) return <LoadingSkeleton />;
 
     const removeQuiz = async (q) => {
-        const ok = await ui.confirm({ title: 'Delete this quiz?', body: 'Its attempts and scores are deleted too.', confirmLabel: 'Delete', danger: true });
+        const ok = await ui.confirm({ title: t('common.deleteThisQuiz'), body: t('common.itsAttemptsAndScoresAre'), confirmLabel: t('common.delete'), danger: true });
         if (!ok) return;
-        try { await API.delete('/quizzes/' + q.id + '/'); setQuizzes(prev => prev.filter(x => x.id !== q.id)); ui.toast('Quiz deleted.', 'success'); }
+        try { await API.delete('/quizzes/' + q.id + '/'); setQuizzes(prev => prev.filter(x => x.id !== q.id)); ui.toast(t('common.quizDeleted'), 'success'); }
         catch (e) { ui.toast(e.message, 'error'); }
     };
 
@@ -46,34 +47,34 @@ export function QuizzesPage({ quizId }) {
         <div className="space-y-6">
             <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
-                    <p className={EYEBROW}>Quizzes</p>
-                    <h1 className={H1}>Test yourself</h1>
-                    <p className="text-ink-muted mt-2">{plural(quizzes.length, 'quiz', 'quizzes')} · {attempted.length} attempted{attempted.length ? ` · ${Math.round(avgBest)}% average best score` : ''}</p>
+                    <p className={EYEBROW}>{t('common.quizzes')}</p>
+                    <h1 className={H1}>{t('quizzes.testYourself')}</h1>
+                    <p className="text-ink-muted mt-2">{t('common.nQuizzes', { count: quizzes.length })} · {t('quizzes.nAttempted', { count: attempted.length })}{attempted.length ? ' · ' + t('quizzes.avgBest', { pct: Math.round(avgBest) }) : ''}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                     {attempted.length > 0 && <PracticeMistakesButton courseId={filterCourseId} onCreated={q => { window.location.hash = '#/quizzes/' + q.id; }} />}
-                    <a href="#/review" className={btn('ghost')}><i className="bi bi-layers" />Flashcard review</a>
+                    <a href="#/review" className={btn('ghost')}><i className="bi bi-layers" />{t('common.flashcardReview')}</a>
                 </div>
             </header>
             {quizzes.length === 0 ? (
-                <EmptyState icon="bi-patch-question" title="No quizzes yet" desc="Open a course and press Generate quiz. Quizzes are built from your material."
-                            action={<a href="#/courses" className={btn('primary')}>Go to courses</a>} />
+                <EmptyState icon="bi-patch-question" title={t('common.noQuizzesYet')} desc={t('quizzes.openACourseAndPress')}
+                            action={<a href="#/courses" className={btn('primary')}>{t('common.goToCourses')}</a>} />
             ) : (
                 <>
                     <div className="flex flex-col sm:flex-row gap-3 sm:items-center">
                         <div className="relative sm:w-72">
                             <i className="bi bi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted text-sm" />
-                            <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search quizzes" aria-label="Search quizzes"
+                            <input value={query} onChange={e => setQuery(e.target.value)} placeholder={t('quizzes.searchQuizzes')} aria-label={t('quizzes.searchQuizzes')}
                                    className="w-full pl-10 pr-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-sm focus:border-accent focus:outline-none" />
                         </div>
-                        <FilterChips options={[{ id: 'all', label: 'All courses' }].concat(codes.map(c => ({ id: c, label: c })))} value={filter} onChange={setFilter} />
+                        <FilterChips options={[{ id: 'all', label: t('common.allCourses') }].concat(codes.map(c => ({ id: c, label: c })))} value={filter} onChange={setFilter} />
                     </div>
-                    {groups.length === 0 && <EmptyState icon="bi-search" title="No matches" desc="Try another search or course." />}
+                    {groups.length === 0 && <EmptyState icon="bi-search" title={t('common.noMatches')} desc={t('common.tryAnotherSearchOrCourse')} />}
                     {groups.map(g => (
                         <section key={g.code} aria-labelledby={'qg-' + g.code}>
                             <h2 id={'qg-' + g.code} className="flex items-baseline gap-3 mb-3">
                                 <span className="font-display text-xl font-semibold">{g.code}</span>
-                                <span className="text-xs text-ink-muted">{plural(g.items.length, 'quiz', 'quizzes')}</span>
+                                <span className="text-xs text-ink-muted">{t('quizzes.countQuizzes', { count: g.items.length })}</span>
                             </h2>
                             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 stagger">
                                 {g.items.map((q, i) => <QuizCard key={q.id} q={q} index={i} onRemove={removeQuiz} onShare={setSharing} onStart={x => { window.location.hash = '#/quizzes/' + x.id; }} />)}
@@ -89,10 +90,10 @@ export function QuizzesPage({ quizId }) {
 
 // ─── Flashcard review (spaced repetition) ─────────────────────────────────────
 export const RATINGS = [
-    { quality: 1, label: 'Again', hint: 'Forgot', cls: 'bg-rose/10 text-rose border-rose/25 hover:bg-rose/20' },
-    { quality: 3, label: 'Hard', hint: 'Struggled', cls: 'bg-accent/10 text-accent border-accent/25 hover:bg-accent/20' },
-    { quality: 4, label: 'Good', hint: 'Recalled', cls: 'bg-emerald/10 text-emerald border-emerald/25 hover:bg-emerald/20' },
-    { quality: 5, label: 'Easy', hint: 'Instant', cls: 'bg-violet/10 text-violet border-violet/25 hover:bg-violet/20' },
+    { quality: 1, get label() { return t('quizzes.again'); }, get hint() { return t('quizzes.forgot'); }, cls: 'bg-rose/10 text-rose border-rose/25 hover:bg-rose/20' },
+    { quality: 3, get label() { return t('quizzes.hard'); }, get hint() { return t('quizzes.struggled'); }, cls: 'bg-accent/10 text-accent border-accent/25 hover:bg-accent/20' },
+    { quality: 4, get label() { return t('quizzes.good'); }, get hint() { return t('quizzes.recalled'); }, cls: 'bg-emerald/10 text-emerald border-emerald/25 hover:bg-emerald/20' },
+    { quality: 5, get label() { return t('quizzes.easy'); }, get hint() { return t('quizzes.instant'); }, cls: 'bg-violet/10 text-violet border-violet/25 hover:bg-violet/20' },
 ];
 
 // Due cards of a deck, kept on the device for offline review.
@@ -134,7 +135,7 @@ export function DailyReviewPage() {
                 .catch((e) => (isNetworkError(e) ? cachedDueCards(d.id) : []))
                 .then(cards => cards.map(c => ({ ...c, deckTitle: d.title, courseCode: d.course_code })))));
             const cards = [].concat(...batches).slice(0, 50);
-            if (!cards.length) { ui.toast(navigator.onLine === false ? 'No due cards are saved on this device.' : 'No cards are due right now.', 'info'); return; }
+            if (!cards.length) { ui.toast(navigator.onLine === false ? t('quizzes.noDueCardsAreSaved') : t('quizzes.noCardsAreDueRight'), 'info'); return; }
             setRun({ cards, index: 0, flipped: false, reviewed: 0, again: 0, queued: 0, busy: false });
         } finally { setStarting(false); }
     };
@@ -152,7 +153,7 @@ export function DailyReviewPage() {
             // No connection: keep the rating on this device and sync it later (same id, so never applied twice).
             queued = isNetworkError(e) && enqueueReview(review);
             if (!queued) {
-                ui.toast(isNetworkError(e) ? 'Too many reviews are waiting to sync on this device.' : e.message, 'error');
+                ui.toast(isNetworkError(e) ? t('quizzes.tooManyReviewsAreWaiting') : e.message, 'error');
                 setRun(r => ({ ...r, busy: false }));
                 return;
             }
@@ -178,16 +179,16 @@ export function DailyReviewPage() {
     if (run && run.index >= run.cards.length) {
         return (
             <div className="max-w-xl mx-auto glass rounded-3xl p-10 text-center flex flex-col items-center">
-                <ProgressRing value={100} size={120} stroke={10} tone="emerald" label="Session complete">
+                <ProgressRing value={100} size={120} stroke={10} tone="emerald" label={t('quizzes.sessionComplete')}>
                     <i className="bi bi-check-lg text-4xl text-emerald pop-in" />
                 </ProgressRing>
-                <h1 className="font-display text-3xl font-semibold mt-6">Session complete</h1>
-                <p className="text-ink-muted mt-2">You reviewed <span className="text-ink font-semibold"><CountUp value={run.reviewed} /></span> {run.reviewed === 1 ? 'card' : 'cards'}{run.again ? `, ${run.again} to see again soon` : ''}.</p>
-                {run.queued > 0 && <p className="text-sm text-ink-muted mt-2"><i className="bi bi-cloud-arrow-up mr-1" aria-hidden="true" />{plural(run.queued, 'rating')} saved on this device. {run.queued === 1 ? 'It syncs' : 'They sync'} when you're back online.</p>}
+                <h1 className="font-display text-3xl font-semibold mt-6">{t('quizzes.sessionComplete')}</h1>
+                <p className="text-ink-muted mt-2">{t(run.again ? 'quizzes.reviewedCardsAgain' : 'quizzes.reviewedCards', { count: run.reviewed, n: <span className="text-ink font-semibold"><CountUp value={run.reviewed} /></span>, again: run.again })}</p>
+                {run.queued > 0 && <p className="text-sm text-ink-muted mt-2"><i className="bi bi-cloud-arrow-up mr-1" aria-hidden="true" />{t('quizzes.ratingsSaved', { count: run.queued })}</p>}
                 <div className="mt-3"><OfflineChip /></div>
                 <div className="flex gap-3 mt-6">
-                    <a href="#/" className={btn('ghost')}>Dashboard</a>
-                    <button onClick={() => { setRun(null); loadDecks(); }} className={btn('primary')}>Back to decks</button>
+                    <a href="#/" className={btn('ghost')}>{t('common.dashboard')}</a>
+                    <button onClick={() => { setRun(null); loadDecks(); }} className={btn('primary')}>{t('quizzes.backToDecks')}</button>
                 </div>
             </div>
         );
@@ -198,27 +199,27 @@ export function DailyReviewPage() {
         return (
             <div className="max-w-2xl mx-auto space-y-5">
                 <div className="flex items-center justify-between gap-4">
-                    <button onClick={() => { setRun(null); loadDecks(); }} className="text-sm text-ink-muted hover:text-ink inline-flex items-center gap-2"><i className="bi bi-x-lg" />End session</button>
+                    <button onClick={() => { setRun(null); loadDecks(); }} className="text-sm text-ink-muted hover:text-ink inline-flex items-center gap-2"><i className="bi bi-x-lg" />{t('quizzes.endSession')}</button>
                     <span className="flex items-center gap-3"><OfflineChip /><span className="text-sm text-ink-muted tabular-nums" aria-live="polite">{run.index + 1} / {run.cards.length}</span></span>
                 </div>
                 <AnimatedBar value={(run.index / run.cards.length) * 100} tone="violet" />
                 <div className="flip-scene">
                     <div className={`flip-card ${run.flipped ? 'is-flipped' : ''}`}>
-                        <button type="button" onClick={() => setRun(r => ({ ...r, flipped: true }))} aria-label="Reveal the answer" tabIndex={run.flipped ? -1 : 0}
+                        <button type="button" onClick={() => setRun(r => ({ ...r, flipped: true }))} aria-label={t('quizzes.revealTheAnswer')} tabIndex={run.flipped ? -1 : 0}
                                 className="flip-face rounded-3xl p-8 flex flex-col text-left">
                             <span className="text-xs font-mono uppercase tracking-widest text-accent">{[card.courseCode, card.topic].filter(Boolean).join(' · ')}</span>
                             <span className="flex-1 flex items-center justify-center text-center font-display text-2xl md:text-3xl font-semibold leading-snug py-6">{card.front}</span>
-                            <span className="text-xs text-ink-muted text-center">Tap or press Space to reveal</span>
+                            <span className="text-xs text-ink-muted text-center">{t('quizzes.tapOrPressSpaceTo')}</span>
                         </button>
                         <div className="flip-face flip-back rounded-3xl p-8 flex flex-col" aria-hidden={!run.flipped}>
-                            <span className="text-xs font-mono uppercase tracking-widest text-emerald">Answer</span>
+                            <span className="text-xs font-mono uppercase tracking-widest text-emerald">{t('quizzes.answer')}</span>
                             <div className="flex-1 flex items-center justify-center text-center text-lg md:text-xl leading-relaxed py-6">{card.back}</div>
-                            {(card.source_citation || card.source_page) && <span className="text-xs text-ink-muted text-center"><i className="bi bi-file-earmark-text mr-1" />{card.source_citation || `Page ${card.source_page}`}</span>}
+                            {(card.source_citation || card.source_page) && <span className="text-xs text-ink-muted text-center"><i className="bi bi-file-earmark-text mr-1" />{card.source_citation || t('quizzes.pageSourcePage', { source_page: card.source_page })}</span>}
                         </div>
                     </div>
                 </div>
                 {run.flipped ? (
-                    <div className="grid grid-cols-4 gap-2 fade-in" role="group" aria-label="How well did you remember?">
+                    <div className="grid grid-cols-4 gap-2 fade-in" role="group" aria-label={t('quizzes.howWellDidYouRemember')}>
                         {RATINGS.map((r, i) => (
                             <button key={r.label} onClick={() => rate(r.quality)} disabled={run.busy} className={`rounded-2xl border py-3 transition disabled:opacity-50 ${r.cls}`}>
                                 <span className="block font-semibold text-sm">{r.label}</span>
@@ -227,7 +228,7 @@ export function DailyReviewPage() {
                         ))}
                     </div>
                 ) : (
-                    <button onClick={() => setRun(r => ({ ...r, flipped: true }))} className={btn('primary', 'lg') + ' w-full'}>Show answer</button>
+                    <button onClick={() => setRun(r => ({ ...r, flipped: true }))} className={btn('primary', 'lg') + ' w-full'}>{t('quizzes.showAnswer')}</button>
                 )}
             </div>
         );
@@ -239,20 +240,20 @@ export function DailyReviewPage() {
         <div className="space-y-6">
             <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
-                    <p className="text-violet font-mono text-xs uppercase tracking-widest mb-2">Spaced repetition</p>
-                    <h1 className={H1}>Flashcard review</h1>
-                    <p className="text-ink-muted mt-2">{totalDue ? `${plural(totalDue, 'card')} due across ${plural(withDue.length, 'deck')}` : 'Nothing due. Come back tomorrow.'}</p>
-                    {(fromCache || !online) && <p className="text-xs text-ink-muted mt-2"><i className="bi bi-phone mr-1" aria-hidden="true" />Showing the cards saved on this device. Your ratings sync when you're back online.</p>}
+                    <p className="text-violet font-mono text-xs uppercase tracking-widest mb-2">{t('quizzes.spacedRepetition')}</p>
+                    <h1 className={H1}>{t('common.flashcardReview')}</h1>
+                    <p className="text-ink-muted mt-2">{totalDue ? t('quizzes.cardsDueAcross', { cards: t('quizzes.nCardsDue', { count: totalDue }), decks: t('quizzes.nDecks', { count: withDue.length }) }) : t('quizzes.nothingDueComeBackTomorrow')}</p>
+                    {(fromCache || !online) && <p className="text-xs text-ink-muted mt-2"><i className="bi bi-phone mr-1" aria-hidden="true" />{t('quizzes.showingTheCardsSavedOn')}</p>}
                     <div className="mt-3 empty:hidden"><OfflineChip /></div>
                 </div>
                 <button onClick={() => start(decks)} disabled={!totalDue || starting} className={btn('primary')}>
-                    {starting ? <span className="spinner" aria-hidden="true" /> : <i className="bi bi-play-fill" />}Review all due
+                    {starting ? <span className="spinner" aria-hidden="true" /> : <i className="bi bi-play-fill" />}{t('quizzes.reviewAllDue')}
                 </button>
             </header>
             {decks.length === 0 ? (
                 !online
-                    ? <EmptyState icon="bi-wifi-off" title="You're offline" desc="Open Flashcard review once while online and your due cards stay on this device for offline review." />
-                    : <EmptyState icon="bi-layers" title="No flashcard decks" desc="Decks are generated from your course material." action={<a href="#/courses" className={btn('primary')}>Go to courses</a>} />
+                    ? <EmptyState icon="bi-wifi-off" title={t('quizzes.youReOffline')} desc={t('quizzes.openFlashcardReviewOnceWhile')} />
+                    : <EmptyState icon="bi-layers" title={t('quizzes.noFlashcardDecks')} desc={t('quizzes.decksAreGeneratedFromYour')} action={<a href="#/courses" className={btn('primary')}>{t('common.goToCourses')}</a>} />
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 stagger">
                     {decks.map((d, i) => {
@@ -265,13 +266,13 @@ export function DailyReviewPage() {
                                         <p className="font-mono text-xs text-accent">{d.course_code}</p>
                                         <h3 className="font-display text-lg font-semibold leading-snug">{d.title}</h3>
                                     </div>
-                                    {online && <button type="button" onClick={() => setSharing(d)} aria-label={`Share deck ${d.title}`} className={ICON_BTN + ' hover-reveal'}><i className="bi bi-share" /></button>}
+                                    {online && <button type="button" onClick={() => setSharing(d)} aria-label={t('quizzes.shareDeckTitle', { title: d.title })} className={ICON_BTN + ' hover-reveal'}><i className="bi bi-share" /></button>}
                                 </div>
                                 <div>
-                                    <div className="flex justify-between text-xs text-ink-muted mb-1.5"><span>{due} due</span><span>{plural(total, 'card')}</span></div>
+                                    <div className="flex justify-between text-xs text-ink-muted mb-1.5"><span>{t('quizzes.dueDue', { due })}</span><span>{t('quizzes.countCards', { count: total })}</span></div>
                                     <AnimatedBar value={total ? (due / total) * 100 : 0} tone="violet" />
                                 </div>
-                                <button onClick={() => start([d])} disabled={!due || starting} className={btn(due ? 'primary' : 'subtle', 'sm') + ' self-start'}>{due ? 'Review' : 'Up to date'}</button>
+                                <button onClick={() => start([d])} disabled={!due || starting} className={btn(due ? 'primary' : 'subtle', 'sm') + ' self-start'}>{due ? t('common.review') : t('quizzes.upToDate')}</button>
                             </div>
                         );
                     })}

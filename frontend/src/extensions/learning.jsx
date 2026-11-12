@@ -6,10 +6,11 @@
 //   globals:     [Component]  rendered once inside the signed-in app (receives { user, setUser })
 //   init():      optional, called once before the first render
 import React, { Suspense, lazy } from 'react';
-import { LoadingSkeleton, NotFoundPage, plural, ui } from '../components/ui';
+import { LoadingSkeleton, NotFoundPage, ui } from '../components/ui';
 import { OfflineReviewSync } from '../learning/offlineReview';
 import { PendingShareRedirect, SharedPage } from '../learning/sharing';
 import { GroupDetailPage, GroupsPage } from '../learning/groups';
+import { t } from '../lib/i18n';
 
 // pdf.js is large: load the reader only when a document is opened.
 const ReaderPage = lazy(() => import('../learning/Reader').then(m => ({ default: m.ReaderPage })));
@@ -22,9 +23,9 @@ export const routes = [
     { path: 'shared', public: true, render: ({ seg, user }) => (seg[1] ? <SharedPage key={seg[1]} token={seg[1]} user={user} /> : <NotFoundPage />) },
     { path: 'groups', render: ({ seg }) => (seg[1] ? <GroupDetailPage key={seg[1]} groupId={seg[1]} /> : <GroupsPage />) },
 ];
-export const nav = [{ path: '#/groups', icon: 'bi-people', label: 'Study groups' }];
+export const nav = [{ path: '#/groups', icon: 'bi-people', get label() { return t('common.studyGroups'); } }];
 export const headerItems = [];
-const announceSynced = (n) => ui.toast(`Synced ${plural(n, 'offline review')}.`, 'success');
+const announceSynced = (n) => ui.toast(t('nav.syncedCountOfflineReviews', { count: n }), 'success');
 function OfflineReviewGlobal({ user }) { return <OfflineReviewSync user={user} notifySynced={announceSynced} />; }
 export const globals = [OfflineReviewGlobal, PendingShareRedirect];
 // lib/api.js sends every 401 to #/login, and a signed-out visitor's first

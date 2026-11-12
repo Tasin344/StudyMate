@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { EYEBROW, FIELD, H1, LABEL, btn, fmtDate, ui } from '../components/ui';
 import { API } from '../lib/api';
 import { call, fieldErrors, toastAfterRender } from './http';
 import { FieldError, FormError } from './PublicFrame';
 import { resendVerification } from './VerifyEmail';
+import { t } from '../lib/i18n';
 
 function Card({ id, icon, title, desc, tone = 'accent', children }) {
     const tones = { accent: 'bg-accent/15 text-accent', violet: 'bg-violet/15 text-violet', emerald: 'bg-emerald/15 text-emerald', rose: 'bg-rose/15 text-rose' };
@@ -33,22 +35,22 @@ function EmailCard({ user }) {
     const [busy, setBusy] = useState(false);
     const verified = !!(user && user.email_verified);
     return (
-        <Card id="st-email" icon="bi-envelope" title="Email address" desc="Used to recover your account and for important notices.">
+        <Card id="st-email" icon="bi-envelope" title={t('settings.emailAddress')} desc={t('settings.usedToRecoverYourAccount')}>
             <div className="flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
                 <p className="text-sm break-all">
                     <span className="font-medium">{user && user.email}</span>{' '}
                     {verified
-                        ? <span className="inline-flex items-center gap-1 ml-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald/10 text-emerald"><i className="bi bi-patch-check-fill" />Verified</span>
-                        : <span className="inline-flex items-center gap-1 ml-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-accent/10 text-accent"><i className="bi bi-exclamation-circle" />Not verified</span>}
+                        ? <span className="inline-flex items-center gap-1 ml-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald/10 text-emerald"><i className="bi bi-patch-check-fill" />{t('settings.verified')}</span>
+                        : <span className="inline-flex items-center gap-1 ml-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-accent/10 text-accent"><i className="bi bi-exclamation-circle" />{t('settings.notVerified')}</span>}
                 </p>
                 <div className="flex gap-2">
                     {!verified && (
                         <button type="button" disabled={busy} className={btn('primary', 'sm')}
                                 onClick={async () => { setBusy(true); await resendVerification(user); setBusy(false); }}>
-                            {busy ? 'Sending…' : 'Resend verification email'}
+                            {busy ? t('common.sending') : t('settings.resendVerificationEmail')}
                         </button>
                     )}
-                    <a href="#/profile" className={btn('ghost', 'sm')}>Edit profile</a>
+                    <a href="#/profile" className={btn('ghost', 'sm')}>{t('settings.editProfile')}</a>
                 </div>
             </div>
         </Card>
@@ -66,7 +68,7 @@ function PasswordCard({ setUser }) {
     const submit = async (e) => {
         e.preventDefault();
         setErrors({}); setError('');
-        if (form.new_password !== form.confirm) { setErrors({ confirm: 'The two passwords do not match.' }); return; }
+        if (form.new_password !== form.confirm) { setErrors({ confirm: t('common.theTwoPasswordsDoNot') }); return; }
         setBusy(true);
         try {
             await call('POST', '/auth/change-password/', { current_password: form.current_password, new_password: form.new_password });
@@ -77,37 +79,37 @@ function PasswordCard({ setUser }) {
             setBusy(false);
             return;
         }
-        signOutLocally(setUser, 'Password changed. Sign in again with your new password.');
+        signOutLocally(setUser, t('settings.passwordChangedSignInAgain'));
     };
 
     return (
-        <Card id="st-password" icon="bi-key" title="Password" desc="Changing it signs you out everywhere, including here.">
+        <Card id="st-password" icon="bi-key" title={t('common.password')} desc={t('settings.changingItSignsYouOut')}>
             <form onSubmit={submit} className="space-y-4" noValidate>
                 <FormError message={error} />
                 <div>
-                    <label htmlFor="st-cur" className={LABEL}>Current password</label>
+                    <label htmlFor="st-cur" className={LABEL}>{t('settings.currentPassword')}</label>
                     <input id="st-cur" type="password" value={form.current_password} onChange={set('current_password')} className={FIELD}
                            autoComplete="current-password" required aria-invalid={!!errors.current_password} aria-describedby="st-cur-err" />
                     <FieldError id="st-cur-err" message={errors.current_password} />
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                        <label htmlFor="st-new" className={LABEL}>New password</label>
+                        <label htmlFor="st-new" className={LABEL}>{t('common.newPassword')}</label>
                         <input id="st-new" type="password" value={form.new_password} onChange={set('new_password')} className={FIELD}
                                autoComplete="new-password" required aria-invalid={!!errors.new_password} aria-describedby="st-new-err" />
                         <FieldError id="st-new-err" message={errors.new_password} />
                     </div>
                     <div>
-                        <label htmlFor="st-confirm" className={LABEL}>Confirm new password</label>
+                        <label htmlFor="st-confirm" className={LABEL}>{t('common.confirmNewPassword')}</label>
                         <input id="st-confirm" type="password" value={form.confirm} onChange={set('confirm')} className={FIELD}
                                autoComplete="new-password" required aria-invalid={!!errors.confirm} aria-describedby="st-confirm-err" />
                         <FieldError id="st-confirm-err" message={errors.confirm} />
                     </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                    <a href="#/forgot" className="text-sm text-ink-muted hover:text-ink">Forgot your current password?</a>
+                    <a href="#/forgot" className="text-sm text-ink-muted hover:text-ink">{t('settings.forgotYourCurrentPassword')}</a>
                     <button type="submit" disabled={busy || !form.current_password || !form.new_password || !form.confirm} className={btn('primary')}>
-                        {busy ? 'Saving…' : 'Change password'}
+                        {busy ? t('common.saving') : t('settings.changePassword')}
                     </button>
                 </div>
             </form>
@@ -123,9 +125,9 @@ function SessionsCard() {
 
     const signOutAll = async () => {
         const ok = await ui.confirm({
-            title: 'Sign out of all other devices?',
-            body: 'Every other browser and app signed in to your account will have to sign in again. You stay signed in here.',
-            confirmLabel: 'Sign out everywhere',
+            title: t('settings.signOutOfAllOther'),
+            body: t('settings.everyOtherBrowserAndApp'),
+            confirmLabel: t('settings.signOutEverywhere'),
         });
         if (!ok) return;
         setBusy(true);
@@ -133,33 +135,33 @@ function SessionsCard() {
             const res = await call('POST', '/account/sign-out-all/');
             // This tab's token was revoked too; it carries on with its fresh session.
             API.clearToken();
-            ui.toast(res && res.revoked ? `Signed out of ${res.revoked} other session${res.revoked === 1 ? '' : 's'}.` : 'Signed out everywhere else.', 'success');
+            ui.toast(res && res.revoked ? t('settings.signedOutOfOther', { count: res.revoked }) : t('settings.signedOutEverywhereElse'), 'success');
             load();
         } catch (err) { ui.toast(err.message, 'error'); }
         finally { setBusy(false); }
     };
 
     return (
-        <Card id="st-sessions" icon="bi-laptop" title="Signed-in devices" desc="Lost a device or used a shared computer? End every other session at once.">
-            {tokens === null ? <p className="text-sm text-ink-muted">Loading…</p> : tokens.length === 0 ? (
-                <p className="text-sm text-ink-muted">No app sessions other than this browser.</p>
+        <Card id="st-sessions" icon="bi-laptop" title={t('settings.signedInDevices')} desc={t('settings.lostADeviceOrUsed')}>
+            {tokens === null ? <p className="text-sm text-ink-muted">{t('settings.loading')}</p> : tokens.length === 0 ? (
+                <p className="text-sm text-ink-muted">{t('settings.noAppSessionsOtherThan')}</p>
             ) : (
                 <ul className="divide-y divide-white/5 -my-2">
-                    {tokens.map(t => (
-                        <li key={t.prefix} className="py-2.5 flex items-center gap-3 text-sm">
+                    {tokens.map(token => (
+                        <li key={token.prefix} className="py-2.5 flex items-center gap-3 text-sm">
                             <i className="bi bi-display text-ink-muted" />
                             <span className="flex-1 min-w-0">
-                                <span className="block truncate">{(t.user_agent || 'Unknown device').slice(0, 80)}</span>
-                                <span className="block text-xs text-ink-muted">{t.ip_address || 'unknown address'} · last used {t.last_used_at ? fmtDate(t.last_used_at, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'never'}</span>
+                                <span className="block truncate">{(token.user_agent || t('settings.unknownDevice')).slice(0, 80)}</span>
+                                <span className="block text-xs text-ink-muted">{t('settings.sessionMeta', { ip: token.ip_address || t('settings.unknownAddress'), when: token.last_used_at ? fmtDate(token.last_used_at, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : t('settings.never') })}</span>
                             </span>
-                            {t.current && <span className="text-[11px] px-2 py-0.5 rounded-md bg-emerald/10 text-emerald">This device</span>}
+                            {token.current && <span className="text-[11px] px-2 py-0.5 rounded-md bg-emerald/10 text-emerald">{t('common.thisDevice')}</span>}
                         </li>
                     ))}
                 </ul>
             )}
             <div className="flex justify-end mt-4">
                 <button type="button" onClick={signOutAll} disabled={busy} className={btn('ghost')}>
-                    <i className="bi bi-box-arrow-right" />{busy ? 'Signing out…' : 'Sign out of all devices'}
+                    <i className="bi bi-box-arrow-right" />{busy ? t('settings.signingOut') : t('settings.signOutOfAllDevices')}
                 </button>
             </div>
         </Card>
@@ -179,7 +181,7 @@ function DataCard({ user, setUser }) {
             const res = await fetch(API.base + '/account/export/', { headers, credentials: 'include' });
             if (!res.ok) {
                 const data = await res.json().catch(() => null);
-                throw new Error((data && data.error && data.error.message) || (res.status === 429 ? 'You can export your data 3 times an hour. Try again later.' : 'The export failed.'));
+                throw new Error((data && data.error && data.error.message) || (res.status === 429 ? t('settings.youCanExportYourData') : t('settings.theExportFailed')));
             }
             const blob = await res.blob();
             const match = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '');
@@ -188,7 +190,7 @@ function DataCard({ user, setUser }) {
             a.href = url; a.download = match ? match[1] : 'studymate-export.zip';
             document.body.appendChild(a); a.click(); a.remove();
             setTimeout(() => URL.revokeObjectURL(url), 10000);
-            ui.toast('Your data export has been downloaded.', 'success');
+            ui.toast(t('settings.yourDataExportHasBeen'), 'success');
         } catch (err) { ui.toast(err.message, 'error'); }
         finally { setBusy(false); }
     };
@@ -198,26 +200,30 @@ function DataCard({ user, setUser }) {
             const res = await call('PATCH', '/account/onboarding/', { dismissed: false });
             setChecklist(res);
             if (setUser && user) setUser({ ...user, onboarding_dismissed_at: null });
-            ui.toast('The getting-started checklist is back on your dashboard.', 'success');
+            ui.toast(t('settings.theGettingStartedChecklistIs'), 'success');
         } catch (err) { ui.toast(err.message, 'error'); }
     };
 
     return (
-        <Card id="st-data" icon="bi-download" tone="violet" title="Your data" desc="A ZIP with your profile, every record as JSON, and the original files you uploaded.">
+        <Card id="st-data" icon="bi-download" tone="violet" title={t('settings.yourData')} desc={t('settings.aZipWithYourProfile')}>
             <div className="flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
-                <p className="text-sm text-ink-muted">Large libraries can take a moment. Limited to 3 exports an hour.</p>
+                <p className="text-sm text-ink-muted">{t('settings.largeLibrariesCanTakeA')}</p>
                 <button type="button" onClick={download} disabled={busy} className={btn('ai')}>
-                    {busy ? <><span className="spinner" aria-hidden="true" />Preparing…</> : <><i className="bi bi-file-earmark-zip" />Export my data</>}
+                    {busy ? <><span className="spinner" aria-hidden="true" />{t('settings.preparing')}</> : <><i className="bi bi-file-earmark-zip" />{t('settings.exportMyData')}</>}
                 </button>
             </div>
             {checklist && checklist.dismissed && !checklist.complete && (
                 <div className="flex flex-col sm:flex-row sm:items-center gap-3 justify-between mt-4 pt-4 border-t border-white/5">
-                    <p className="text-sm text-ink-muted">You hid the getting-started checklist ({checklist.completed} of {checklist.total} done).</p>
-                    <button type="button" onClick={restoreChecklist} className={btn('ghost', 'sm')}>Show it again</button>
+                    <p className="text-sm text-ink-muted">{t('settings.youHidTheGettingStarted', { completed: checklist.completed, total: checklist.total })}</p>
+                    <button type="button" onClick={restoreChecklist} className={btn('ghost', 'sm')}>{t('settings.showItAgain')}</button>
                 </div>
             )}
             <p className="text-xs text-ink-muted mt-4">
-                Read how we handle your data in the <a href="#/privacy" className="text-accent hover:underline">Privacy Policy</a> and the <a href="#/terms" className="text-accent hover:underline">Terms of Service</a>. Questions? <a href="#/support" className="text-accent hover:underline">Help &amp; feedback</a>.
+                {t('settings.legalLinks', {
+                    privacy: <a href="#/privacy" className="text-accent hover:underline">{t('common.privacyPolicy')}</a>,
+                    terms: <a href="#/terms" className="text-accent hover:underline">{t('common.termsOfService')}</a>,
+                    support: <a href="#/support" className="text-accent hover:underline">{t('common.helpFeedback')}</a>,
+                })}
             </p>
         </Card>
     );
@@ -234,9 +240,9 @@ function DeleteCard({ user, setUser }) {
         e.preventDefault();
         setErrors({}); setError('');
         const ok = await ui.confirm({
-            title: 'Delete your account for good?',
-            body: 'Your courses, uploaded files, notes, chats, quizzes, flashcards and planner will be erased immediately. This cannot be undone.',
-            confirmLabel: 'Delete everything',
+            title: t('settings.deleteYourAccountForGood'),
+            body: t('settings.yourCoursesUploadedFilesNotes'),
+            confirmLabel: t('settings.deleteEverything'),
             danger: true,
         });
         if (!ok) return;
@@ -250,31 +256,31 @@ function DeleteCard({ user, setUser }) {
             setBusy(false);
             return;
         }
-        signOutLocally(setUser, 'Your account and all of its data have been deleted.');
+        signOutLocally(setUser, t('settings.yourAccountAndAllOf'));
     };
 
     return (
-        <Card id="st-delete" icon="bi-trash3" tone="rose" title="Delete account" desc="Permanently erase your account and everything in it. Export your data first if you want a copy.">
-            {staff ? <p className="text-sm text-ink-muted">Staff accounts are deleted by an administrator.</p> : (
+        <Card id="st-delete" icon="bi-trash3" tone="rose" title={t('settings.deleteAccount')} desc={t('settings.permanentlyEraseYourAccountAnd')}>
+            {staff ? <p className="text-sm text-ink-muted">{t('settings.staffAccountsAreDeletedBy')}</p> : (
                 <form onSubmit={submit} className="space-y-4" noValidate>
                     <FormError message={error} />
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
-                            <label htmlFor="st-del-pw" className={LABEL}>Current password</label>
+                            <label htmlFor="st-del-pw" className={LABEL}>{t('settings.currentPassword')}</label>
                             <input id="st-del-pw" type="password" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
                                    className={FIELD} autoComplete="current-password" required aria-invalid={!!errors.password} aria-describedby="st-del-pw-err" />
                             <FieldError id="st-del-pw-err" message={errors.password} />
                         </div>
                         <div>
-                            <label htmlFor="st-del-confirm" className={LABEL}>Type DELETE to confirm</label>
+                            <label htmlFor="st-del-confirm" className={LABEL}>{t('settings.typeDeleteToConfirm')}</label>
                             <input id="st-del-confirm" value={form.confirm} onChange={e => setForm(f => ({ ...f, confirm: e.target.value }))}
-                                   className={FIELD} autoComplete="off" spellCheck={false} placeholder="DELETE" required aria-invalid={!!errors.confirm} aria-describedby="st-del-confirm-err" />
+                                   className={FIELD} autoComplete="off" spellCheck={false} placeholder={t('settings.delete')} required aria-invalid={!!errors.confirm} aria-describedby="st-del-confirm-err" />
                             <FieldError id="st-del-confirm-err" message={errors.confirm} />
                         </div>
                     </div>
                     <div className="flex justify-end">
                         <button type="submit" disabled={busy || !form.password || form.confirm.trim() !== 'DELETE'} className={btn('danger')}>
-                            <i className="bi bi-trash3" />{busy ? 'Deleting…' : 'Delete my account'}
+                            <i className="bi bi-trash3" />{busy ? t('settings.deleting') : t('settings.deleteMyAccount')}
                         </button>
                     </div>
                 </form>
@@ -288,16 +294,21 @@ export function SettingsPage({ user, setUser }) {
     return (
         <div className="max-w-3xl space-y-6">
             <header>
-                <p className={EYEBROW}>Account</p>
-                <h1 className={H1}>Settings</h1>
-                <p className="text-ink-muted mt-2">Security, privacy and your data. Your name and photo live on your <a href="#/profile" className="text-accent hover:underline">profile</a>.</p>
+                <p className={EYEBROW}>{t('common.account')}</p>
+                <h1 className={H1}>{t('common.settings')}</h1>
+                <p className="text-ink-muted mt-2">{t('settings.intro', { profile: <a href="#/profile" className="text-accent hover:underline">{t('common.profile')}</a> })}</p>
             </header>
             <div className="space-y-6 stagger">
-                <div style={{ '--i': 0 }}><EmailCard user={user} /></div>
-                <div style={{ '--i': 1 }}><PasswordCard setUser={setUser} /></div>
-                <div style={{ '--i': 2 }}><SessionsCard /></div>
-                <div style={{ '--i': 3 }}><DataCard user={user} setUser={setUser} /></div>
-                <div style={{ '--i': 4 }}><DeleteCard user={user} setUser={setUser} /></div>
+                <div style={{ '--i': 0 }}>
+                    <Card id="st-language" icon="bi-translate" title={t('language.title')} desc={t('language.desc')}>
+                        <LanguageSwitcher hideLegend />
+                    </Card>
+                </div>
+                <div style={{ '--i': 1 }}><EmailCard user={user} /></div>
+                <div style={{ '--i': 2 }}><PasswordCard setUser={setUser} /></div>
+                <div style={{ '--i': 3 }}><SessionsCard /></div>
+                <div style={{ '--i': 4 }}><DataCard user={user} setUser={setUser} /></div>
+                <div style={{ '--i': 5 }}><DeleteCard user={user} setUser={setUser} /></div>
             </div>
         </div>
     );

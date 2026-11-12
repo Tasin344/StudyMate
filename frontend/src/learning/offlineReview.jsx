@@ -5,6 +5,7 @@
 // every id at most once, so a retried sync never double-counts a review.
 import React, { useEffect, useState } from 'react';
 import { API } from '../lib/api';
+import { t } from '../lib/i18n';
 
 const PREFIX = 'sm.learning.review.v1';
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // cached due cards older than this are dropped
@@ -165,8 +166,8 @@ export function OfflineChip() {
     const { queued, syncing: busy } = useReviewQueue();
     if (online && !queued) return null;
     const label = !online
-        ? `Offline${queued ? ` · ${queued} to sync` : ''}`
-        : busy ? `Syncing ${queued}…` : `${queued} waiting to sync`;
+        ? (queued ? t('offlineReview.offlineToSync', { count: queued }) : t('offlineReview.offline'))
+        : busy ? t('offlineReview.syncingQueued', { queued }) : t('offlineReview.waitingToSync', { count: queued });
     return (
         <span role="status" className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap fade-in ${online ? 'border-violet/30 bg-violet/10 text-violet' : 'border-accent/30 bg-accent/10 text-accent'}`}>
             <i className={`bi ${online ? 'bi-arrow-repeat' : 'bi-wifi-off'}`} aria-hidden="true" />{label}

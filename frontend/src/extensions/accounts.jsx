@@ -10,6 +10,7 @@ import { PrivacyPage, TermsPage } from '../account/Legal';
 import { ForgotPasswordPage, ResetPasswordPage } from '../account/PasswordReset';
 import { SettingsPage } from '../account/Settings';
 import { VerifyEmailBanner, VerifyEmailPage } from '../account/VerifyEmail';
+import { t } from '../lib/i18n';
 
 export const routes = [
     { path: 'forgot', public: true, render: ({ user }) => <ForgotPasswordPage user={user} /> },
@@ -19,7 +20,7 @@ export const routes = [
     { path: 'terms', public: true, render: ({ user }) => <TermsPage user={user} /> },
     { path: 'settings', render: ({ user, setUser }) => <SettingsPage user={user} setUser={setUser} /> },
 ];
-export const nav = [{ path: '#/settings', icon: 'bi-gear', label: 'Settings' }];
+export const nav = [{ path: '#/settings', icon: 'bi-gear', get label() { return t('common.settings'); } }];
 export const headerItems = [];
 export const globals = [VerifyEmailBanner];
 

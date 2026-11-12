@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { listOf } from '../lib/api';
 import { CHANGED_EVENT, announceChange, kindMeta, notificationsApi, relTime, safeRoute } from './shared';
+import { locale, t } from '../lib/i18n';
 
 const POLL_MS = 60000;
 const TZ_SYNC_KEY = 'studymate-notifications-tz';
@@ -30,11 +31,11 @@ export function NotificationItem({ n, onOpen, compact = false }) {
             </span>
             <span className="min-w-0 flex-1">
                 <span className={`block text-sm leading-snug ${n.read ? 'text-ink-muted' : 'font-semibold text-ink'}`}>
-                    {!n.read && <span className="sr-only">Unread: </span>}{n.title}
+                    {!n.read && <span className="sr-only">{t('bell.unread')} </span>}{n.title}
                 </span>
                 {n.body && <span className="block text-xs text-ink-muted mt-0.5 line-clamp-2">{n.body}</span>}
                 <span className="block text-[11px] text-ink-muted mt-1">
-                    <time dateTime={n.created_at} title={new Date(n.created_at).toLocaleString()}>{relTime(n.created_at)}</time>
+                    <time dateTime={n.created_at} title={new Date(n.created_at).toLocaleString(locale())}>{relTime(n.created_at)}</time>
                 </span>
             </span>
             {!n.read && <span className="mt-1.5 w-2 h-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />}
@@ -128,7 +129,7 @@ export function NotificationBell() {
     return (
         <div className="relative" ref={wrapRef}>
             <button ref={buttonRef} type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open}
-                    aria-label={count ? `Notifications, ${count} unread` : 'Notifications'}
+                    aria-label={count ? t('bell.notificationsCountUnread', { count }) : t('common.notifications')}
                     className="relative w-9 h-9 rounded-lg flex items-center justify-center text-ink-muted hover:text-ink hover:bg-white/5 transition">
                 <i className={`bi ${count ? 'bi-bell-fill text-ink' : 'bi-bell'}`} />
                 {count > 0 && (
@@ -136,33 +137,33 @@ export function NotificationBell() {
                 )}
             </button>
             {open && (
-                <div role="dialog" aria-label="Notifications"
+                <div role="dialog" aria-label={t('common.notifications')}
                      className="zoom-in origin-top-right fixed left-3 right-3 top-16 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 menu-surface rounded-2xl shadow-2xl z-[60] overflow-hidden">
                     <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-white/5">
-                        <p className="font-display text-lg font-semibold">Notifications</p>
+                        <p className="font-display text-lg font-semibold">{t('common.notifications')}</p>
                         {count > 0 && (
-                            <button type="button" onClick={markAll} className="text-xs font-medium text-accent hover:underline underline-offset-2">Mark all read</button>
+                            <button type="button" onClick={markAll} className="text-xs font-medium text-accent hover:underline underline-offset-2">{t('bell.markAllRead')}</button>
                         )}
                     </div>
                     <div className="max-h-[60vh] overflow-y-auto p-1.5">
                         {items === null && (
-                            <div className="space-y-2 p-2" aria-label="Loading">
+                            <div className="space-y-2 p-2" aria-label={t('common.loading')}>
                                 {[0, 1, 2].map((i) => <div key={i} className="h-12 rounded-xl bg-white/5 animate-pulse" />)}
                             </div>
                         )}
                         {items && items.length === 0 && (
                             <div className="text-center px-4 py-10">
                                 <i className={`bi ${error ? 'bi-wifi-off' : 'bi-check2-circle'} text-2xl text-ink-muted`} aria-hidden="true" />
-                                <p className="text-sm font-medium mt-2">{error ? 'Could not load notifications' : "You're all caught up"}</p>
-                                <p className="text-xs text-ink-muted mt-1">{error ? 'Check your connection and try again.' : 'Reminders and nudges will show up here.'}</p>
+                                <p className="text-sm font-medium mt-2">{error ? t('bell.couldNotLoadNotifications') : t('bell.youReAllCaughtUp')}</p>
+                                <p className="text-xs text-ink-muted mt-1">{error ? t('bell.checkYourConnectionAndTry') : t('bell.remindersAndNudgesWillShow')}</p>
                             </div>
                         )}
                         {items && items.map((n) => <NotificationItem key={n.id} n={n} onOpen={openItem} compact />)}
                     </div>
                     <div className="flex items-center justify-between gap-2 px-4 py-2.5 border-t border-white/5 text-sm">
-                        <a href="#/notifications" onClick={() => setOpen(false)} className="font-medium text-accent hover:underline underline-offset-2">View all</a>
+                        <a href="#/notifications" onClick={() => setOpen(false)} className="font-medium text-accent hover:underline underline-offset-2">{t('bell.viewAll')}</a>
                         <a href="#/notifications/preferences" onClick={() => setOpen(false)} className="inline-flex items-center gap-1.5 text-ink-muted hover:text-ink">
-                            <i className="bi bi-sliders" aria-hidden="true" />Preferences
+                            <i className="bi bi-sliders" aria-hidden="true" />{t('common.preferences')}
                         </a>
                     </div>
                 </div>

@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
+import { LanguageToggle } from '../components/LanguageSwitcher';
 import { Logo } from '../components/ui';
 import { LegalLinks } from '../account/PublicFrame';
+import { getLanguage, t } from '../lib/i18n';
 
 // ─── Login Page ────────────────────────────────────────────────────────────────
 export function LoginPage({ onLogin }) {
@@ -14,24 +16,25 @@ export function LoginPage({ onLogin }) {
         setLoading(true); setError('');
         try {
             const res = await onLogin(username, password);
-            if (!res) setError('Invalid username or password');
+            if (!res) setError(t('auth.invalidUsernameOrPassword'));
         } catch (err) {
-            setError(err.message || 'Login failed');
+            setError(err.message || t('auth.loginFailed'));
         } finally { setLoading(false); }
     };
 
     return (
         <div className="min-h-screen flex items-center justify-center relative overflow-hidden">
             <div className="mesh-bg" />
+            <LanguageToggle className="absolute top-4 right-4 z-20" />
             <div className="relative z-10 w-full max-w-md px-6">
                 <div className="text-center mb-10">
                     <div className="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-accent/10 mb-6">
                         <Logo size={48} />
                     </div>
                     <h1 className="font-display text-5xl font-semibold tracking-tight mb-3">
-                        Welcome back
+                        {t('auth.welcomeBack')}
                     </h1>
-                    <p className="text-ink-muted text-lg">Sign in to your study space</p>
+                    <p className="text-ink-muted text-lg">{t('auth.signInToYourStudy')}</p>
                 </div>
 
                 {error && (
@@ -42,28 +45,28 @@ export function LoginPage({ onLogin }) {
 
                 <form onSubmit={submit} className="space-y-5">
                     <div>
-                        <label htmlFor="login-username" className="block text-xs font-semibold text-ink-muted uppercase tracking-widest mb-2">Username or email</label>
+                        <label htmlFor="login-username" className="block text-xs font-semibold text-ink-muted uppercase tracking-widest mb-2">{t('common.usernameOrEmail')}</label>
                         <input id="login-username" type="text" value={username} onChange={e => setUsername(e.target.value)} autoComplete="username"
                                className="w-full px-4 py-3.5 rounded-xl bg-white/5 border border-white/10 text-ink placeholder-ink-muted/50 focus:border-accent focus:ring-2 focus:ring-accent/20 focus:outline-none transition"
-                               placeholder="Enter your username" autoFocus required />
+                               placeholder={t('auth.enterYourUsername')} autoFocus required />
                     </div>
                     <div>
                         <div className="flex items-center justify-between mb-2">
-                            <label htmlFor="login-password" className="block text-xs font-semibold text-ink-muted uppercase tracking-widest">Password</label>
-                            <a href="#/forgot" className="text-xs text-accent font-medium hover:underline">Forgot password?</a>
+                            <label htmlFor="login-password" className="block text-xs font-semibold text-ink-muted uppercase tracking-widest">{t('common.password')}</label>
+                            <a href="#/forgot" className="text-xs text-accent font-medium hover:underline">{t('auth.forgotPassword')}</a>
                         </div>
                         <input id="login-password" type="password" value={password} onChange={e => setPassword(e.target.value)}
                                className="w-full px-4 py-3.5 rounded-xl bg-white/5 border border-white/10 text-ink placeholder-ink-muted/50 focus:border-accent focus:ring-2 focus:ring-accent/20 focus:outline-none transition"
-                               placeholder="Enter your password" autoComplete="current-password" required />
+                               placeholder={t('auth.enterYourPassword')} autoComplete="current-password" required />
                     </div>
                     <button type="submit" disabled={loading}
                             className="w-full py-3.5 rounded-xl bg-accent text-zinc-950 font-semibold text-lg hover:bg-accent/90 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-accent/25">
-                        {loading ? 'Signing in...' : 'Sign in'}
+                        {loading ? t('auth.signingIn') : t('common.signIn')}
                     </button>
                 </form>
 
                 <p className="text-center text-ink-muted text-sm mt-8">
-                    New to StudyMate? <a href="#/register" className="text-accent font-medium hover:underline">Create an account</a>
+                    {t('auth.newToStudymate')} <a href="#/register" className="text-accent font-medium hover:underline">{t('auth.createAnAccount')}</a>
                 </p>
                 <LegalLinks className="text-center mt-4" />
             </div>
@@ -81,13 +84,13 @@ export function RegisterPage({ onRegister }) {
 
     const submit = async (e) => {
         e.preventDefault();
-        if (!accepted) { setError('Accept the Terms of Service and the Privacy Policy to create an account.'); return; }
-        if (form.password !== form.password_confirm) { setError('The two passwords do not match.'); return; }
+        if (!accepted) { setError(t('auth.acceptTheTermsOfService')); return; }
+        if (form.password !== form.password_confirm) { setError(t('common.theTwoPasswordsDoNot')); return; }
         setLoading(true); setError('');
         try {
-            const res = await onRegister({ ...form, preferred_language: 'en', accept_terms: true });
-            if (!res) setError('Registration failed');
-        } catch (err) { setError(err.message || 'Registration failed'); }
+            const res = await onRegister({ ...form, preferred_language: getLanguage(), accept_terms: true });
+            if (!res) setError(t('auth.registrationFailed'));
+        } catch (err) { setError(err.message || t('auth.registrationFailed')); }
         finally { setLoading(false); }
     };
 
@@ -96,13 +99,14 @@ export function RegisterPage({ onRegister }) {
     return (
         <div className="min-h-screen flex items-center justify-center relative overflow-hidden">
             <div className="mesh-bg" />
+            <LanguageToggle className="absolute top-4 right-4 z-20" />
             <div className="relative z-10 w-full max-w-md px-6">
                 <div className="text-center mb-8">
                     <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-accent/10 mb-4">
                         <Logo size={36} />
                     </div>
-                    <h1 className="font-display text-4xl font-semibold tracking-tight mb-2">Create account</h1>
-                    <p className="text-ink-muted">Join StudyMate AI</p>
+                    <h1 className="font-display text-4xl font-semibold tracking-tight mb-2">{t('common.createAccount')}</h1>
+                    <p className="text-ink-muted">{t('auth.joinStudymateAi')}</p>
                 </div>
 
                 {error && (
@@ -113,49 +117,51 @@ export function RegisterPage({ onRegister }) {
 
                 <form onSubmit={submit} className="space-y-4">
                     <div>
-                        <label htmlFor="reg-username" className="block text-xs font-semibold text-ink-muted uppercase tracking-widest mb-2">Username</label>
+                        <label htmlFor="reg-username" className="block text-xs font-semibold text-ink-muted uppercase tracking-widest mb-2">{t('auth.username')}</label>
                         <input id="reg-username" type="text" value={form.username} onChange={e => set('username', e.target.value)}
-                               className={cls} placeholder="username" required />
+                               className={cls} placeholder={t('auth.username2')} required />
                     </div>
                     <div>
-                        <label htmlFor="reg-name" className="block text-xs font-semibold text-ink-muted uppercase tracking-widest mb-2">Full name</label>
+                        <label htmlFor="reg-name" className="block text-xs font-semibold text-ink-muted uppercase tracking-widest mb-2">{t('common.fullName')}</label>
                         <input id="reg-name" type="text" value={form.full_name} onChange={e => set('full_name', e.target.value)}
-                               className={cls} placeholder="Your name" />
+                               className={cls} placeholder={t('auth.yourName')} />
                     </div>
                     <div>
-                        <label htmlFor="reg-email" className="block text-xs font-semibold text-ink-muted uppercase tracking-widest mb-2">Email</label>
+                        <label htmlFor="reg-email" className="block text-xs font-semibold text-ink-muted uppercase tracking-widest mb-2">{t('common.email')}</label>
                         <input id="reg-email" type="email" value={form.email} onChange={e => set('email', e.target.value)}
-                               className={cls} placeholder="you@example.com" required />
+                               className={cls} placeholder={t('common.youExampleCom')} required />
                     </div>
                     <div>
-                        <label htmlFor="reg-inst" className="block text-xs font-semibold text-ink-muted uppercase tracking-widest mb-2">Institution</label>
+                        <label htmlFor="reg-inst" className="block text-xs font-semibold text-ink-muted uppercase tracking-widest mb-2">{t('common.institution')}</label>
                         <input id="reg-inst" type="text" value={form.institution} onChange={e => set('institution', e.target.value)}
-                               className={cls} placeholder="Your university" />
+                               className={cls} placeholder={t('auth.yourUniversity')} />
                     </div>
                     <div>
-                        <label htmlFor="reg-password" className="block text-xs font-semibold text-ink-muted uppercase tracking-widest mb-2">Password</label>
+                        <label htmlFor="reg-password" className="block text-xs font-semibold text-ink-muted uppercase tracking-widest mb-2">{t('common.password')}</label>
                         <input id="reg-password" type="password" autoComplete="new-password" value={form.password} onChange={e => set('password', e.target.value)}
-                               className={cls} placeholder="password" required />
+                               className={cls} placeholder={t('auth.password')} required />
                     </div>
                     <div>
-                        <label htmlFor="reg-confirm" className="block text-xs font-semibold text-ink-muted uppercase tracking-widest mb-2">Confirm password</label>
+                        <label htmlFor="reg-confirm" className="block text-xs font-semibold text-ink-muted uppercase tracking-widest mb-2">{t('auth.confirmPassword')}</label>
                         <input id="reg-confirm" type="password" autoComplete="new-password" value={form.password_confirm} onChange={e => set('password_confirm', e.target.value)}
-                               className={cls} placeholder="confirm" required />
+                               className={cls} placeholder={t('auth.confirm')} required />
                     </div>
                     <label htmlFor="reg-terms" className="flex items-start gap-3 text-sm text-ink-muted cursor-pointer select-none">
                         <input id="reg-terms" type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} required
                                className="mt-0.5 w-4 h-4 shrink-0 accent-[#f97316]" />
-                        <span>I accept the <a href="#/terms" target="_blank" rel="noopener" className="text-accent hover:underline">Terms of Service</a> and
-                            the <a href="#/privacy" target="_blank" rel="noopener" className="text-accent hover:underline">Privacy Policy</a> (course material and questions may be processed by Google Gemini).</span>
+                        <span>{t('auth.acceptTerms', {
+                            terms: <a href="#/terms" target="_blank" rel="noopener" className="text-accent hover:underline">{t('common.termsOfService')}</a>,
+                            privacy: <a href="#/privacy" target="_blank" rel="noopener" className="text-accent hover:underline">{t('common.privacyPolicy')}</a>,
+                        })}</span>
                     </label>
                     <button type="submit" disabled={loading || !accepted}
                             className="w-full py-3.5 rounded-xl bg-accent text-zinc-950 font-semibold text-lg hover:bg-accent/90 transition-all duration-200 disabled:opacity-50">
-                        {loading ? 'Creating...' : 'Create account'}
+                        {loading ? t('auth.creating') : t('common.createAccount')}
                     </button>
                 </form>
 
                 <p className="text-center text-ink-muted text-sm mt-6">
-                    Already have an account? <a href="#/login" className="text-accent font-medium hover:underline">Sign in</a>
+                    {t('auth.alreadyHaveAnAccount')} <a href="#/login" className="text-accent font-medium hover:underline">{t('common.signIn')}</a>
                 </p>
                 <LegalLinks className="text-center mt-4 mb-8" />
             </div>

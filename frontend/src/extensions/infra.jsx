@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 // Extension slot: Infrastructure (monitoring).
 // The app shell merges these exports (see ./index.js):
 //   routes:      [{ path: 'segment', render: ({ seg, user, setUser }) => <Page/> }]  -> #/segment/...
@@ -38,5 +39,5 @@ export async function startErrorTracking({
 export function init() {
     if (typeof window === 'undefined' || typeof fetch !== 'function') return;
     // Monitoring must never break the app: failures are only logged.
-    startErrorTracking().catch((err) => console.warn('Error tracking is unavailable:', err));
+    startErrorTracking().catch((err) => console.warn(t('nav.errorTrackingIsUnavailable'), err));
 }

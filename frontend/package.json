@@ -9,6 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "node scripts/check-unresolved.mjs",
+    "check:i18n": "node scripts/check-i18n.mjs",
     "e2e": "playwright test",
     "test:e2e": "playwright test"
   },

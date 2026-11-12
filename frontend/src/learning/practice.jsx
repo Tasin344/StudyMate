@@ -1,7 +1,8 @@
 // "Practice my mistakes": a new quiz from the questions the student recently got wrong.
 import React, { useState } from 'react';
-import { btn, plural, ui } from '../components/ui';
+import { btn, ui } from '../components/ui';
 import { API } from '../lib/api';
+import { t } from '../lib/i18n';
 
 export function PracticeMistakesButton({ courseId, onCreated, size = 'md', kind = 'ghost', className = '' }) {
     const [busy, setBusy] = useState(false);
@@ -11,7 +12,7 @@ export function PracticeMistakesButton({ courseId, onCreated, size = 'md', kind 
             const quiz = await API.post('/quizzes/practice-mistakes/', courseId ? { course: courseId } : {});
             if (!quiz) return;
             const n = (quiz.questions || []).length;
-            ui.toast(`Practice quiz ready: ${plural(n, 'question')} you missed${quiz.course_code ? ` in ${quiz.course_code}` : ''}.`, 'success');
+            ui.toast((quiz.course_code ? t('practice.readyIn', { count: n, course: quiz.course_code }) : t('practice.ready', { count: n })), 'success');
             onCreated(quiz);
         } catch (e) {
             // "Nothing to practise yet" is an expected answer, not a failure.
@@ -20,7 +21,7 @@ export function PracticeMistakesButton({ courseId, onCreated, size = 'md', kind 
     };
     return (
         <button type="button" onClick={run} disabled={busy} className={`${btn(kind, size)} ${className}`}>
-            {busy ? <span className="spinner" aria-hidden="true" /> : <i className="bi bi-bullseye" aria-hidden="true" />}Practice my mistakes
+            {busy ? <span className="spinner" aria-hidden="true" /> : <i className="bi bi-bullseye" aria-hidden="true" />}{t('practice.practiceMyMistakes')}
         </button>
     );
 }

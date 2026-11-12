@@ -178,8 +178,9 @@ ANSWER_STYLE_INSTRUCTIONS = {
 
 LANGUAGE_INSTRUCTIONS = {
     "en": "Answer in English.",
-    "bn": "উত্তর বাংলায় দিন। (Answer in Bangla, using English for technical terms "
-          "where that is the standard usage.)",
+    "bn": "উত্তর প্রমিত বাংলায় (বাংলাদেশ) দিন। (Answer in standard Bangladeshi Bangla. "
+          "Keep technical terms in English where that is the standard usage, and keep "
+          "every citation marker such as [1] exactly as given.)",
 }
 
 

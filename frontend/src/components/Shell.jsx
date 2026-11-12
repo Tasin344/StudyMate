@@ -1,27 +1,29 @@
 import { extensionHeaderItems, extensionNav } from '../extensions';
 import React, { useState, useEffect, useRef } from 'react';
+import { LanguageMenuItems, LanguageToggle } from './LanguageSwitcher';
 import { Avatar, BTN_BASE, BTN_SIZES, Logo, btn } from './ui';
 import { useHashRoute } from '../lib/hooks';
+import { t } from '../lib/i18n';
 
 export const NAV_PRIMARY = [
-    { path: '#/', icon: 'bi-grid-1x2', label: 'Dashboard', short: 'Home' },
-    { path: '#/courses', icon: 'bi-journal-bookmark', label: 'Courses' },
-    { path: '#/quizzes', icon: 'bi-patch-question', label: 'Quizzes' },
-    { path: '#/chat', icon: 'bi-stars', label: 'Tutor' },
-    { path: '#/planner', icon: 'bi-calendar-check', label: 'Planner' },
-    { path: '#/documents', icon: 'bi-collection', label: 'Library' },
-    { path: '#/analytics', icon: 'bi-graph-up', label: 'Analytics' },
+    { path: '#/', icon: 'bi-grid-1x2', get label() { return t('common.dashboard'); }, get short() { return t('shell.home'); } },
+    { path: '#/courses', icon: 'bi-journal-bookmark', get label() { return t('common.courses'); } },
+    { path: '#/quizzes', icon: 'bi-patch-question', get label() { return t('common.quizzes'); } },
+    { path: '#/chat', icon: 'bi-stars', get label() { return t('common.tutor'); } },
+    { path: '#/planner', icon: 'bi-calendar-check', get label() { return t('common.planner'); } },
+    { path: '#/documents', icon: 'bi-collection', get label() { return t('common.library'); } },
+    { path: '#/analytics', icon: 'bi-graph-up', get label() { return t('common.analytics'); } },
 ];
 
 export const NAV_MOBILE = ['#/', '#/courses', '#/chat', '#/planner'];
 
 export const NAV_MORE = [
-    { path: '#/quizzes', icon: 'bi-patch-question', label: 'Quizzes' },
-    { path: '#/review', icon: 'bi-layers', label: 'Flashcards' },
-    { path: '#/documents', icon: 'bi-collection', label: 'Library' },
-    { path: '#/analytics', icon: 'bi-graph-up', label: 'Analytics' },
-    { path: '#/knowledge-map', icon: 'bi-diagram-3', label: 'Knowledge map' },
-    { path: '#/profile', icon: 'bi-person-circle', label: 'Profile' },
+    { path: '#/quizzes', icon: 'bi-patch-question', get label() { return t('common.quizzes'); } },
+    { path: '#/review', icon: 'bi-layers', get label() { return t('common.flashcards'); } },
+    { path: '#/documents', icon: 'bi-collection', get label() { return t('common.library'); } },
+    { path: '#/analytics', icon: 'bi-graph-up', get label() { return t('common.analytics'); } },
+    { path: '#/knowledge-map', icon: 'bi-diagram-3', get label() { return t('common.knowledgeMap'); } },
+    { path: '#/profile', icon: 'bi-person-circle', get label() { return t('shell.profile'); } },
 ];
 
 export const isActive = (route, path) => (path === '#/' ? (route === '#/' || route === '#' || route === '') : (route === path || route.startsWith(path + '/')));
@@ -78,15 +80,15 @@ export function Shell({ user, onLogout, children }) {
     return (
         <div className="min-h-screen">
             <div className="mesh-bg" />
-            <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[90] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-accent focus:text-zinc-950">Skip to content</a>
+            <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[90] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-accent focus:text-zinc-950">{t('shell.skipToContent')}</a>
 
             <header className="sticky top-0 z-50 glass border-b border-white/5">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
                     <a href="#/" className="flex items-center gap-2.5 no-underline shrink-0">
                         <Logo size={32} />
-                        <span className="font-display font-semibold text-lg tracking-tight">StudyMate<span className="text-accent">AI</span></span>
+                        <span className="font-display font-semibold text-lg tracking-tight">StudyMate<span className="text-accent">{t('common.ai')}</span></span>
                     </a>
-                    <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
+                    <nav aria-label={t('shell.primary')} className="hidden lg:flex items-center gap-1">
                         {NAV_PRIMARY.map(n => {
                             const active = isActive(route, n.path);
                             return (
@@ -99,12 +101,12 @@ export function Shell({ user, onLogout, children }) {
                     </nav>
                     <div className="flex items-center gap-2">
                         {extensionHeaderItems.map((H, i) => <H key={i} user={user} />)}
-                        <button onClick={() => setDark(d => !d)} aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
+                        <button onClick={() => setDark(d => !d)} aria-label={dark ? t('shell.switchToLightTheme') : t('shell.switchToDarkTheme')}
                                 className="w-9 h-9 rounded-lg flex items-center justify-center text-ink-muted hover:text-ink hover:bg-white/5 transition">
                             <i className={`bi ${dark ? 'bi-moon-stars' : 'bi-sun'}`} />
                         </button>
                         <div className="relative hidden lg:block" ref={menuRef}>
-                            <button onClick={() => setMenuOpen(o => !o)} aria-haspopup="menu" aria-expanded={menuOpen} aria-label="Account menu"
+                            <button onClick={() => setMenuOpen(o => !o)} aria-haspopup="menu" aria-expanded={menuOpen} aria-label={t('shell.accountMenu')}
                                     className="rounded-full ring-2 ring-transparent hover:ring-accent/40 focus-visible:ring-accent transition">
                                 <Avatar user={user} size={36} />
                             </button>
@@ -114,13 +116,14 @@ export function Shell({ user, onLogout, children }) {
                                         <Avatar user={user} size={40} />
                                         <div className="min-w-0"><p className="text-sm font-medium truncate">{name}</p><p className="text-xs text-ink-muted truncate">{user && user.email}</p></div>
                                     </div>
-                                    {[['#/profile', 'bi-person-circle', 'Profile'], ['#/review', 'bi-layers', 'Flashcard review'], ['#/knowledge-map', 'bi-diagram-3', 'Knowledge map']].concat(extNav.map(n => [n.path, n.icon, n.label])).map(([href, icon, label]) => (
+                                    {[['#/profile', 'bi-person-circle', t('shell.profile')], ['#/review', 'bi-layers', t('common.flashcardReview')], ['#/knowledge-map', 'bi-diagram-3', t('common.knowledgeMap')]].concat(extNav.map(n => [n.path, n.icon, n.label])).map(([href, icon, label]) => (
                                         <a key={href} href={href} role="menuitem" className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-ink-muted hover:text-ink hover:bg-white/5">
                                             <i className={`bi ${icon}`} />{label}
                                         </a>
                                     ))}
+                                    <div className="border-t border-white/5 mt-1 pt-1"><LanguageMenuItems /></div>
                                     <button onClick={onLogout} role="menuitem" className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-rose hover:bg-rose/10">
-                                        <i className="bi bi-box-arrow-right" />Sign out
+                                        <i className="bi bi-box-arrow-right" />{t('shell.signOut')}
                                     </button>
                                 </div>
                             )}
@@ -130,7 +133,7 @@ export function Shell({ user, onLogout, children }) {
             </header>
 
             {/* Mobile / tablet bottom navigation: 4 destinations + More */}
-            <nav aria-label="Primary" className="bottom-nav fixed bottom-0 inset-x-0 z-50 glass border-t border-white/5 lg:hidden pb-[env(safe-area-inset-bottom)]">
+            <nav aria-label={t('shell.primary')} className="bottom-nav fixed bottom-0 inset-x-0 z-50 glass border-t border-white/5 lg:hidden pb-[env(safe-area-inset-bottom)]">
                 <div className="grid grid-cols-5">
                     {NAV_PRIMARY.filter(n => NAV_MOBILE.includes(n.path)).map(n => {
                         const active = isActive(route, n.path);
@@ -145,13 +148,13 @@ export function Shell({ user, onLogout, children }) {
                     <button onClick={() => setMoreOpen(true)} aria-expanded={moreOpen} aria-haspopup="dialog"
                             className={`relative flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium transition ${moreActive ? 'text-accent' : 'text-ink-muted'}`}>
                         {moreActive && <span className="absolute top-0 h-0.5 w-8 rounded-full bg-accent" />}
-                        <i className="bi bi-grid-3x3-gap text-lg leading-none" />More
+                        <i className="bi bi-grid-3x3-gap text-lg leading-none" />{t('common.more')}
                     </button>
                 </div>
             </nav>
 
             {moreOpen && (
-                <div className="fixed inset-0 z-[60] lg:hidden bg-black/60 backdrop-blur-sm fade-in" role="dialog" aria-modal="true" aria-label="More" onClick={() => setMoreOpen(false)}>
+                <div className="fixed inset-0 z-[60] lg:hidden bg-black/60 backdrop-blur-sm fade-in" role="dialog" aria-modal="true" aria-label={t('common.more')} onClick={() => setMoreOpen(false)}>
                     <div className="sheet-up absolute bottom-0 inset-x-0 menu-surface rounded-t-3xl p-5 pb-8" onClick={e => e.stopPropagation()}>
                         <div className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-5" />
                         <div className="flex items-center gap-3 mb-5">
@@ -166,12 +169,16 @@ export function Shell({ user, onLogout, children }) {
                                 </a>
                             ))}
                         </div>
-                        <div className="flex gap-3 mt-5">
+                        <div className="flex items-center justify-between gap-3 mt-5">
+                            <span className="text-sm text-ink-muted"><i className="bi bi-translate mr-2" aria-hidden="true" />{t('language.title')}</span>
+                            <LanguageToggle />
+                        </div>
+                        <div className="flex gap-3 mt-4">
                             <button onClick={() => setDark(d => !d)} className={btn('subtle') + ' flex-1'}>
-                                <i className={`bi ${dark ? 'bi-sun' : 'bi-moon-stars'}`} />{dark ? 'Light mode' : 'Dark mode'}
+                                <i className={`bi ${dark ? 'bi-sun' : 'bi-moon-stars'}`} />{dark ? t('shell.lightMode') : t('shell.darkMode')}
                             </button>
                             <button onClick={onLogout} className={BTN_BASE + ' ' + BTN_SIZES.md + ' flex-1 bg-rose/10 text-rose font-medium hover:bg-rose/15'}>
-                                <i className="bi bi-box-arrow-right" />Sign out
+                                <i className="bi bi-box-arrow-right" />{t('shell.signOut')}
                             </button>
                         </div>
                     </div>

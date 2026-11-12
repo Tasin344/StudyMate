@@ -1,13 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { fmtNum, locale, t } from '../lib/i18n';
 
 export function InstallBanner({ installable, onInstall, onDismiss }) {
     if (!installable) return null;
     return (
-        <div className="toast-in fixed bottom-24 lg:bottom-6 left-1/2 -translate-x-1/2 z-[65] flex items-center gap-3 px-4 py-3 rounded-2xl glass border border-white/10 shadow-xl w-[calc(100%-2rem)] max-w-md">
-            <Logo size={28} />
-            <span className="text-sm flex-1">Install StudyMate for one-tap access</span>
-            <button onClick={onInstall} className={btn('primary', 'sm')}>Install</button>
-            <button onClick={onDismiss} aria-label="Dismiss" className={ICON_BTN}><i className="bi bi-x-lg" /></button>
+        // The outer layer centres the banner; the inner one animates (toast-in sets transform).
+        <div className="fixed bottom-24 lg:bottom-6 inset-x-0 z-[65] flex justify-center px-4 pointer-events-none">
+            <div className="toast-in pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl glass border border-white/10 shadow-xl w-full max-w-md">
+                <Logo size={28} />
+                <span className="text-sm flex-1 min-w-0">{t('ui.installStudymateForOneTap')}</span>
+                <button onClick={onInstall} className={btn('primary', 'sm')}>{t('ui.install')}</button>
+                <button onClick={onDismiss} aria-label={t('ui.dismiss')} className={ICON_BTN}><i className="bi bi-x-lg" /></button>
+            </div>
         </div>
     );
 }
@@ -69,7 +73,8 @@ export const ui = {
 
 export const cap = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : s);
 
-export const plural = (n, word, many) => `${n} ${Number(n) === 1 ? word : (many || word + 's')}`;
+// Prefer t('ns.key', { count }) with plural forms in the catalogs; this stays for callers that pass words.
+export const plural = (n, word, many) => `${fmtNum(n)} ${Number(n) === 1 ? word : (many || word + 's')}`;
 
 export const reducedMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
@@ -78,7 +83,7 @@ export const firstName = (user) => ((user && user.full_name) || '').trim().split
 export const fmtDate = (iso, opts) => {
     if (!iso) return '';
     const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(iso + 'T00:00:00') : new Date(iso);
-    return d.toLocaleDateString(undefined, opts || { month: 'short', day: 'numeric' });
+    return d.toLocaleDateString(locale(), opts || { month: 'short', day: 'numeric' });
 };
 
 export function dueInfo(iso) {
@@ -88,10 +93,10 @@ export function dueInfo(iso) {
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const dueDay = new Date(due); dueDay.setHours(0, 0, 0, 0);
     const days = Math.round((dueDay - today) / 86400000);
-    if (due < now) return { tone: 'rose', label: days < 0 ? `Overdue ${-days}d` : 'Overdue' };
-    if (days === 0) return { tone: 'accent', label: 'Today ' + due.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) };
-    if (days === 1) return { tone: 'accent', label: 'Tomorrow' };
-    if (days < 7) return { tone: 'muted', label: `In ${days} days` };
+    if (due < now) return { tone: 'rose', label: days < 0 ? t('ui.overdueValueD', { value: -days }) : t('ui.overdue') };
+    if (days === 0) return { tone: 'accent', label: t('ui.todayAt', { time: due.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' }) }) };
+    if (days === 1) return { tone: 'accent', label: t('common.tomorrow') };
+    if (days < 7) return { tone: 'muted', label: t('ui.inDaysDays', { days }) };
     return { tone: 'muted', label: fmtDate(iso) };
 }
 
@@ -116,7 +121,7 @@ export function UIHost() {
     useEffect(() => {
         ui.toast = (message, kind = 'info') => {
             const id = Date.now() + Math.random();
-            setToasts(list => [...list.slice(-2), { id, kind, message: String(message || 'Something went wrong.') }]);
+            setToasts(list => [...list.slice(-2), { id, kind, message: String(message || t('common.somethingWentWrong')) }]);
             setTimeout(() => setToasts(list => list.filter(t => t.id !== id)), kind === 'error' ? 6000 : 3500);
         };
         ui.confirm = (opts) => new Promise(resolve => {
@@ -146,12 +151,12 @@ export function UIHost() {
     return (
         <>
             <div className="fixed z-[70] bottom-24 lg:bottom-6 left-4 right-4 sm:left-auto sm:w-96 flex flex-col gap-2 pointer-events-none" aria-live="polite">
-                {toasts.map(t => (
-                    <div key={t.id} role={t.kind === 'error' ? 'alert' : 'status'}
-                         className={`toast-in pointer-events-auto glass rounded-2xl px-4 py-3 flex items-start gap-3 border shadow-2xl ${toneBorder[t.kind] || toneBorder.info}`}>
-                        <i className={`bi ${toneIcon[t.kind] || toneIcon.info} mt-0.5`} />
-                        <p className="text-sm flex-1">{t.message}</p>
-                        <button onClick={() => setToasts(list => list.filter(x => x.id !== t.id))} aria-label="Dismiss" className="text-ink-muted hover:text-ink">
+                {toasts.map(toast => (
+                    <div key={toast.id} role={toast.kind === 'error' ? 'alert' : 'status'}
+                         className={`toast-in pointer-events-auto glass rounded-2xl px-4 py-3 flex items-start gap-3 border shadow-2xl ${toneBorder[toast.kind] || toneBorder.info}`}>
+                        <i className={`bi ${toneIcon[toast.kind] || toneIcon.info} mt-0.5`} />
+                        <p className="text-sm flex-1">{toast.message}</p>
+                        <button onClick={() => setToasts(list => list.filter(x => x.id !== toast.id))} aria-label={t('ui.dismiss')} className="text-ink-muted hover:text-ink">
                             <i className="bi bi-x-lg text-xs" />
                         </button>
                     </div>
@@ -164,12 +169,12 @@ export function UIHost() {
                         <div className={`w-11 h-11 rounded-2xl flex items-center justify-center mb-4 ${dialog.danger ? 'bg-rose/15 text-rose' : 'bg-accent/15 text-accent'}`}>
                             <i className={`bi ${dialog.danger ? 'bi-trash3' : 'bi-question-lg'} text-lg`} />
                         </div>
-                        <h2 id="ui-confirm-title" className="font-display text-xl font-semibold">{dialog.title || 'Are you sure?'}</h2>
+                        <h2 id="ui-confirm-title" className="font-display text-xl font-semibold">{dialog.title || t('ui.areYouSure')}</h2>
                         {dialog.body && <p className="text-sm text-ink-muted mt-1">{dialog.body}</p>}
                         <div className="flex gap-3 mt-6">
-                            <button onClick={() => close(false)} className={btn('ghost') + ' flex-1'}>{dialog.cancelLabel || 'Cancel'}</button>
+                            <button onClick={() => close(false)} className={btn('ghost') + ' flex-1'}>{dialog.cancelLabel || t('common.cancel')}</button>
                             <button ref={confirmRef} onClick={() => close(true)} className={btn(dialog.danger ? 'danger' : 'primary') + ' flex-1'}>
-                                {dialog.confirmLabel || 'Confirm'}
+                                {dialog.confirmLabel || t('ui.confirm')}
                             </button>
                         </div>
                     </div>
@@ -186,7 +191,7 @@ export function Modal({ title, onClose, children, width = 'max-w-md' }) {
             <div className={`modal-in glass rounded-t-3xl sm:rounded-3xl p-6 sm:p-8 w-full ${width} max-h-[90vh] overflow-y-auto`} onClick={e => e.stopPropagation()}>
                 <div className="flex items-center justify-between gap-4 mb-6">
                     <h2 className="font-display text-2xl font-semibold">{title}</h2>
-                    <button onClick={onClose} aria-label="Close" className={ICON_BTN}><i className="bi bi-x-lg" /></button>
+                    <button onClick={onClose} aria-label={t('ui.close')} className={ICON_BTN}><i className="bi bi-x-lg" /></button>
                 </div>
                 {children}
             </div>
@@ -212,7 +217,7 @@ export function CountUp({ value, decimals = 0, suffix = '', duration = 900 }) {
         const done = setTimeout(() => { cancelAnimationFrame(raf); setShown(target); }, duration + 150);
         return () => { cancelAnimationFrame(raf); clearTimeout(done); };
     }, [target, duration]);
-    return <span className="tabular-nums">{shown.toFixed(decimals)}{suffix}</span>;
+    return <span className="tabular-nums">{fmtNum(shown, { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: false })}{suffix}</span>;
 }
 
 export const TONE_HEX = { accent: '#f97316', violet: '#8b5cf6', emerald: '#10b981', rose: '#f43f5e' };
@@ -225,7 +230,7 @@ export function ProgressRing({ value = 0, size = 72, stroke = 7, tone = 'accent'
     useEffect(() => { const t = setTimeout(() => setDrawn(pct), 40); return () => clearTimeout(t); }, [pct]);
     return (
         <div className="relative inline-flex items-center justify-center shrink-0" style={{ width: size, height: size }}
-             role="img" aria-label={label || `${Math.round(pct)}%`}>
+             role="img" aria-label={label || fmtNum(Math.round(pct) / 100, { style: 'percent' })}>
             <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
                 <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="ring-track" />
                 <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={TONE_HEX[tone] || tone} strokeWidth={stroke}
@@ -298,7 +303,7 @@ export function Markdown({ text, className = '' }) {
     );
 }
 
-export function Tabs({ tabs, value, onChange, label = 'Sections' }) {
+export function Tabs({ tabs, value, onChange, label = t('ui.sections') }) {
     const refs = useRef({});
     const onKey = (e, i) => {
         if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
@@ -357,10 +362,10 @@ export function MenuButton({ label, icon, items, kind = 'ghost', align = 'right'
 
 export function DocStatus({ status }) {
     const map = {
-        ready: ['bg-emerald/10 text-emerald', 'Ready'],
-        failed: ['bg-rose/10 text-rose', 'Failed'],
-        processing: ['bg-accent/10 text-accent', 'Processing'],
-        pending: ['bg-white/5 text-ink-muted', 'Queued'],
+        ready: ['bg-emerald/10 text-emerald', t('ui.ready')],
+        failed: ['bg-rose/10 text-rose', t('ui.failed')],
+        processing: ['bg-accent/10 text-accent', t('ui.processing')],
+        pending: ['bg-white/5 text-ink-muted', t('ui.queued')],
     };
     const [cls, label] = map[status] || map.pending;
     return (
@@ -372,8 +377,10 @@ export function DocStatus({ status }) {
 
 export function Avatar({ user, size = 36 }) {
     const initial = ((((user && (user.full_name || user.username)) || '').trim()[0]) || '?').toUpperCase();
-    if (user && user.avatar) {
-        return <img src={user.avatar} alt="" className="rounded-full object-cover border border-white/10" style={{ width: size, height: size }} />;
+    // The URL whose image failed to load: fall back to the initial instead of a broken image.
+    const [failedSrc, setFailedSrc] = useState(null);
+    if (user && user.avatar && user.avatar !== failedSrc) {
+        return <img src={user.avatar} alt="" onError={() => setFailedSrc(user.avatar)} className="rounded-full object-cover border border-white/10" style={{ width: size, height: size }} />;
     }
     return (
         <span className="rounded-full bg-accent/20 text-accent font-semibold flex items-center justify-center" style={{ width: size, height: size, fontSize: size * 0.4 }}>
@@ -387,7 +394,7 @@ export const KIND_ICON = { exam: 'bi-mortarboard', quiz: 'bi-patch-question', pr
 
 export function LoadingSkeleton() {
     return (
-        <div className="space-y-6 animate-pulse" aria-busy="true" aria-label="Loading">
+        <div className="space-y-6 animate-pulse" aria-busy="true" aria-label={t('common.loading')}>
             <div className="space-y-3">
                 <div className="h-3 w-32 rounded bg-white/5" />
                 <div className="h-10 w-72 max-w-full rounded-xl bg-white/5" />
@@ -417,12 +424,12 @@ export function EmptyState({ icon, title, desc, action }) {
 }
 
 export function NotFoundPage() {
-    return <EmptyState icon="bi-signpost-split" title="Page not found" desc="That link doesn't lead anywhere." action={<a href="#/" className={btn('primary')}>Go to dashboard</a>} />;
+    return <EmptyState icon="bi-signpost-split" title={t('ui.pageNotFound')} desc={t('ui.thatLinkDoesnTLead')} action={<a href="#/" className={btn('primary')}>{t('common.goToDashboard')}</a>} />;
 }
 
 export function FilterChips({ options, value, onChange }) {
     return (
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter">
+        <div className="flex flex-wrap gap-2" role="group" aria-label={t('ui.filter')}>
             {options.map(o => (
                 <button key={o.id} onClick={() => onChange(o.id)} aria-pressed={value === o.id}
                         className={`px-3 py-1.5 rounded-full text-xs font-medium border transition ${value === o.id ? 'bg-accent/15 border-accent/40 text-accent' : 'bg-white/5 border-white/10 text-ink-muted hover:text-ink'}`}>

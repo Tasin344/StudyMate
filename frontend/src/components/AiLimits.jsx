@@ -2,7 +2,7 @@
 // Used by the tutor (pages/Tutor.jsx) and the add-material modals (pages/Library.jsx).
 import React, { useCallback, useEffect, useState } from 'react';
 import { API } from '../lib/api';
-import { plural } from './ui';
+import { locale, t } from '../lib/i18n';
 
 // ─── Daily tutor quota ────────────────────────────────────────────────────────
 export function useAiQuota() {
@@ -28,12 +28,12 @@ export function questionBlock(quota) {
 }
 
 export function resetLabel(iso) {
-    if (!iso) return 'tomorrow';
+    if (!iso) return t('aiLimits.tomorrow');
     const when = new Date(iso);
-    if (Number.isNaN(when.getTime())) return 'tomorrow';
-    const time = when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (Number.isNaN(when.getTime())) return t('aiLimits.tomorrow');
+    const time = when.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
     const sameDay = when.toDateString() === new Date().toDateString();
-    return sameDay ? `today at ${time}` : `${when.toLocaleDateString([], { weekday: 'long' })} at ${time}`;
+    return sameDay ? t('aiLimits.todayAt', { time }) : t('aiLimits.dayAt', { day: when.toLocaleDateString(locale(), { weekday: 'long' }), time });
 }
 
 export function QuotaHint({ quota }) {
@@ -43,7 +43,7 @@ export function QuotaHint({ quota }) {
     return (
         <p className={low ? 'text-[11px] text-accent' : 'text-[11px] text-ink-muted'} aria-live="polite">
             <i className="bi bi-chat-dots mr-1" aria-hidden="true" />
-            {plural(left, 'question')} left today
+            {t('aiLimits.countQuestionsLeftToday', { count: left })}
         </p>
     );
 }
@@ -56,10 +56,9 @@ export function QuotaExceededCard({ info }) {
                 <i className="bi bi-hourglass-split" />
             </span>
             <div className="min-w-0">
-                <p className="font-medium">{isCost ? "You've used today's AI allowance" : "That's all your questions for today"}</p>
+                <p className="font-medium">{isCost ? t('aiLimits.youVeUsedTodayS') : t('aiLimits.thatSAllYourQuestions')}</p>
                 <p className="text-sm text-ink-muted mt-1">
-                    {isCost ? 'The tutor is available again ' : `You've asked ${plural(info.limit || 0, 'question')} today. New questions open up `}
-                    {resetLabel(info.resets_at)}. Your past answers and materials are all still here to review.
+                    {isCost ? t('aiLimits.costReached', { when: resetLabel(info.resets_at) }) : t('aiLimits.questionsReached', { count: info.limit || 0, when: resetLabel(info.resets_at) })}
                 </p>
             </div>
         </div>
@@ -90,15 +89,15 @@ export function UploadLimitsNote({ limits }) {
     return (
         <p className="text-xs text-ink-muted flex flex-wrap items-center gap-x-1.5 gap-y-1" data-testid="upload-limits">
             <i className="bi bi-info-circle" aria-hidden="true" />
-            <span>Up to {limits.max_upload_mb} MB</span>
+            <span>{t('aiLimits.upToMaxUploadMb', { max_upload_mb: limits.max_upload_mb })}</span>
             {course && (
                 <>
                     <span aria-hidden="true">·</span>
-                    <span className={full ? 'text-rose' : ''}>{course.documents} of {limits.max_documents_per_course} documents in this course</span>
+                    <span className={full ? 'text-rose' : ''}>{t('aiLimits.documentsOfMaxDocumentsPer', { documents: course.documents, max_documents_per_course: limits.max_documents_per_course })}</span>
                 </>
             )}
             <span aria-hidden="true">·</span>
-            <span className={storageLow ? 'text-accent' : ''}>{mb(limits.storage_used_bytes)} MB of {limits.max_storage_mb_per_user} MB used</span>
+            <span className={storageLow ? 'text-accent' : ''}>{t('aiLimits.storageUsedBytesMbOf', { storage_used_bytes: mb(limits.storage_used_bytes), max_storage_mb_per_user: limits.max_storage_mb_per_user })}</span>
         </p>
     );
 }
@@ -106,12 +105,12 @@ export function UploadLimitsNote({ limits }) {
 // A client-side check so an oversized file fails before it is sent.
 export function uploadLimitError(limits, file) {
     if (!limits || !file) return '';
-    if (file.size > limits.max_upload_mb * 1024 * 1024) return `The file is larger than the ${limits.max_upload_mb} MB limit.`;
+    if (file.size > limits.max_upload_mb * 1024 * 1024) return t('aiLimits.theFileIsLargerThan', { max_upload_mb: limits.max_upload_mb });
     if (limits.course && limits.course.remaining <= 0) {
-        return `This course already has the maximum of ${limits.max_documents_per_course} documents.`;
+        return t('aiLimits.thisCourseAlreadyHasThe', { max_documents_per_course: limits.max_documents_per_course });
     }
     if (limits.storage_used_bytes + file.size > limits.max_storage_mb_per_user * 1024 * 1024) {
-        return `This upload would go over your ${limits.max_storage_mb_per_user} MB storage limit.`;
+        return t('aiLimits.thisUploadWouldGoOver', { max_storage_mb_per_user: limits.max_storage_mb_per_user });
     }
     return '';
 }

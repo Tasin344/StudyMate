@@ -71,6 +71,37 @@ function record(testInfo, name, theme, violations) {
     return summary;
 }
 
+/** Open a route (resolving seeded ids) and assert no serious/critical axe violations. */
+async function checkRoute(page, testInfo, name, target, label) {
+    let hash = target;
+    if (typeof target === 'function') {
+        await page.goto('/#/');
+        hash = target(await routeIds(page));
+    }
+    await page.goto(`/${hash}`);
+    await settle(page);
+    if (name === 'reader') await expect(page.locator('canvas').first()).toBeVisible();
+
+    const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+    const summary = record(testInfo, name, label, results.violations);
+    const blocking = summary.filter(v => BLOCKING.has(v.impact));
+    expect(blocking, JSON.stringify(blocking, null, 1)).toEqual([]);
+}
+
+/**
+ * Show the Bangla interface without touching the test user's stored profile:
+ * the saved choice is set in storage and the profile read is answered as a bn user.
+ */
+async function useBangla(page) {
+    await page.addInitScript(() => { window.localStorage.setItem('sm_lang', 'bn'); });
+    await page.route('**/api/auth/profile/', async (route) => {
+        if (route.request().method() !== 'GET') return route.continue();
+        const response = await route.fetch();
+        if (!response.ok()) return route.fulfill({ response });
+        return route.fulfill({ response, json: { ...(await response.json()), preferred_language: 'bn' } });
+    });
+}
+
 for (const theme of ['dark', 'light']) {
     for (const [name, target, session] of ROUTES) {
         test.describe(`axe ${theme}`, () => {
@@ -78,20 +109,23 @@ for (const theme of ['dark', 'light']) {
 
             test(`${name} has no serious or critical WCAG violations (${theme})`, async ({ page }, testInfo) => {
                 await useTheme(page, theme);
-                let hash = target;
-                if (typeof target === 'function') {
-                    await page.goto('/#/');
-                    hash = target(await routeIds(page));
-                }
-                await page.goto(`/${hash}`);
-                await settle(page);
-                if (name === 'reader') await expect(page.locator('canvas').first()).toBeVisible();
-
-                const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-                const summary = record(testInfo, name, theme, results.violations);
-                const blocking = summary.filter(v => BLOCKING.has(v.impact));
-                expect(blocking, JSON.stringify(blocking, null, 1)).toEqual([]);
+                await checkRoute(page, testInfo, name, target, theme);
             });
         });
     }
+}
+
+// The Bangla interface on representative screens (longer strings, Bengali fonts).
+const BANGLA_ROUTES = new Set(['dashboard', 'course-detail', 'quiz-runner', 'planner', 'settings', 'login', 'register', 'privacy']);
+for (const [name, target, session] of ROUTES.filter(([n]) => BANGLA_ROUTES.has(n))) {
+    test.describe('axe bn', () => {
+        if (session) test.use({ storageState: STATE[session] });
+
+        test(`${name} has no serious or critical WCAG violations (Bangla)`, async ({ page }, testInfo) => {
+            await useTheme(page, 'dark');
+            await useBangla(page);
+            await checkRoute(page, testInfo, name, target, 'bn');
+            await expect(page.locator('html')).toHaveAttribute('lang', 'bn');
+        });
+    });
 }

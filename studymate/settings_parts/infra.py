@@ -42,9 +42,9 @@ def apply(ns: dict) -> None:
     env_bool, env_int = ns["env_bool"], ns["env_int"]
 
     # -- 0. General API rate limit (endpoints without a specific throttle) ------
-    # Raised only for automated end-to-end runs, where one test user makes
-    # hundreds of requests in a few minutes.
-    ns["REST_FRAMEWORK"]["DEFAULT_THROTTLE_RATES"]["default"] = f"{max(1, env_int('RATE_LIMIT_DEFAULT', 300))}/hour"
+    # The SPA makes several calls per page, so 1200/hour (20 a minute) leaves
+    # room for an active student; end-to-end runs raise it much further.
+    ns["REST_FRAMEWORK"]["DEFAULT_THROTTLE_RATES"]["default"] = f"{max(1, env_int('RATE_LIMIT_DEFAULT', 1200))}/hour"
 
     # Database connection reuse (see default_conn_max_age) + health checks so a
     # connection MySQL dropped is replaced instead of failing the request.

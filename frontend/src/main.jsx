@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { App, ErrorBoundary } from './App';
 import { initExtensions } from './extensions';
+import { initI18n } from './lib/i18n';
 
 // Capture the install prompt before React mounts; the shell shows the banner.
 window.__deferredInstallPrompt = window.__deferredInstallPrompt || null;
@@ -20,8 +21,12 @@ try {
 initExtensions();
 
 // ─── Mount ─────────────────────────────────────────────────────────────────────
-createRoot(document.getElementById('root')).render(
-    <ErrorBoundary>
-        <App />
-    </ErrorBoundary>
-);
+// The language (and its catalog) is settled before the first render, like the theme,
+// so a Bangla user never sees English flash first; <html lang> is set by initI18n.
+initI18n().finally(() => {
+    createRoot(document.getElementById('root')).render(
+        <ErrorBoundary>
+            <App />
+        </ErrorBoundary>
+    );
+});

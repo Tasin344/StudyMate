@@ -9,6 +9,7 @@ import React from 'react';
 import { NotificationBell } from '../notifications/Bell';
 import { NotificationsPage } from '../notifications/NotificationsPage';
 import { UnsubscribePage } from '../notifications/Unsubscribe';
+import { t } from '../lib/i18n';
 
 export const routes = [
     { path: 'notifications', render: ({ seg }) => <NotificationsPage seg={seg} /> },
@@ -18,7 +19,7 @@ export const routes = [
         render: ({ seg, user }) => <UnsubscribePage key={seg.join('/')} token={seg.slice(1).join('/')} user={user} />,
     },
 ];
-export const nav = [{ path: '#/notifications', icon: 'bi-bell', label: 'Notifications' }];
+export const nav = [{ path: '#/notifications', icon: 'bi-bell', get label() { return t('common.notifications'); } }];
 export const headerItems = [NotificationBell];
 export const globals = [];
 

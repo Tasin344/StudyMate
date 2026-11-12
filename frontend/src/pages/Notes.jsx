@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { EmptyState, ICON_BTN_DANGER, LoadingSkeleton, Markdown, Tabs, btn, plural, ui } from '../components/ui';
+import { EmptyState, ICON_BTN_DANGER, LoadingSkeleton, Markdown, Tabs, btn, ui } from '../components/ui';
 import { API, getAll } from '../lib/api';
+import { locale, t } from '../lib/i18n';
 
 // ─── Notes ─────────────────────────────────────────────────────────────────────
 const DRAFT_PREFIX = 'studymate_note_draft:';
@@ -42,9 +43,9 @@ window.addEventListener('hashchange', (e) => {
     e.stopImmediatePropagation();
     window.location.hash = g.here;
     ui.confirm({
-        title: 'Leave without saving?',
-        body: 'Your changes are not saved to your account yet. A draft stays on this device and comes back when you reopen this note.',
-        confirmLabel: 'Leave', danger: true,
+        title: t('notes.leaveWithoutSaving'),
+        body: t('notes.yourChangesAreNotSaved'),
+        confirmLabel: t('common.leave'), danger: true,
     }).then((leave) => { if (leave && guard === g) { g.release(); window.location.hash = target; } });
 });
 
@@ -113,7 +114,7 @@ export function NoteEditorPage({ noteId }) {
     const save = async (e) => {
         if (e) e.preventDefault();
         if (!note || saving) return;
-        if (!note.title.trim()) { ui.toast('Give the note a title.', 'error'); return; }
+        if (!note.title.trim()) { ui.toast(t('notes.giveTheNoteATitle'), 'error'); return; }
         setSaving(true);
         try {
             const body = { title: note.title.trim(), body: note.body, course: note.course, kind: 'note' };
@@ -123,7 +124,7 @@ export function NoteEditorPage({ noteId }) {
             markDirty(false);
             setRestored(null);
             setServer({ title: saved.title, body: saved.body, course: saved.course, updated_at: saved.updated_at });
-            ui.toast('Note saved.', 'success');
+            ui.toast(t('notes.noteSaved'), 'success');
             if (isNew) window.location.hash = '#/notes/' + saved.id;
         } catch (err) { ui.toast(err.message, 'error'); }
         finally { setSaving(false); }
@@ -134,17 +135,17 @@ export function NoteEditorPage({ noteId }) {
         setRestored(null);
         markDirty(false);
         setNote(server ? { title: server.title, body: server.body, course: server.course } : { title: '', body: '', course: courses[0] ? courses[0].id : '' });
-        ui.toast('Draft discarded.', 'info');
+        ui.toast(t('notes.draftDiscarded'), 'info');
     };
 
     const remove = async () => {
-        const ok = await ui.confirm({ title: 'Delete this note?', body: 'This cannot be undone.', confirmLabel: 'Delete', danger: true });
+        const ok = await ui.confirm({ title: t('common.deleteThisNote'), body: t('notes.thisCannotBeUndone'), confirmLabel: t('common.delete'), danger: true });
         if (!ok) return;
         try {
             await API.delete('/notes/' + noteId + '/');
             clearDraft(noteId);
             markDirty(false);
-            ui.toast('Note deleted.', 'success');
+            ui.toast(t('notes.noteDeleted'), 'success');
             window.location.hash = '#/planner';
         } catch (err) { ui.toast(err.message, 'error'); }
     };
@@ -156,47 +157,47 @@ export function NoteEditorPage({ noteId }) {
     });
 
     if (loading) return <LoadingSkeleton />;
-    if (!note) return <EmptyState icon="bi-journal-x" title="Note not found" desc="It may have been deleted." action={<a href="#/planner" className={btn('primary')}>Back to planner</a>} />;
-    if (!courses.length) return <EmptyState icon="bi-journal-plus" title="Create a course first" desc="Notes are filed under a course." action={<a href="#/courses" className={btn('primary')}>Create a course</a>} />;
+    if (!note) return <EmptyState icon="bi-journal-x" title={t('notes.noteNotFound')} desc={t('common.itMayHaveBeenDeleted')} action={<a href="#/planner" className={btn('primary')}>{t('notes.backToPlanner')}</a>} />;
+    if (!courses.length) return <EmptyState icon="bi-journal-plus" title={t('common.createACourseFirst')} desc={t('notes.notesAreFiledUnderA')} action={<a href="#/courses" className={btn('primary')}>{t('common.createACourse')}</a>} />;
 
     const words = countWords(note.body);
-    const status = dirty ? (draftSaved ? 'Unsaved · draft kept on this device' : 'Unsaved changes') : (isNew ? '' : 'Saved');
+    const status = dirty ? (draftSaved ? t('notes.unsavedDraftKeptOnThis') : t('notes.unsavedChanges')) : (isNew ? '' : t('common.saved'));
     return (
         <div className="max-w-3xl mx-auto space-y-5 page-enter">
-            <h1 className="sr-only">{isNew ? 'New note' : `Edit note: ${note.title || 'Untitled'}`}</h1>
+            <h1 className="sr-only">{isNew ? t('common.newNote') : t('notes.editNoteTitle', { title: note.title || t('notes.untitled') })}</h1>
             <div className="flex items-center justify-between gap-3">
-                <a href="#/planner" className="text-sm text-ink-muted hover:text-ink inline-flex items-center gap-2"><i className="bi bi-arrow-left" />Planner</a>
+                <a href="#/planner" className="text-sm text-ink-muted hover:text-ink inline-flex items-center gap-2"><i className="bi bi-arrow-left" />{t('common.planner')}</a>
                 <div className="flex items-center gap-2">
                     <span className="text-xs text-ink-muted hidden sm:inline" aria-live="polite">{status}</span>
-                    {!isNew && <button type="button" onClick={remove} aria-label="Delete note" className={ICON_BTN_DANGER}><i className="bi bi-trash3" /></button>}
-                    <button type="button" onClick={save} disabled={saving} className={btn('primary')}>{saving ? 'Saving…' : 'Save'}</button>
+                    {!isNew && <button type="button" onClick={remove} aria-label={t('notes.deleteNote')} className={ICON_BTN_DANGER}><i className="bi bi-trash3" /></button>}
+                    <button type="button" onClick={save} disabled={saving} className={btn('primary')}>{saving ? t('common.saving') : t('common.save')}</button>
                 </div>
             </div>
             {restored && (
                 <div className="flex flex-wrap items-center gap-3 px-4 py-3 rounded-2xl bg-accent/10 border border-accent/20 text-sm fade-in" role="status">
                     <i className="bi bi-clock-history text-accent" aria-hidden="true" />
-                    <span className="flex-1 min-w-0">Restored an unsaved draft from {new Date(restored).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.</span>
-                    <button type="button" onClick={discardDraft} className={btn('subtle', 'sm')}>Discard draft</button>
+                    <span className="flex-1 min-w-0">{t('notes.restoredAnUnsavedDraftFrom', { value: new Date(restored).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) })}</span>
+                    <button type="button" onClick={discardDraft} className={btn('subtle', 'sm')}>{t('notes.discardDraft')}</button>
                 </div>
             )}
             <div className="glass rounded-3xl p-6 md:p-8 space-y-4">
                 <div className="flex flex-wrap items-center gap-3">
-                    <label htmlFor="note-course" className="sr-only">Course</label>
+                    <label htmlFor="note-course" className="sr-only">{t('common.course')}</label>
                     <select id="note-course" value={note.course} onChange={e => set('course', e.target.value)}
                             className="px-3 py-1.5 rounded-full bg-accent/10 border border-accent/30 text-accent text-xs font-mono focus:outline-none">
                         {courses.map(c => <option key={c.id} value={c.id}>{c.code}</option>)}
                     </select>
-                    <span className="text-xs text-ink-muted">{plural(words, 'word')}{words >= 200 ? ` · ${Math.round(words / 200)} min read` : ''}</span>
-                    <span className="ml-auto"><Tabs label="Editor mode" value={mode} onChange={setMode} tabs={[{ id: 'write', label: 'Write', icon: 'bi-pencil' }, { id: 'preview', label: 'Preview', icon: 'bi-eye' }]} /></span>
+                    <span className="text-xs text-ink-muted">{t('notes.nWords', { count: words })}{words >= 200 ? ' · ' + t('notes.minRead', { count: Math.round(words / 200) }) : ''}</span>
+                    <span className="ml-auto"><Tabs label={t('notes.editorMode')} value={mode} onChange={setMode} tabs={[{ id: 'write', label: t('notes.write'), icon: 'bi-pencil' }, { id: 'preview', label: t('notes.preview'), icon: 'bi-eye' }]} /></span>
                 </div>
-                <input value={note.title} onChange={e => set('title', e.target.value)} placeholder="Untitled note" aria-label="Note title" autoFocus={isNew} maxLength={200}
+                <input value={note.title} onChange={e => set('title', e.target.value)} placeholder={t('notes.untitledNote')} aria-label={t('notes.noteTitle')} autoFocus={isNew} maxLength={200}
                        className="w-full bg-transparent font-display text-3xl md:text-4xl font-semibold tracking-tight placeholder-ink-muted/40 focus:outline-none" />
                 {mode === 'write' ? (
-                    <textarea value={note.body} onChange={e => set('body', e.target.value)} placeholder="Start writing… Markdown works: # headings, - lists, **bold**.  (Ctrl+S saves)" aria-label="Note body"
+                    <textarea value={note.body} onChange={e => set('body', e.target.value)} placeholder={t('notes.startWritingMarkdownWorksHeadings')} aria-label={t('notes.noteBody')}
                               className="w-full min-h-[50vh] bg-transparent text-ink leading-relaxed resize-y placeholder-ink-muted/40 focus:outline-none" />
                 ) : (
-                    <div className="min-h-[50vh] fade-in" aria-label="Note preview">
-                        {note.body.trim() ? <Markdown text={note.body} /> : <p className="text-ink-muted text-sm">Nothing to preview yet.</p>}
+                    <div className="min-h-[50vh] fade-in" aria-label={t('notes.notePreview')}>
+                        {note.body.trim() ? <Markdown text={note.body} /> : <p className="text-ink-muted text-sm">{t('notes.nothingToPreviewYet')}</p>}
                     </div>
                 )}
             </div>

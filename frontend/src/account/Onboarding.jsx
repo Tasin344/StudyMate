@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { EYEBROW, ICON_BTN, ProgressRing, btn, ui } from '../components/ui';
 import { call } from './http';
+import { t } from '../lib/i18n';
 
 // First-run checklist on the dashboard.  The ticks come from real data
 // (GET /api/account/onboarding/); dismissing it is stored on the account.
@@ -22,7 +23,7 @@ export function OnboardingCard() {
         setBusy('dismiss');
         try {
             setStatus(await call('PATCH', '/account/onboarding/', { dismissed: true }));
-            ui.toast('Checklist hidden. You can bring it back from Settings.', 'info');
+            ui.toast(t('onboarding.checklistHiddenYouCanBring'), 'info');
         } catch (err) { ui.toast(err.message, 'error'); setBusy(''); }
     };
 
@@ -30,7 +31,7 @@ export function OnboardingCard() {
         setBusy('sample');
         try {
             const res = await call('POST', '/account/sample-course/');
-            ui.toast(res.created ? 'Sample course ready. Its document is being indexed for the tutor.' : 'Opening your sample course.', 'success');
+            ui.toast(res.created ? t('onboarding.sampleCourseReadyItsDocument') : t('onboarding.openingYourSampleCourse'), 'success');
             window.location.hash = `#/courses/${res.course.id}`;
         } catch (err) { ui.toast(err.message, 'error'); setBusy(''); }
     };
@@ -39,15 +40,15 @@ export function OnboardingCard() {
         <section aria-labelledby="onb-h" className="glass rounded-3xl p-5 md:p-6 relative overflow-hidden fade-in">
             <div className="absolute -top-24 -right-24 w-64 h-64 rounded-full bg-accent/10 blur-3xl pointer-events-none" aria-hidden="true" />
             <div className="relative flex items-start gap-4 sm:gap-5">
-                <ProgressRing value={pct} size={72} stroke={7} label={`${status.completed} of ${status.total} getting-started steps done`}>
+                <ProgressRing value={pct} size={72} stroke={7} label={t('onboarding.completedOfTotalGettingStarted', { completed: status.completed, total: status.total })}>
                     <span className="font-display text-lg font-semibold">{status.completed}/{status.total}</span>
                 </ProgressRing>
                 <div className="flex-1 min-w-0">
-                    <p className={EYEBROW}>Getting started</p>
-                    <h2 id="onb-h" className="font-display text-xl md:text-2xl font-semibold">Set up your study space</h2>
-                    <p className="text-sm text-ink-muted mt-1">{next ? `Next: ${next.label.toLowerCase()}.` : ''} Four steps to get answers and quizzes from your own material.</p>
+                    <p className={EYEBROW}>{t('onboarding.gettingStarted')}</p>
+                    <h2 id="onb-h" className="font-display text-xl md:text-2xl font-semibold">{t('onboarding.setUpYourStudySpace')}</h2>
+                    <p className="text-sm text-ink-muted mt-1">{next ? t('onboarding.nextStep', { step: next.label.toLowerCase() }) + ' ' : ''}{t('onboarding.intro')}</p>
                 </div>
-                <button type="button" onClick={dismiss} disabled={busy === 'dismiss'} aria-label="Dismiss getting-started checklist" className={ICON_BTN + ' -mt-1 -mr-1'}>
+                <button type="button" onClick={dismiss} disabled={busy === 'dismiss'} aria-label={t('onboarding.dismissGettingStartedChecklist')} className={ICON_BTN + ' -mt-1 -mr-1'}>
                     <i className="bi bi-x-lg" />
                 </button>
             </div>
@@ -61,7 +62,7 @@ export function OnboardingCard() {
                                 {step.done ? <i className="bi bi-check-lg pop-in" /> : <span className="text-xs font-semibold">{i + 1}</span>}
                             </span>
                             <span className="min-w-0">
-                                <span className={`block text-sm font-medium ${step.done ? 'line-through decoration-emerald/50 text-ink-muted' : ''}`}>{step.label}{step.done && <span className="sr-only"> (done)</span>}</span>
+                                <span className={`block text-sm font-medium ${step.done ? 'line-through decoration-emerald/50 text-ink-muted' : ''}`}>{step.label}{step.done && <span className="sr-only"> {t('onboarding.done')}</span>}</span>
                                 <span className="block text-xs text-ink-muted mt-0.5">{step.description}</span>
                             </span>
                         </a>
@@ -70,12 +71,12 @@ export function OnboardingCard() {
             </ol>
 
             <div className="relative flex flex-col sm:flex-row sm:items-center gap-3 justify-between mt-5 pt-4 border-t border-white/5">
-                <p className="text-sm text-ink-muted">No material at hand? Explore with a ready-made course about study techniques.</p>
+                <p className="text-sm text-ink-muted">{t('onboarding.noMaterialAtHandExplore')}</p>
                 {status.sample_course ? (
-                    <a href={`#/courses/${status.sample_course.id}`} className={btn('ghost', 'sm')}><i className="bi bi-journal-richtext" />Open sample course</a>
+                    <a href={`#/courses/${status.sample_course.id}`} className={btn('ghost', 'sm')}><i className="bi bi-journal-richtext" />{t('onboarding.openSampleCourse')}</a>
                 ) : (
                     <button type="button" onClick={trySample} disabled={busy === 'sample'} className={btn('ai', 'sm')}>
-                        <i className="bi bi-magic" />{busy === 'sample' ? 'Creating…' : 'Try a sample course'}
+                        <i className="bi bi-magic" />{busy === 'sample' ? t('common.creating') : t('onboarding.tryASampleCourse')}
                     </button>
                 )}
             </div>

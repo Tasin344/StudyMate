@@ -5,11 +5,29 @@ import { API } from './api';
 export function useAuth() {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
+    // Set while the profile check keeps failing for a reason other than "signed out".
+    const [connectionError, setConnectionError] = useState(false);
+    const [attempt, setAttempt] = useState(0);
     useEffect(() => {
         let mounted = true;
-        API.get('/auth/profile/').then(u => { if (mounted && u) setUser(u); if (mounted) setLoading(false); }).catch(() => { if (mounted) setLoading(false); });
-        return () => { mounted = false; };
-    }, []);
+        let timer;
+        API.get('/auth/profile/')
+            .then(u => {
+                if (!mounted) return;
+                if (u) setUser(u); // null means 401: signed out
+                setConnectionError(false);
+                setLoading(false);
+            })
+            .catch(() => {
+                // Rate limited, a server error or no network: that is not "signed out",
+                // so keep the loading screen and try again with backoff.
+                if (!mounted) return;
+                setConnectionError(true);
+                timer = setTimeout(() => setAttempt(a => a + 1), Math.min(30000, 2000 * 2 ** Math.min(attempt, 4)));
+            });
+        return () => { mounted = false; clearTimeout(timer); };
+    }, [attempt]); // eslint-disable-line react-hooks/exhaustive-deps
+    const retryConnection = () => setAttempt(a => a + 1);
     const login = async (username, password) => {
         const res = await API.post('/auth/login/', { username, password });
         if (res) { API.setToken(res.token); setUser(res.user); }
@@ -24,7 +42,7 @@ export function useAuth() {
         if (res) { API.setToken(res.token); setUser(res.user); }
         return res;
     };
-    return { user, loading, login, register, logout, setUser };
+    return { user, loading, connectionError, retryConnection, login, register, logout, setUser };
 }
 
 export function useHashRoute() {

@@ -390,6 +390,13 @@ class ChatSessionSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("You do not own this course.")
         return value
 
+    def create(self, validated_data):
+        # A new chat answers in the user's language unless the client picked one.
+        user = validated_data.get("user")
+        if "language" not in validated_data and user is not None:
+            validated_data["language"] = user.preferred_language or "en"
+        return super().create(validated_data)
+
 
 class ChatSessionDetailSerializer(ChatSessionSerializer):
     messages = MessageSerializer(many=True, read_only=True)

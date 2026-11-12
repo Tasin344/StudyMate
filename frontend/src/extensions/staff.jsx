@@ -8,6 +8,7 @@
 import React, { Suspense, lazy } from 'react';
 import { LoadingSkeleton } from '../components/ui';
 import { SupportPage, rememberRoute } from '../staff/SupportPage';
+import { t } from '../lib/i18n';
 
 // Students never download the console code: it is a separate chunk.
 const AdminConsolePage = lazy(() => import('../staff/AdminConsole').then(m => ({ default: m.AdminConsolePage })));
@@ -24,8 +25,8 @@ export const routes = [
 ];
 
 export const nav = [
-    { path: '#/support', icon: 'bi-life-preserver', label: 'Help & feedback' },
-    { path: '#/admin', icon: 'bi-shield-lock', label: 'Admin console', staffOnly: true },
+    { path: '#/support', icon: 'bi-life-preserver', get label() { return t('common.helpFeedback'); } },
+    { path: '#/admin', icon: 'bi-shield-lock', get label() { return t('nav.adminConsole'); }, staffOnly: true },
 ];
 
 export const headerItems = [];

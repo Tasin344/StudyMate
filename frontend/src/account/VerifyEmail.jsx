@@ -2,12 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { EYEBROW, ICON_BTN, btn, ui } from '../components/ui';
 import { call } from './http';
 import { LegalLinks, PublicFrame } from './PublicFrame';
+import { t } from '../lib/i18n';
 
 export async function resendVerification(user) {
     try {
         const res = await call('POST', '/auth/verify-email/resend/');
-        if (res && res.already_verified) ui.toast('Your email address is already verified.', 'success');
-        else ui.toast(`Verification email sent to ${(res && res.email) || (user && user.email) || 'your address'}.`, 'success');
+        if (res && res.already_verified) ui.toast(t('verifyEmail.yourEmailAddressIsAlready'), 'success');
+        else ui.toast(t('verifyEmail.verificationEmailSentToRes', { res: (res && res.email) || (user && user.email) || t('verifyEmail.yourAddress') }), 'success');
         return true;
     } catch (err) {
         ui.toast(err.message, 'error');
@@ -35,15 +36,15 @@ export function VerifyEmailPage({ seg, user, setUser }) {
     }, [token]);
 
     const view = {
-        checking: { icon: null, title: 'Verifying your email…', text: 'One moment.' },
-        verified: { icon: 'bi-patch-check-fill', tone: 'bg-emerald/15 text-emerald', title: 'Email verified', text: 'Thanks - your address is confirmed. Password resets and important account notices will reach you there.' },
-        failed: { icon: 'bi-x-octagon', tone: 'bg-rose/15 text-rose', title: 'This link did not work', text: 'Verification links expire after three days and only work for the account they were sent to.' },
+        checking: { icon: null, title: t('verifyEmail.verifyingYourEmail'), text: t('verifyEmail.oneMoment') },
+        verified: { icon: 'bi-patch-check-fill', tone: 'bg-emerald/15 text-emerald', title: t('verifyEmail.emailVerified'), text: t('verifyEmail.thanksYourAddressIsConfirmed') },
+        failed: { icon: 'bi-x-octagon', tone: 'bg-rose/15 text-rose', title: t('verifyEmail.thisLinkDidNotWork'), text: t('verifyEmail.verificationLinksExpireAfterThree') },
     }[state];
 
     return (
         <PublicFrame user={user}>
             <div className="glass rounded-3xl p-6 sm:p-8 text-center" role={state === 'failed' ? 'alert' : 'status'}>
-                <p className={EYEBROW}>Email verification</p>
+                <p className={EYEBROW}>{t('verifyEmail.emailVerification')}</p>
                 <div className="flex justify-center my-5">
                     {view.icon
                         ? <span className={`w-16 h-16 rounded-3xl flex items-center justify-center pop-in ${view.tone}`}><i className={`bi ${view.icon} text-3xl`} /></span>
@@ -52,11 +53,11 @@ export function VerifyEmailPage({ seg, user, setUser }) {
                 <h1 className="font-display text-3xl font-semibold tracking-tight">{view.title}</h1>
                 <p className="text-ink-muted text-sm mt-3">{view.text}</p>
                 <div className="flex flex-wrap justify-center gap-3 mt-6">
-                    {state === 'verified' && <a href="#/" className={btn('primary')}>{user ? 'Go to dashboard' : 'Continue'}</a>}
+                    {state === 'verified' && <a href="#/" className={btn('primary')}>{user ? t('common.goToDashboard') : t('verifyEmail.continue')}</a>}
                     {state === 'failed' && user && !user.email_verified && (
-                        <button type="button" onClick={() => resendVerification(user)} className={btn('primary')}>Send a new link</button>
+                        <button type="button" onClick={() => resendVerification(user)} className={btn('primary')}>{t('verifyEmail.sendANewLink')}</button>
                     )}
-                    {state === 'failed' && !user && <a href="#/login" className={btn('primary')}>Sign in to get a new link</a>}
+                    {state === 'failed' && !user && <a href="#/login" className={btn('primary')}>{t('verifyEmail.signInToGetA')}</a>}
                 </div>
             </div>
             {!user && <LegalLinks className="text-center mt-6" />}
@@ -87,18 +88,18 @@ export function VerifyEmailBanner({ user }) {
     };
 
     return (
-        <aside aria-label="Verify your email address"
+        <aside aria-label={t('verifyEmail.verifyYourEmailAddress')}
                className="toast-in fixed z-[60] left-4 right-4 bottom-24 lg:bottom-6 sm:right-auto sm:w-[25rem] glass rounded-2xl border border-accent/30 shadow-2xl p-4 flex gap-3">
             <span className="w-10 h-10 shrink-0 rounded-xl bg-accent/15 text-accent flex items-center justify-center"><i className="bi bi-envelope-exclamation text-lg" /></span>
             <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium">Verify your email address</p>
-                <p className="text-xs text-ink-muted mt-0.5 break-words">We sent a link to {user.email}. Verified addresses can recover the account and are kept when unused sign-ups are cleaned up.</p>
+                <p className="text-sm font-medium">{t('verifyEmail.verifyYourEmailAddress')}</p>
+                <p className="text-xs text-ink-muted mt-0.5 break-words">{t('verifyEmail.weSentALinkTo', { email: user.email })}</p>
                 <div className="flex gap-2 mt-3">
-                    <button type="button" onClick={resend} disabled={busy} className={btn('primary', 'sm')}>{busy ? 'Sending…' : 'Resend email'}</button>
-                    <a href="#/profile" className={btn('ghost', 'sm')}>Wrong address?</a>
+                    <button type="button" onClick={resend} disabled={busy} className={btn('primary', 'sm')}>{busy ? t('common.sending') : t('verifyEmail.resendEmail')}</button>
+                    <a href="#/profile" className={btn('ghost', 'sm')}>{t('verifyEmail.wrongAddress')}</a>
                 </div>
             </div>
-            <button type="button" onClick={dismiss} aria-label="Dismiss email verification reminder" className={ICON_BTN + ' shrink-0 -mr-1 -mt-1'}>
+            <button type="button" onClick={dismiss} aria-label={t('verifyEmail.dismissEmailVerificationReminder')} className={ICON_BTN + ' shrink-0 -mr-1 -mt-1'}>
                 <i className="bi bi-x-lg" />
             </button>
         </aside>

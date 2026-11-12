@@ -2,6 +2,7 @@
 // server-side registration.  Every function degrades gracefully: callers get
 // a status string or an Error with a message that can be shown as is.
 import { API } from '../lib/api';
+import { t } from '../lib/i18n';
 
 export function pushSupport() {
     if (typeof window === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'unsupported';
@@ -28,7 +29,7 @@ function sameKey(buffer, bytes) {
 async function readyRegistration() {
     const timeout = new Promise((resolve) => setTimeout(() => resolve(null), 6000));
     const reg = await Promise.race([navigator.serviceWorker.ready, timeout]);
-    if (!reg) throw new Error('The app worker is not active yet. Reload the page and try again.');
+    if (!reg) throw new Error(t('push.theAppWorkerIsNot'));
     return reg;
 }
 
@@ -53,13 +54,13 @@ export async function serverPushConfig() {
 
 export async function enablePush() {
     const support = pushSupport();
-    if (support === 'insecure') throw new Error('Push needs a secure (https) connection.');
-    if (support !== 'supported') throw new Error('This browser does not support push notifications.');
+    if (support === 'insecure') throw new Error(t('common.pushNeedsASecureHttps'));
+    if (support !== 'supported') throw new Error(t('push.thisBrowserDoesNotSupport'));
     const publicKey = await serverPushConfig();
-    if (!publicKey) throw new Error('Push notifications are not set up on this server yet.');
+    if (!publicKey) throw new Error(t('push.pushNotificationsAreNotSet'));
     const permission = await Notification.requestPermission();
-    if (permission === 'denied') throw new Error('Notifications are blocked for this site. Allow them in your browser settings.');
-    if (permission !== 'granted') throw new Error('Permission was not granted.');
+    if (permission === 'denied') throw new Error(t('push.notificationsAreBlockedForThis'));
+    if (permission !== 'granted') throw new Error(t('push.permissionWasNotGranted'));
     const reg = await readyRegistration();
     const appKey = base64UrlToBytes(publicKey);
     let sub = await reg.pushManager.getSubscription();

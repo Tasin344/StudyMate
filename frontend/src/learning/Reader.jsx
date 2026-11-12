@@ -6,6 +6,7 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { EYEBROW, EmptyState, ICON_BTN, btn } from '../components/ui';
 import { API } from '../lib/api';
 import './reader.css';
+import { t } from '../lib/i18n';
 
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 
@@ -27,7 +28,7 @@ export function pageFromHash(hash = window.location.hash) {
 }
 
 function PageSkeleton() {
-    return <div className="mx-auto w-full max-w-3xl aspect-[3/4] rounded-2xl bg-white/5 animate-pulse" aria-busy="true" aria-label="Loading page" />;
+    return <div className="mx-auto w-full max-w-3xl aspect-[3/4] rounded-2xl bg-white/5 animate-pulse" aria-busy="true" aria-label={t('reader.loadingPage')} />;
 }
 
 function PdfPage({ docId, page, zoom, onPageCount, onFitScale, onError }) {
@@ -53,7 +54,7 @@ function PdfPage({ docId, page, zoom, onPageCount, onFitScale, onError }) {
             if (cancelled || !doc) return;
             setPdf(doc);
             onPageCount(doc.numPages);
-        }).catch((e) => { if (!cancelled) onError(e && e.name === 'MissingPDFException' ? 'The file is missing.' : 'The PDF could not be loaded.'); });
+        }).catch((e) => { if (!cancelled) onError(e && e.name === 'MissingPDFException' ? t('reader.theFileIsMissing') : t('reader.thePdfCouldNotBe')); });
         return () => { cancelled = true; if (task) task.destroy(); };
     }, [docId]);
 
@@ -103,7 +104,7 @@ function PdfPage({ docId, page, zoom, onPageCount, onFitScale, onError }) {
             textLayer = new lib.TextLayer({ textContentSource: p.streamTextContent(), container: layer, viewport });
             await textLayer.render();
         })().catch((e) => {
-            if (!cancelled && !(e && e.name === 'RenderingCancelledException')) onError('This page could not be drawn.');
+            if (!cancelled && !(e && e.name === 'RenderingCancelledException')) onError(t('reader.thisPageCouldNotBe'));
         });
         return () => { cancelled = true; if (renderTask) renderTask.cancel(); if (textLayer) textLayer.cancel(); };
     }, [pdf, lib, page, zoom, width]);
@@ -112,7 +113,7 @@ function PdfPage({ docId, page, zoom, onPageCount, onFitScale, onError }) {
         <div ref={boxRef} className="w-full overflow-x-auto">
             {(!pdf || rendering) && <PageSkeleton />}
             <div ref={pageRef} className={`reader-page rounded-sm ${!pdf || rendering ? 'invisible absolute' : 'fade-in'}`}>
-                <canvas ref={canvasRef} aria-label={`Page ${page}`} role="img" />
+                <canvas ref={canvasRef} aria-label={t('reader.pagePage', { page })} role="img" />
                 <div ref={textRef} className="textLayer" />
             </div>
         </div>
@@ -126,14 +127,14 @@ function TextPage({ docId, page, label, onPageCount, onError }) {
         setData(null);
         API.get(`/documents/${docId}/pages/?page=${page}`)
             .then((d) => { if (alive && d) { setData(d); onPageCount(d.page_count); } })
-            .catch((e) => { if (alive) onError(e.message || 'This page could not be loaded.'); });
+            .catch((e) => { if (alive) onError(e.message || t('reader.thisPageCouldNotBe2')); });
         return () => { alive = false; };
     }, [docId, page]);
-    if (!data) return <div className="glass rounded-3xl p-6 space-y-3 animate-pulse" aria-busy="true" aria-label="Loading page">{[0, 1, 2, 3, 4].map(i => <div key={i} className="h-4 rounded bg-white/5" />)}</div>;
+    if (!data) return <div className="glass rounded-3xl p-6 space-y-3 animate-pulse" aria-busy="true" aria-label={t('reader.loadingPage')}>{[0, 1, 2, 3, 4].map(i => <div key={i} className="h-4 rounded bg-white/5" />)}</div>;
     return (
         <article className="glass rounded-3xl p-6 md:p-8 fade-in" aria-label={`${label} ${data.page_number}`}>
             <p className="text-[11px] font-mono uppercase tracking-widest text-ink-muted mb-4">{label} {data.page_number}</p>
-            <div className="whitespace-pre-wrap break-words leading-relaxed text-[15px]">{data.text || 'This page has no extractable text.'}</div>
+            <div className="whitespace-pre-wrap break-words leading-relaxed text-[15px]">{data.text || t('reader.thisPageHasNoExtractable')}</div>
         </article>
     );
 }
@@ -155,7 +156,7 @@ export function ReaderPage({ docId }) {
         let alive = true;
         setDoc(null); setLoadError('');
         API.get(`/documents/${docId}/`).then((d) => { if (alive && d) { setDoc(d); if (d.page_count) setPageCount(d.page_count); } })
-            .catch((e) => { if (alive) setLoadError(e.message || 'This document could not be opened.'); });
+            .catch((e) => { if (alive) setLoadError(e.message || t('reader.thisDocumentCouldNotBe')); });
         return () => { alive = false; };
     }, [docId]);
 
@@ -207,49 +208,49 @@ export function ReaderPage({ docId }) {
     }, [go, zoomBy]);
 
     const download = `${API.base}/documents/${docId}/download/`;
-    if (loadError) return <EmptyState icon="bi-file-earmark-x" title="Couldn't open this document" desc={loadError} action={<a href="#/documents" className={btn('primary')}>Library</a>} />;
+    if (loadError) return <EmptyState icon="bi-file-earmark-x" title={t('reader.couldnTOpenThisDocument')} desc={loadError} action={<a href="#/documents" className={btn('primary')}>{t('common.library')}</a>} />;
     if (!doc) return <div className="space-y-4"><div className="h-10 w-72 max-w-full rounded-xl bg-white/5 animate-pulse" /><PageSkeleton /></div>;
 
     const isPdf = doc.file_type === 'pdf';
-    const label = doc.file_type === 'pptx' ? 'Slide' : 'Page';
+    const label = doc.file_type === 'pptx' ? t('reader.slide') : t('reader.page');
     const jump = (e) => { e.preventDefault(); const n = parseInt(pageInput, 10); if (Number.isFinite(n)) go(n); else setPageInput(String(page)); };
-    const zoomLabel = zoom === 'fit' ? 'Fit width' : `${Math.round(zoom * 100)}%`;
+    const zoomLabel = zoom === 'fit' ? t('reader.fitWidth') : `${Math.round(zoom * 100)}%`;
 
     return (
         <div className="space-y-4 page-enter">
             <header className="flex flex-col md:flex-row md:items-end justify-between gap-3">
                 <div className="min-w-0">
-                    <a href={`#/courses/${doc.course}`} className="text-sm text-ink-muted hover:text-ink transition inline-flex items-center gap-2 mb-3"><i className="bi bi-arrow-left" />{doc.course_code || 'Course'}</a>
-                    <p className={EYEBROW}>Reader · {doc.file_type_display || String(doc.file_type).toUpperCase()}</p>
+                    <a href={`#/courses/${doc.course}`} className="text-sm text-ink-muted hover:text-ink transition inline-flex items-center gap-2 mb-3"><i className="bi bi-arrow-left" />{doc.course_code || t('common.course')}</a>
+                    <p className={EYEBROW}>{t('reader.readerFileTypeDisplay', { file_type_display: doc.file_type_display || String(doc.file_type).toUpperCase() })}</p>
                     <h1 className="font-display text-2xl md:text-3xl font-semibold tracking-tight break-words">{doc.title}</h1>
                 </div>
-                <a href={download} className={btn('ghost', 'sm') + ' self-start md:self-auto'}><i className="bi bi-download" />Download</a>
+                <a href={download} className={btn('ghost', 'sm') + ' self-start md:self-auto'}><i className="bi bi-download" />{t('common.download')}</a>
             </header>
 
-            <div className="sticky top-16 z-20 glass rounded-2xl px-2 py-2 flex flex-wrap items-center justify-between gap-2" role="toolbar" aria-label="Reader controls">
+            <div className="sticky top-16 z-20 glass rounded-2xl px-2 py-2 flex flex-wrap items-center justify-between gap-2" role="toolbar" aria-label={t('reader.readerControls')}>
                 <div className="flex items-center gap-1">
-                    <button onClick={() => go(p => p - 1)} disabled={page <= 1} aria-label={`Previous ${label.toLowerCase()}`} className={ICON_BTN + ' disabled:opacity-30'}><i className="bi bi-chevron-left" /></button>
+                    <button onClick={() => go(p => p - 1)} disabled={page <= 1} aria-label={t('reader.previousLabel', { label: label.toLowerCase() })} className={ICON_BTN + ' disabled:opacity-30'}><i className="bi bi-chevron-left" /></button>
                     <form onSubmit={jump} className="flex items-center gap-1.5 text-sm">
-                        <label htmlFor="reader-page-input" className="sr-only">{label} number</label>
+                        <label htmlFor="reader-page-input" className="sr-only">{t('reader.labelNumber', { label })}</label>
                         <input id="reader-page-input" inputMode="numeric" value={pageInput} onChange={e => setPageInput(e.target.value.replace(/[^0-9]/g, '').slice(0, 5))} onBlur={jump}
                                className="w-14 text-center px-2 py-1.5 rounded-lg bg-white/5 border border-white/10 focus:border-accent focus:outline-none tabular-nums" />
-                        <span className="text-ink-muted tabular-nums whitespace-nowrap">of {pageCount || '…'}</span>
+                        <span className="text-ink-muted tabular-nums whitespace-nowrap">{t('reader.ofPagecount', { pageCount: pageCount || '…' })}</span>
                     </form>
-                    <button onClick={() => go(p => p + 1)} disabled={!!pageCount && page >= pageCount} aria-label={`Next ${label.toLowerCase()}`} className={ICON_BTN + ' disabled:opacity-30'}><i className="bi bi-chevron-right" /></button>
+                    <button onClick={() => go(p => p + 1)} disabled={!!pageCount && page >= pageCount} aria-label={t('reader.nextLabel', { label: label.toLowerCase() })} className={ICON_BTN + ' disabled:opacity-30'}><i className="bi bi-chevron-right" /></button>
                 </div>
                 {isPdf && (
                     <div className="flex items-center gap-1">
-                        <button onClick={() => zoomBy(-1)} aria-label="Zoom out" className={ICON_BTN}><i className="bi bi-zoom-out" /></button>
+                        <button onClick={() => zoomBy(-1)} aria-label={t('reader.zoomOut')} className={ICON_BTN}><i className="bi bi-zoom-out" /></button>
                         <button onClick={() => setZoom('fit')} aria-pressed={zoom === 'fit'} className="px-2 py-1.5 rounded-lg text-xs text-ink-muted hover:text-ink hover:bg-white/10 tabular-nums min-w-[72px]">{zoomLabel}</button>
-                        <button onClick={() => zoomBy(1)} aria-label="Zoom in" className={ICON_BTN}><i className="bi bi-zoom-in" /></button>
+                        <button onClick={() => zoomBy(1)} aria-label={t('reader.zoomIn')} className={ICON_BTN}><i className="bi bi-zoom-in" /></button>
                     </div>
                 )}
-                <p className="hidden lg:block text-[11px] text-ink-muted pr-2">← → turn pages · g jump{isPdf ? ' · + − zoom · 0 fit' : ''}</p>
+                <p className="hidden lg:block text-[11px] text-ink-muted pr-2">{isPdf ? t('reader.shortcutsPdf') : t('reader.shortcuts')}</p>
             </div>
 
             {viewError ? (
-                <EmptyState icon="bi-exclamation-triangle" title={`Couldn't show this ${label.toLowerCase()}`} desc={viewError}
-                            action={<><button onClick={() => { setViewError(''); setAttempt(a => a + 1); }} className={btn('primary')}><i className="bi bi-arrow-repeat" />Try again</button><a href={download} className={btn('ghost')}><i className="bi bi-download" />Download instead</a></>} />
+                <EmptyState icon="bi-exclamation-triangle" title={t('reader.couldnTShowThisLabel', { label: label.toLowerCase() })} desc={viewError}
+                            action={<><button onClick={() => { setViewError(''); setAttempt(a => a + 1); }} className={btn('primary')}><i className="bi bi-arrow-repeat" />{t('common.tryAgain')}</button><a href={download} className={btn('ghost')}><i className="bi bi-download" />{t('reader.downloadInstead')}</a></>} />
             ) : isPdf ? (
                 <PdfPage key={attempt} docId={docId} page={page} zoom={zoom} onPageCount={setPageCount} onFitScale={onFitScale} onError={setViewError} />
             ) : (

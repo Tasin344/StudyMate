@@ -2,13 +2,14 @@
 // switch control and the small API wrapper.
 import React from 'react';
 import { API } from '../lib/api';
+import { locale, t } from '../lib/i18n';
 
 // Full class strings (Tailwind cannot see built names).
 export const KIND_META = {
-    deadline: { icon: 'bi-alarm', label: 'Deadline', tone: 'bg-accent/15 text-accent' },
-    review: { icon: 'bi-layers', label: 'Review', tone: 'bg-violet/15 text-violet' },
-    weekly: { icon: 'bi-graph-up-arrow', label: 'Weekly', tone: 'bg-emerald/15 text-emerald' },
-    support: { icon: 'bi-life-preserver', label: 'Support', tone: 'bg-white/10 text-ink' },
+    deadline: { icon: 'bi-alarm', get label() { return t('common.deadline'); }, tone: 'bg-accent/15 text-accent' },
+    review: { icon: 'bi-layers', get label() { return t('common.review'); }, tone: 'bg-violet/15 text-violet' },
+    weekly: { icon: 'bi-graph-up-arrow', get label() { return t('common.weekly'); }, tone: 'bg-emerald/15 text-emerald' },
+    support: { icon: 'bi-life-preserver', get label() { return t('notifShared.support'); }, tone: 'bg-white/10 text-ink' },
     system: { icon: 'bi-bell', label: 'StudyMate', tone: 'bg-white/10 text-ink' },
 };
 export const kindMeta = (kind) => KIND_META[kind] || KIND_META.system;
@@ -17,15 +18,15 @@ export function relTime(iso, now = Date.now()) {
     const then = new Date(iso).getTime();
     if (Number.isNaN(then)) return '';
     const s = Math.max(0, Math.round((now - then) / 1000));
-    if (s < 45) return 'just now';
+    if (s < 45) return t('notifShared.justNow');
+    const rtf = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto', style: 'short' });
     const m = Math.round(s / 60);
-    if (m < 60) return `${m} min ago`;
+    if (m < 60) return rtf.format(-m, 'minute');
     const h = Math.round(m / 60);
-    if (h < 24) return `${h} h ago`;
+    if (h < 24) return rtf.format(-h, 'hour');
     const d = Math.round(h / 24);
-    if (d === 1) return 'yesterday';
-    if (d < 7) return `${d} days ago`;
-    return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    if (d < 7) return rtf.format(-d, 'day');
+    return new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 }
 
 // Notifications only ever link to hash routes of the SPA.

@@ -1,14 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { EmptyState, FALLBACK_PREFIX, FIELD, H1, ICON_BTN, ICON_BTN_DANGER, LABEL, LoadingSkeleton, Markdown, Modal, btn, fmtDate, plural, ui } from '../components/ui';
+import { EmptyState, FALLBACK_PREFIX, FIELD, H1, ICON_BTN, ICON_BTN_DANGER, LABEL, LoadingSkeleton, Markdown, Modal, btn, fmtDate, ui } from '../components/ui';
 import { API, getAll } from '../lib/api';
 import { useMediaQuery } from '../lib/hooks';
 import { QuotaExceededCard, QuotaHint, questionBlock, useAiQuota } from '../components/AiLimits';
+import { getLanguage, t } from '../lib/i18n';
 
 // Answer modes a chat can switch between (ChatSession.answer_style).
 const ANSWER_MODES = [
-    { id: 'simple', label: 'Explain', icon: 'bi-chat-square-text', hint: 'Clear, short explanations' },
-    { id: 'hint', label: 'Hint', icon: 'bi-lightbulb', hint: 'Hints and guiding questions instead of full solutions' },
-    { id: 'detailed', label: 'Detailed', icon: 'bi-journal-text', hint: 'Thorough, step-by-step answers' },
+    { id: 'simple', get label() { return t('tutor.explain'); }, icon: 'bi-chat-square-text', get hint() { return t('tutor.clearShortExplanations'); } },
+    { id: 'hint', get label() { return t('tutor.hint'); }, icon: 'bi-lightbulb', get hint() { return t('tutor.hintsAndGuidingQuestionsInstead'); } },
+    { id: 'detailed', get label() { return t('tutor.detailed'); }, icon: 'bi-journal-text', get hint() { return t('tutor.thoroughStepByStepAnswers'); } },
 ];
 
 // ─── AI tutor (shared by the Tutor page and the course tutor panel) ────────────
@@ -18,7 +19,8 @@ export async function streamAnswer({ sessionId, question, courseId, onToken }) {
     if (csrf) headers['X-CSRFToken'] = csrf;
     const res = await fetch(API.base + '/chats/' + sessionId + '/ask_stream/', {
         method: 'POST', headers, credentials: 'include',
-        body: JSON.stringify({ question, course: courseId }),
+        // The tutor answers in the interface language (also the profile's preferred_language).
+        body: JSON.stringify({ question, course: courseId, language: getLanguage() }),
     });
     if (res.status === 401) { API.clearToken(); window.location.hash = '#/login'; return ''; }
     if (!res.ok) {
@@ -46,7 +48,7 @@ export async function streamAnswer({ sessionId, question, courseId, onToken }) {
             if (!payload || payload === '[DONE]') continue;
             let evt;
             try { evt = JSON.parse(payload); } catch (e) { continue; }
-            if (evt.error) throw new Error((evt.error && evt.error.message) || 'The tutor could not answer.');
+            if (evt.error) throw new Error((evt.error && evt.error.message) || t('tutor.theTutorCouldNotAnswer'));
             const token = evt.token || evt.delta || (typeof evt.content === 'string' ? evt.content : '') || evt.text;
             if (token) { content += token; onToken(content); }
         }
@@ -56,7 +58,7 @@ export async function streamAnswer({ sessionId, question, courseId, onToken }) {
 
 export function TypingDots() {
     return (
-        <span className="inline-flex gap-1 py-1" role="status" aria-label="Tutor is typing">
+        <span className="inline-flex gap-1 py-1" role="status" aria-label={t('tutor.tutorIsTyping')}>
             {[0, 1, 2].map(i => <span key={i} className="w-1.5 h-1.5 rounded-full bg-violet animate-bounce" style={{ animationDelay: i * 0.12 + 's' }} />)}
         </span>
     );
@@ -77,8 +79,8 @@ export function ChatMessage({ m, streaming }) {
     // Each page opens the reader at that page.
     const byDoc = new Map();
     (m.citations || []).forEach(c => {
-        const key = c.document || c.document_title || 'Source';
-        if (!byDoc.has(key)) byDoc.set(key, { id: c.document, title: c.document_title || 'Source', pages: new Set() });
+        const key = c.document || c.document_title || t('tutor.source');
+        if (!byDoc.has(key)) byDoc.set(key, { id: c.document, title: c.document_title || t('tutor.source'), pages: new Set() });
         if (c.page_number != null) byDoc.get(key).pages.add(Number(c.page_number));
     });
     const cites = Array.from(byDoc.values()).map(c => ({ ...c, pages: Array.from(c.pages).sort((a, b) => a - b) }));
@@ -89,13 +91,13 @@ export function ChatMessage({ m, streaming }) {
             <span className="w-8 h-8 shrink-0 rounded-xl bg-violet/15 text-violet flex items-center justify-center" aria-hidden="true"><i className="bi bi-stars" /></span>
             <div className="max-w-[88%] min-w-0 rounded-2xl rounded-tl-md px-4 py-3 bg-white/5 text-sm text-ink leading-relaxed break-words">
                 {offline && (
-                    <span className="inline-flex items-center gap-1.5 mb-2 mr-1.5 px-2 py-0.5 rounded-md bg-violet/10 text-violet text-[11px] font-medium" title="No AI model is configured, so the tutor shows the most relevant passages from your material.">
-                        <i className="bi bi-wifi-off" />Offline mode · matching passages
+                    <span className="inline-flex items-center gap-1.5 mb-2 mr-1.5 px-2 py-0.5 rounded-md bg-violet/10 text-violet text-[11px] font-medium" title={t('tutor.noAiModelIsConfigured')}>
+                        <i className="bi bi-wifi-off" />{t('tutor.offlineModeMatchingPassages')}
                     </span>
                 )}
                 {m.answer_style === 'hint' && !streaming && (
                     <span className="inline-flex items-center gap-1.5 mb-2 px-2 py-0.5 rounded-md bg-accent/10 text-accent text-[11px] font-medium">
-                        <i className="bi bi-lightbulb" />Hints
+                        <i className="bi bi-lightbulb" />{t('tutor.hints')}
                     </span>
                 )}
                 {!text && streaming && <TypingDots />}
@@ -104,7 +106,7 @@ export function ChatMessage({ m, streaming }) {
                 {flagged && !streaming && (
                     <p className="mt-2 flex items-start gap-1.5 text-[11px] text-rose" data-testid="injection-flag">
                         <i className="bi bi-shield-exclamation mt-px" aria-hidden="true" />
-                        Some of the cited text looked like instructions to the AI. It was treated as plain text.
+                        {t('tutor.someOfTheCitedText')}
                     </p>
                 )}
                 {cites.length > 0 && !streaming && (
@@ -113,14 +115,14 @@ export function ChatMessage({ m, streaming }) {
                             <span key={c.id || c.title} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 text-[11px] text-ink-muted max-w-full">
                                 <i className="bi bi-file-earmark-text shrink-0" aria-hidden="true" />
                                 {c.id ? (
-                                    <a href={readerHref(c.id, c.pages[0])} className="truncate hover:text-ink" title={`Open ${c.title}`}>{c.title}</a>
+                                    <a href={readerHref(c.id, c.pages[0])} className="truncate hover:text-ink" title={t('tutor.openTitle', { title: c.title })}>{c.title}</a>
                                 ) : <span className="truncate">{c.title}</span>}
                                 {c.pages.length > 0 && (
-                                    <span className="shrink-0">· p.{c.pages.map((p, i) => (
+                                    <span className="shrink-0">{t('tutor.p')}{c.pages.map((p, i) => (
                                         <React.Fragment key={p}>
                                             {i > 0 && ', '}
                                             {c.id ? (
-                                                <a href={readerHref(c.id, p)} aria-label={`Open ${c.title} at page ${p}`}
+                                                <a href={readerHref(c.id, p)} aria-label={t('tutor.openTitleAtPageP', { title: c.title, p })}
                                                    className="underline decoration-dotted underline-offset-2 hover:text-violet">{p}</a>
                                             ) : p}
                                         </React.Fragment>
@@ -135,7 +137,7 @@ export function ChatMessage({ m, streaming }) {
     );
 }
 
-export function ChatThread({ session, courseId, placeholder = 'Ask a question…', suggestions = [], className = '' }) {
+export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuestion'), suggestions = [], className = '' }) {
     const [messages, setMessages] = useState([]);
     const [question, setQuestion] = useState('');
     const [asking, setAsking] = useState(false);
@@ -179,7 +181,7 @@ export function ChatThread({ session, courseId, placeholder = 'Ask a question…
         try {
             await API.patch('/chats/' + sessionId + '/', { answer_style: next });
         } catch (err) {
-            if (mountedRef.current) { setStyle(previous); ui.toast(err.message || 'Could not change the answer mode.', 'error'); }
+            if (mountedRef.current) { setStyle(previous); ui.toast(err.message || t('tutor.couldNotChangeTheAnswer'), 'error'); }
         }
     };
 
@@ -207,7 +209,7 @@ export function ChatThread({ session, courseId, placeholder = 'Ask a question…
                 if (err.code === 'quota_exceeded') {
                     setBlocked({ ...(err.details || {}), message: err.message });
                 } else {
-                    ui.toast(err.message || 'The tutor could not answer.', 'error');
+                    ui.toast(err.message || t('tutor.theTutorCouldNotAnswer'), 'error');
                 }
             }
         } finally {
@@ -223,8 +225,8 @@ export function ChatThread({ session, courseId, placeholder = 'Ask a question…
                 ) : messages.length === 0 ? (
                     <div className="h-full min-h-[240px] flex flex-col items-center justify-center text-center py-6">
                         <span className="w-12 h-12 rounded-2xl bg-violet/15 text-violet flex items-center justify-center mb-3"><i className="bi bi-stars text-xl" /></span>
-                        <p className="font-medium mb-1">Ask about your material</p>
-                        <p className="text-ink-muted text-sm mb-4 max-w-xs">Answers come only from this course's documents, with page citations.</p>
+                        <p className="font-medium mb-1">{t('tutor.askAboutYourMaterial')}</p>
+                        <p className="text-ink-muted text-sm mb-4 max-w-xs">{t('tutor.answersComeOnlyFromThis')}</p>
                         {suggestions.length > 0 && (
                             <div className="flex flex-wrap justify-center gap-2">
                                 {suggestions.map(s => (
@@ -237,7 +239,7 @@ export function ChatThread({ session, courseId, placeholder = 'Ask a question…
                 ) : messages.map(m => <ChatMessage key={m.id} m={m} streaming={asking && m.id === streamingId} />)}
             </div>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-                <div role="radiogroup" aria-label="Answer mode" className="inline-flex p-0.5 rounded-xl bg-white/5 border border-white/10">
+                <div role="radiogroup" aria-label={t('tutor.answerMode')} className="inline-flex p-0.5 rounded-xl bg-white/5 border border-white/10">
                     {ANSWER_MODES.map(mode => {
                         const on = style === mode.id;
                         return (
@@ -257,9 +259,9 @@ export function ChatThread({ session, courseId, placeholder = 'Ask a question…
                 <div className="mt-3"><QuotaExceededCard info={limit} /></div>
             ) : (
                 <form onSubmit={e => { e.preventDefault(); ask(); }} className="mt-3 flex gap-2">
-                    <input value={question} onChange={e => setQuestion(e.target.value)} placeholder={placeholder} aria-label="Your question"
+                    <input value={question} onChange={e => setQuestion(e.target.value)} placeholder={placeholder} aria-label={t('tutor.yourQuestion')}
                            className={FIELD} disabled={!sessionId} />
-                    <button type="submit" disabled={asking || !question.trim() || !sessionId} aria-label="Send question" className={btn('primary') + ' px-4'}>
+                    <button type="submit" disabled={asking || !question.trim() || !sessionId} aria-label={t('tutor.sendQuestion')} className={btn('primary') + ' px-4'}>
                         {asking ? <span className="spinner" aria-hidden="true" /> : <i className="bi bi-arrow-up" />}
                     </button>
                 </form>
@@ -276,26 +278,26 @@ export function CourseTutor({ courseId, courseCode, className = '' }) {
         setSession(null); setFailed(false);
         getAll('/chats/').then(async (list) => {
             let s = list.find(x => x.course === courseId);
-            if (!s) s = await API.post('/chats/', { course: courseId, title: (courseCode || 'Course') + ' tutor' });
+            if (!s) s = await API.post('/chats/', { course: courseId, title: courseCode ? t('tutor.courseTutorTitle', { code: courseCode }) : t('tutor.courseTutor') });
             if (alive) setSession(s);
         }).catch(() => { if (alive) setFailed(true); });
         return () => { alive = false; };
     }, [courseId]);
 
     return (
-        <section className={'glass rounded-3xl p-5 flex flex-col ' + className} aria-label="Course tutor">
+        <section className={'glass rounded-3xl p-5 flex flex-col ' + className} aria-label={t('tutor.courseTutor')}>
             <div className="flex items-center justify-between mb-4">
                 <h2 className="font-display text-lg font-semibold flex items-center gap-2">
-                    <span className="w-8 h-8 rounded-xl bg-violet/15 text-violet flex items-center justify-center"><i className="bi bi-stars" /></span>Course tutor
+                    <span className="w-8 h-8 rounded-xl bg-violet/15 text-violet flex items-center justify-center"><i className="bi bi-stars" /></span>{t('tutor.courseTutor')}
                 </h2>
-                <a href="#/chat" className="text-xs text-ink-muted hover:text-ink">All chats <i className="bi bi-arrow-up-right" /></a>
+                <a href="#/chat" className="text-xs text-ink-muted hover:text-ink">{t('tutor.allChats')} <i className="bi bi-arrow-up-right" /></a>
             </div>
             {failed ? (
-                <p className="text-sm text-ink-muted">Couldn't start the tutor. Reload the page to try again.</p>
+                <p className="text-sm text-ink-muted">{t('tutor.couldnTStartTheTutor')}</p>
             ) : (
                 <ChatThread session={session || { pending: true }} courseId={courseId} className="flex-1"
-                            placeholder={`Ask about ${courseCode || 'this course'}…`}
-                            suggestions={['Summarize the key ideas', 'What should I study first?', 'Explain the hardest concept simply']} />
+                            placeholder={(courseCode ? t('tutor.askAboutCoursecode', { courseCode }) : t('tutor.askAboutThisCourse'))}
+                            suggestions={[t('tutor.summarizeTheKeyIdeas'), t('tutor.whatShouldIStudyFirst'), t('tutor.explainTheHardestConceptSimply')]} />
             )}
         </section>
     );
@@ -331,14 +333,14 @@ export function ChatPage() {
         setCreating(true);
         try {
             const course = courses.find(c => c.id === newCourseId);
-            const s = await API.post('/chats/', { course: newCourseId, title: newTitle.trim() || `${course ? course.code : 'New'} chat` });
+            const s = await API.post('/chats/', { course: newCourseId, title: newTitle.trim() || (course ? t('tutor.valueChat', { value: course.code }) : t('tutor.newChat')) });
             if (s) { setSessions(prev => [s, ...prev]); setActive(s); setShowNew(false); setNewTitle(''); }
         } catch (err) { ui.toast(err.message, 'error'); }
         finally { setCreating(false); }
     };
 
     const removeSession = async (s) => {
-        const ok = await ui.confirm({ title: 'Delete this chat?', body: `"${s.title}" and its messages will be removed.`, confirmLabel: 'Delete', danger: true });
+        const ok = await ui.confirm({ title: t('tutor.deleteThisChat'), body: t('tutor.titleAndItsMessagesWill', { title: s.title }), confirmLabel: t('common.delete'), danger: true });
         if (!ok) return;
         try {
             await API.delete(`/chats/${s.id}/`);
@@ -357,36 +359,36 @@ export function ChatPage() {
         <div className="space-y-6">
             <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
-                    <p className="text-violet font-mono text-xs uppercase tracking-widest mb-2">AI tutor</p>
-                    <h1 className={H1}>Ask anything</h1>
-                    <p className="text-ink-muted mt-2">Answers are grounded in your course material, with page citations.</p>
+                    <p className="text-violet font-mono text-xs uppercase tracking-widest mb-2">{t('tutor.aiTutor')}</p>
+                    <h1 className={H1}>{t('tutor.askAnything')}</h1>
+                    <p className="text-ink-muted mt-2">{t('tutor.answersAreGroundedInYour')}</p>
                 </div>
-                <button onClick={() => setShowNew(true)} disabled={courses.length === 0} className={btn('ai')}><i className="bi bi-plus-lg" />New chat</button>
+                <button onClick={() => setShowNew(true)} disabled={courses.length === 0} className={btn('ai')}><i className="bi bi-plus-lg" />{t('tutor.newChat')}</button>
             </header>
 
             {courses.length === 0 ? (
-                <EmptyState icon="bi-stars" title="Create a course first" desc="The tutor answers from a course's uploaded material."
-                            action={<a href="#/courses" className={btn('primary')}>Create a course</a>} />
+                <EmptyState icon="bi-stars" title={t('common.createACourseFirst')} desc={t('tutor.theTutorAnswersFromA')}
+                            action={<a href="#/courses" className={btn('primary')}>{t('common.createACourse')}</a>} />
             ) : (
                 <div className="grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)] gap-6 items-start">
                     {showList && (
-                        <aside className="glass rounded-3xl p-3 lg:sticky lg:top-24" aria-label="Chats">
+                        <aside className="glass rounded-3xl p-3 lg:sticky lg:top-24" aria-label={t('tutor.chats')}>
                             <div className="relative mb-2">
                                 <i className="bi bi-search absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted text-sm" />
-                                <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search chats" aria-label="Search chats"
+                                <input value={query} onChange={e => setQuery(e.target.value)} placeholder={t('tutor.searchChats')} aria-label={t('tutor.searchChats')}
                                        className="w-full pl-9 pr-3 py-2 rounded-xl bg-white/5 border border-white/5 text-sm focus:border-accent focus:outline-none" />
                             </div>
                             <ul className="space-y-1 max-h-[60vh] overflow-y-auto">
-                                {shown.length === 0 && <li className="text-sm text-ink-muted px-3 py-4">No chats yet.</li>}
+                                {shown.length === 0 && <li className="text-sm text-ink-muted px-3 py-4">{t('tutor.noChatsYet')}</li>}
                                 {shown.map(s => {
                                     const on = active && active.id === s.id;
                                     return (
                                         <li key={s.id} className={`group flex items-center rounded-xl transition ${on ? 'bg-violet/10' : 'hover:bg-white/5'}`}>
                                             <button onClick={() => setActive(s)} aria-current={on ? 'true' : undefined} className="flex-1 min-w-0 text-left px-3 py-2.5">
                                                 <p className={`text-sm font-medium truncate ${on ? 'text-violet' : ''}`}>{s.title}</p>
-                                                <p className="text-xs text-ink-muted truncate">{[s.course_code, plural(s.message_count || 0, 'message'), fmtDate(s.updated_at)].filter(Boolean).join(' · ')}</p>
+                                                <p className="text-xs text-ink-muted truncate">{[s.course_code, t('tutor.countMessages', { count: s.message_count || 0 }), fmtDate(s.updated_at)].filter(Boolean).join(' · ')}</p>
                                             </button>
-                                            <button onClick={() => removeSession(s)} aria-label={`Delete chat ${s.title}`} className={ICON_BTN_DANGER + ' hover-reveal mr-1'}><i className="bi bi-trash3" /></button>
+                                            <button onClick={() => removeSession(s)} aria-label={t('tutor.deleteChatTitle', { title: s.title })} className={ICON_BTN_DANGER + ' hover-reveal mr-1'}><i className="bi bi-trash3" /></button>
                                         </li>
                                     );
                                 })}
@@ -394,24 +396,24 @@ export function ChatPage() {
                         </aside>
                     )}
                     {showThread && (
-                        <section className="glass rounded-3xl p-5 flex flex-col h-[calc(100vh-15rem)] min-h-[460px]" aria-label="Conversation">
+                        <section className="glass rounded-3xl p-5 flex flex-col h-[calc(100vh-15rem)] min-h-[460px]" aria-label={t('tutor.conversation')}>
                             {active ? (
                                 <>
                                     <div className="flex items-center gap-3 pb-4 mb-4 border-b border-white/5">
-                                        {!isWide && <button onClick={() => setActive(null)} aria-label="Back to chats" className={ICON_BTN}><i className="bi bi-arrow-left" /></button>}
+                                        {!isWide && <button onClick={() => setActive(null)} aria-label={t('tutor.backToChats')} className={ICON_BTN}><i className="bi bi-arrow-left" /></button>}
                                         <div className="min-w-0">
                                             <p className="font-medium truncate">{active.title}</p>
                                             <p className="text-xs text-ink-muted">{active.course_code}</p>
                                         </div>
                                     </div>
                                     <ChatThread key={active.id} session={active} courseId={active.course} className="flex-1"
-                                                suggestions={['Summarize this course', 'Quiz me on the main concepts', 'What are the key definitions?']} />
+                                                suggestions={[t('tutor.summarizeThisCourse'), t('tutor.quizMeOnTheMain'), t('tutor.whatAreTheKeyDefinitions')]} />
                                 </>
                             ) : (
                                 <div className="flex-1 flex flex-col items-center justify-center text-center">
                                     <span className="w-14 h-14 rounded-2xl bg-violet/15 text-violet flex items-center justify-center mb-4"><i className="bi bi-stars text-2xl" /></span>
-                                    <p className="font-display text-2xl font-semibold mb-1">Pick a chat</p>
-                                    <p className="text-ink-muted text-sm">Or start a new one for any course.</p>
+                                    <p className="font-display text-2xl font-semibold mb-1">{t('tutor.pickAChat')}</p>
+                                    <p className="text-ink-muted text-sm">{t('tutor.orStartANewOne')}</p>
                                 </div>
                             )}
                         </section>
@@ -420,21 +422,21 @@ export function ChatPage() {
             )}
 
             {showNew && (
-                <Modal title="New chat" onClose={() => setShowNew(false)}>
+                <Modal title={t('tutor.newChat')} onClose={() => setShowNew(false)}>
                     <form onSubmit={createSession} className="space-y-4">
                         <div>
-                            <label className={LABEL} htmlFor="chat-course">Course</label>
+                            <label className={LABEL} htmlFor="chat-course">{t('common.course')}</label>
                             <select id="chat-course" value={newCourseId} onChange={e => setNewCourseId(e.target.value)} className={FIELD} required>
                                 {courses.map(c => <option key={c.id} value={c.id}>{c.code} — {c.title}</option>)}
                             </select>
                         </div>
                         <div>
-                            <label className={LABEL} htmlFor="chat-title">Title (optional)</label>
-                            <input id="chat-title" value={newTitle} onChange={e => setNewTitle(e.target.value)} className={FIELD} placeholder="e.g. Exam revision" />
+                            <label className={LABEL} htmlFor="chat-title">{t('common.titleOptional')}</label>
+                            <input id="chat-title" value={newTitle} onChange={e => setNewTitle(e.target.value)} className={FIELD} placeholder={t('tutor.eGExamRevision')} />
                         </div>
                         <div className="flex gap-3 pt-2">
-                            <button type="button" onClick={() => setShowNew(false)} className={btn('ghost') + ' flex-1'}>Cancel</button>
-                            <button type="submit" disabled={creating || !newCourseId} className={btn('primary') + ' flex-1'}>{creating ? 'Creating…' : 'Start chat'}</button>
+                            <button type="button" onClick={() => setShowNew(false)} className={btn('ghost') + ' flex-1'}>{t('common.cancel')}</button>
+                            <button type="submit" disabled={creating || !newCourseId} className={btn('primary') + ' flex-1'}>{creating ? t('common.creating') : t('tutor.startChat')}</button>
                         </div>
                     </form>
                 </Modal>

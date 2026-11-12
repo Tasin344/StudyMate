@@ -3,6 +3,9 @@
 @import '@fontsource-variable/fraunces';
 @import '@fontsource/jetbrains-mono/400.css';
 @import '@fontsource/jetbrains-mono/500.css';
+/* Bengali faces carry a unicode-range: the files download only when Bangla text is drawn. */
+@import '@fontsource-variable/noto-sans-bengali';
+@import '@fontsource-variable/noto-serif-bengali';
 @import 'bootstrap-icons/font/bootstrap-icons.css';
 
 @tailwind base;
@@ -14,9 +17,17 @@
 }
 
 html { scroll-behavior: smooth; }
-body { font-family: 'Inter Variable', 'Inter', system-ui, sans-serif; background: #09090b; color: #fafafa; min-height: 100vh; }
-.font-display { font-family: 'Fraunces Variable', 'Fraunces', Georgia, serif; }
-.font-mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+/* Latin glyphs come from Inter/Fraunces; Bengali falls through to Noto (stack order). */
+body { font-family: 'Inter Variable', 'Inter', 'Noto Sans Bengali Variable', system-ui, sans-serif; background: #09090b; color: #fafafa; min-height: 100vh; }
+.font-display { font-family: 'Fraunces Variable', 'Fraunces', 'Noto Serif Bengali Variable', Georgia, serif; }
+.font-mono { font-family: 'JetBrains Mono', 'Noto Sans Bengali Variable', ui-monospace, monospace; }
+
+/* Bangla interface: taller line boxes for the stacked vowel signs and conjuncts (nothing
+   clips), and no letter-spacing, which pulls conjuncts apart. */
+html[lang="bn"] body { line-height: 1.65; }
+html[lang="bn"] :is(.text-\[10px\], .text-\[11px\], .text-xs, .text-sm, .text-base, .text-lg) { line-height: 1.6; }
+html[lang="bn"] :is(.text-xl, .text-2xl, .text-3xl, .text-4xl, .text-5xl, .text-6xl, .font-display) { line-height: 1.35; }
+html[lang="bn"] [class*="tracking-"] { letter-spacing: 0; }
 
 /* Mesh gradient background */
 .mesh-bg {

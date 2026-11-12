@@ -5,6 +5,7 @@
 // "type DELETE", ...) next to the right input, and it never redirects on a
 // 401 - the public pages (forgot / reset / verify) must stay where they are.
 import { API } from '../lib/api';
+import { t } from '../lib/i18n';
 
 export class ApiError extends Error {
     constructor(message, status, data) {
@@ -15,10 +16,10 @@ export class ApiError extends Error {
 }
 
 function messageOf(data, res) {
-    if (res.status === 429) return (data && data.error && data.error.message) || 'Too many attempts. Please wait a while and try again.';
+    if (res.status === 429) return (data && data.error && data.error.message) || t('http.tooManyAttemptsPleaseWait');
     if (data && data.error && data.error.message) return data.error.message;
     if (data && data.detail) return data.detail;
-    return res.statusText || 'Something went wrong.';
+    return res.statusText || t('common.somethingWentWrong');
 }
 
 export async function call(method, path, body) {

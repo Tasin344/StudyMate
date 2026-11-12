@@ -170,6 +170,9 @@ jobs:
       - name: Unresolved identifiers (runtime crashes Vite does not catch)
         run: npm run check
 
+      - name: Translations (en/bn keys and placeholders match every t() call)
+        run: npm run check:i18n
+
       - name: Build
         run: npm run build
 

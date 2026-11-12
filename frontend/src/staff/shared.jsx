@@ -2,6 +2,7 @@
 import React from 'react';
 import { btn, plural } from '../components/ui';
 
+import { t } from '../lib/i18n';
 export const TICKET_CATEGORIES = [
     { id: 'bug', label: 'Bug', icon: 'bi-bug' },
     { id: 'feedback', label: 'Feedback', icon: 'bi-chat-heart' },
@@ -83,7 +84,7 @@ export function ErrorNote({ error, onRetry }) {
     return (
         <div role="alert" className="glass rounded-2xl p-4 flex items-center justify-between gap-3 border border-rose/30">
             <p className="text-sm text-rose flex items-center gap-2"><i className="bi bi-exclamation-triangle" />{error}</p>
-            {onRetry && <button className={btn('ghost', 'sm')} onClick={onRetry}>Retry</button>}
+            {onRetry && <button className={btn('ghost', 'sm')} onClick={onRetry}>{t('common.tryAgain')}</button>}
         </div>
     );
 }

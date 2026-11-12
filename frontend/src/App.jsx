@@ -3,6 +3,7 @@ import React from 'react';
 import { Shell } from './components/Shell';
 import { InstallBanner, Logo, NotFoundPage, UIHost, btn } from './components/ui';
 import { install, useAuth, useHashRoute, usePWAInstall } from './lib/hooks';
+import { bindProfile, t, useLanguage } from './lib/i18n';
 import { AnalyticsPage, KnowledgeMapPage } from './pages/Analytics';
 import { LoginPage, RegisterPage } from './pages/Auth';
 import { CourseDetailPage, CoursesPage } from './pages/Courses';
@@ -25,11 +26,11 @@ export class ErrorBoundary extends React.Component {
                 <div className="min-h-[60vh] flex items-center justify-center px-4">
                     <div className="glass rounded-3xl p-8 text-center max-w-md">
                         <span className="w-14 h-14 rounded-2xl bg-rose/15 text-rose flex items-center justify-center mx-auto mb-4"><i className="bi bi-exclamation-triangle text-2xl" /></span>
-                        <h2 className="font-display text-2xl font-semibold mb-2">This page hit a problem</h2>
-                        <p className="text-ink-muted text-sm mb-6">{(this.state.error && this.state.error.message) || 'An unexpected error occurred.'}</p>
+                        <h2 className="font-display text-2xl font-semibold mb-2">{t('app.thisPageHitAProblem')}</h2>
+                        <p className="text-ink-muted text-sm mb-6">{(this.state.error && this.state.error.message) || t('app.anUnexpectedErrorOccurred')}</p>
                         <div className="flex gap-3 justify-center">
-                            <a href="#/" onClick={() => this.setState({ hasError: false, error: null })} className={btn('ghost')}>Dashboard</a>
-                            <button onClick={() => window.location.reload()} className={btn('primary')}>Reload</button>
+                            <a href="#/" onClick={() => this.setState({ hasError: false, error: null })} className={btn('ghost')}>{t('common.dashboard')}</a>
+                            <button onClick={() => window.location.reload()} className={btn('primary')}>{t('common.reload')}</button>
                         </div>
                     </div>
                 </div>
@@ -41,15 +42,24 @@ export class ErrorBoundary extends React.Component {
 
 // ─── App ───────────────────────────────────────────────────────────────────────
 export function App() {
-    const { user, loading, login, register, logout, setUser } = useAuth();
+    const { user, loading, connectionError, retryConnection, login, register, logout, setUser } = useAuth();
     const { route } = useHashRoute();
     const { installable, setInstallable } = usePWAInstall();
+    // Re-render the whole tree when the language changes; the profile's language wins once signed in.
+    useLanguage();
+    React.useEffect(() => { bindProfile(user, setUser); }, [user && user.id, user && user.preferred_language]); // eslint-disable-line react-hooks/exhaustive-deps
 
     if (loading) {
         return (
             <div className="min-h-screen flex flex-col items-center justify-center gap-4">
                 <Logo size={44} />
-                <span className="spinner" aria-label="Loading" />
+                <span className="spinner" aria-label={t('common.loading')} />
+                {connectionError && (
+                    <div className="text-center px-6 fade-in" role="status">
+                        <p className="text-sm text-ink-muted">{t('app.reconnecting')}</p>
+                        <button type="button" onClick={retryConnection} className={btn('ghost', 'sm') + ' mt-3'}>{t('common.tryAgain')}</button>
+                    </div>
+                )}
             </div>
         );
     }

@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { AnimatedBar, CountUp, EYEBROW, EmptyState, H1, LoadingSkeleton, ProgressRing, btn, fmtDate, plural } from '../components/ui';
+import { AnimatedBar, CountUp, EYEBROW, EmptyState, H1, LoadingSkeleton, ProgressRing, btn, fmtDate } from '../components/ui';
 import { API } from '../lib/api';
+import { t } from '../lib/i18n';
 
 // ─── Analytics ─────────────────────────────────────────────────────────────────
 export function ActivityCalendar({ days }) {
-    if (!days.length) return <p className="text-sm text-ink-muted">No activity recorded yet.</p>;
+    if (!days.length) return <p className="text-sm text-ink-muted">{t('analytics.noActivityRecordedYet')}</p>;
     const max = Math.max(1, ...days.map(d => d.count || 0));
     const level = (n) => (!n ? 0 : Math.min(4, Math.ceil((n / max) * 4)));
     const first = new Date(days[0].date + 'T00:00:00');
@@ -17,17 +18,17 @@ export function ActivityCalendar({ days }) {
         <div>
             <div className="flex gap-3 overflow-x-auto pb-1">
                 <div className="cal-labels text-[10px] text-ink-muted" aria-hidden="true">
-                    {['Mon', '', 'Wed', '', 'Fri', '', 'Sun'].map((d, i) => <span key={i}>{d}</span>)}
+                    {[t('analytics.mon'), '', t('analytics.wed'), '', t('analytics.fri'), '', t('analytics.sun')].map((d, i) => <span key={i}>{d}</span>)}
                 </div>
-                <div className="cal-grid" role="img" aria-label={`${active} active days in the last ${days.length} days`}>
+                <div className="cal-grid" role="img" aria-label={t('analytics.activeActiveDaysInThe', { active, daysCount: days.length })}>
                     {cells.map((d, i) => d ? (
-                        <span key={i} className={`cal-cell cal-${level(d.count)}`} title={`${fmtDate(d.date, { weekday: 'short', month: 'short', day: 'numeric' })}: ${plural(d.count || 0, 'activity', 'activities')}`} />
+                        <span key={i} className={`cal-cell cal-${level(d.count)}`} title={`${fmtDate(d.date, { weekday: 'short', month: 'short', day: 'numeric' })}: ${t('analytics.countActivities', { count: d.count || 0 })}`} />
                     ) : <span key={i} />)}
                 </div>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 mt-4 text-xs text-ink-muted">
-                <span>{plural(active, 'active day')} · {plural(total, 'activity', 'activities')}{best ? ` · busiest ${fmtDate(best.date)}` : ''}</span>
-                <span className="inline-flex items-center gap-1.5">Less{[0, 1, 2, 3, 4].map(l => <span key={l} className={`cal-cell cal-${l}`} />)}More</span>
+                <span>{t('analytics.activeDays', { count: active })} · {t('analytics.activities', { count: total })}{best ? ' · ' + t('analytics.busiest', { date: fmtDate(best.date) }) : ''}</span>
+                <span className="inline-flex items-center gap-1.5">{t('analytics.less')}{[0, 1, 2, 3, 4].map(l => <span key={l} className={`cal-cell cal-${l}`} />)}{t('common.more')}</span>
             </div>
         </div>
     );
@@ -40,16 +41,16 @@ export function StudyMix({ study }) {
     const quizPct = total ? (quiz / total) * 100 : 0;
     return (
         <section className="glass rounded-3xl p-5 md:p-6" aria-labelledby="mix-h">
-            <h2 id="mix-h" className="font-display text-xl font-semibold mb-4">Study mix</h2>
-            {total === 0 ? <p className="text-sm text-ink-muted">No study time recorded yet.</p> : (
+            <h2 id="mix-h" className="font-display text-xl font-semibold mb-4">{t('analytics.studyMix')}</h2>
+            {total === 0 ? <p className="text-sm text-ink-muted">{t('analytics.noStudyTimeRecordedYet')}</p> : (
                 <div className="flex items-center gap-6">
-                    <ProgressRing value={quizPct} size={120} stroke={12} tone="accent" label={`${Math.round(quizPct)} percent of study time spent on quizzes`}>
-                        <div className="text-center"><p className="font-display text-2xl font-semibold"><CountUp value={total} suffix="m" /></p><p className="text-[10px] uppercase tracking-widest text-ink-muted">total</p></div>
+                    <ProgressRing value={quizPct} size={120} stroke={12} tone="accent" label={t('analytics.quizpctPercentOfStudyTime', { quizPct: Math.round(quizPct) })}>
+                        <div className="text-center"><p className="font-display text-2xl font-semibold"><CountUp value={total} suffix={t('analytics.minutesSuffix')} /></p><p className="text-[10px] uppercase tracking-widest text-ink-muted">{t('analytics.total')}</p></div>
                     </ProgressRing>
                     <ul className="space-y-3 text-sm">
-                        <li className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full bg-accent" /><span className="text-ink-muted">Quizzes</span><span className="font-semibold ml-auto pl-4">{quiz} min</span></li>
-                        <li className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full bg-white/20" /><span className="text-ink-muted">Reading</span><span className="font-semibold ml-auto pl-4">{reading} min</span></li>
-                        <li className="text-xs text-ink-muted pt-1">Reading time is estimated from the words in your material.</li>
+                        <li className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full bg-accent" /><span className="text-ink-muted">{t('common.quizzes')}</span><span className="font-semibold ml-auto pl-4">{t('analytics.quizMin', { quiz })}</span></li>
+                        <li className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full bg-white/20" /><span className="text-ink-muted">{t('analytics.reading')}</span><span className="font-semibold ml-auto pl-4">{t('analytics.readingMin', { reading })}</span></li>
+                        <li className="text-xs text-ink-muted pt-1">{t('analytics.readingTimeIsEstimatedFrom')}</li>
                     </ul>
                 </div>
             )}
@@ -66,7 +67,7 @@ export function AnalyticsPage() {
         return () => { alive = false; };
     }, []);
     if (loading) return <LoadingSkeleton />;
-    if (!data) return <EmptyState icon="bi-graph-up" title="Couldn't load analytics" desc="Try again in a moment." action={<button onClick={() => window.location.reload()} className={btn('primary')}>Reload</button>} />;
+    if (!data) return <EmptyState icon="bi-graph-up" title={t('analytics.couldnTLoadAnalytics')} desc={t('analytics.tryAgainInAMoment')} action={<button onClick={() => window.location.reload()} className={btn('primary')}>{t('common.reload')}</button>} />;
 
     const courses = data.courses || [];
     const activity = data.streak_calendar || [];
@@ -81,19 +82,19 @@ export function AnalyticsPage() {
     return (
         <div className="space-y-6">
             <header>
-                <p className={EYEBROW}>Analytics</p>
-                <h1 className={H1}>How you're doing</h1>
+                <p className={EYEBROW}>{t('common.analytics')}</p>
+                <h1 className={H1}>{t('analytics.howYouReDoing')}</h1>
                 {weakest && weakest.average_score < 60 && (
-                    <p className="text-ink-muted mt-2">Focus area: <a href={`#/courses/${weakest.course_id}`} className="text-accent hover:underline">{weakest.course_code}</a> averages {Math.round(weakest.average_score)}%.</p>
+                    <p className="text-ink-muted mt-2">{t('analytics.focusAreaText', { course: <a href={`#/courses/${weakest.course_id}`} className="text-accent hover:underline">{weakest.course_code}</a>, score: Math.round(weakest.average_score) })}</p>
                 )}
             </header>
 
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 stagger">
                 {[
-                    ['bi-bullseye', 'bg-accent/10 text-accent', overall, '%', 'Average score'],
-                    ['bi-clock-history', 'bg-violet/10 text-violet', study.total_minutes || 0, 'm', 'Study time'],
-                    ['bi-fire', 'bg-accent/10 text-accent', data.streak_days || 0, '', 'Day streak'],
-                    ['bi-file-earmark-text', 'bg-emerald/10 text-emerald', docs, '', 'Documents'],
+                    ['bi-bullseye', 'bg-accent/10 text-accent', overall, '%', t('analytics.averageScore')],
+                    ['bi-clock-history', 'bg-violet/10 text-violet', study.total_minutes || 0, 'm', t('analytics.studyTime')],
+                    ['bi-fire', 'bg-accent/10 text-accent', data.streak_days || 0, '', t('analytics.dayStreak')],
+                    ['bi-file-earmark-text', 'bg-emerald/10 text-emerald', docs, '', t('analytics.documents')],
                 ].map(([icon, toneCls, v, suffix, label], i) => (
                     <div key={label} style={{ '--i': i }} className="glass rounded-3xl p-5">
                         <span className={`w-9 h-9 rounded-xl flex items-center justify-center mb-3 ${toneCls}`}><i className={`bi ${icon}`} /></span>
@@ -105,15 +106,15 @@ export function AnalyticsPage() {
 
             <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-4">
                 <section className="glass rounded-3xl p-5 md:p-6" aria-labelledby="act-h">
-                    <h2 id="act-h" className="font-display text-xl font-semibold mb-4">Activity · last {activity.length || 30} days</h2>
+                    <h2 id="act-h" className="font-display text-xl font-semibold mb-4">{t('analytics.activityLastActivitycountDays', { activityCount: activity.length || 30 })}</h2>
                     <ActivityCalendar days={activity} />
                 </section>
                 <StudyMix study={study} />
             </div>
 
             <section className="glass rounded-3xl p-5 md:p-6" aria-labelledby="course-h">
-                <h2 id="course-h" className="font-display text-xl font-semibold mb-5">By course</h2>
-                {courses.length === 0 ? <p className="text-sm text-ink-muted">No courses yet.</p> : (
+                <h2 id="course-h" className="font-display text-xl font-semibold mb-5">{t('analytics.byCourse')}</h2>
+                {courses.length === 0 ? <p className="text-sm text-ink-muted">{t('analytics.noCoursesYet')}</p> : (
                     <div className="space-y-5">
                         {courses.map(c => {
                             const score = c.attempt_count ? (c.average_score || 0) : null;
@@ -122,14 +123,14 @@ export function AnalyticsPage() {
                                     <div className="min-w-0">
                                         <p className="font-mono text-xs text-accent">{c.course_code}</p>
                                         <p className="text-sm font-medium truncate">{c.title}</p>
-                                        <p className="text-[11px] text-ink-muted">{plural(c.document_count || 0, 'doc')} · {plural(c.quiz_count || 0, 'quiz', 'quizzes')}</p>
+                                        <p className="text-[11px] text-ink-muted">{t('analytics.nDocs', { count: c.document_count || 0 })} · {t('common.nQuizzes', { count: c.quiz_count || 0 })}</p>
                                     </div>
                                     <div>
-                                        <div className="flex justify-between text-xs mb-1.5"><span className="text-ink-muted">Mastery</span><span className="font-semibold">{score == null ? 'No attempts' : Math.round(score) + '%'}</span></div>
+                                        <div className="flex justify-between text-xs mb-1.5"><span className="text-ink-muted">{t('analytics.mastery')}</span><span className="font-semibold">{score == null ? t('analytics.noAttempts') : Math.round(score) + '%'}</span></div>
                                         <AnimatedBar value={score || 0} tone={score == null ? 'accent' : toneFor(score)} />
                                     </div>
                                     <div>
-                                        <div className="flex justify-between text-xs mb-1.5"><span className="text-ink-muted">Study time</span><span className="font-semibold">{Math.round(c.study_time_minutes || 0)} min</span></div>
+                                        <div className="flex justify-between text-xs mb-1.5"><span className="text-ink-muted">{t('analytics.studyTime')}</span><span className="font-semibold">{t('analytics.studyTimeMinutesMin', { study_time_minutes: Math.round(c.study_time_minutes || 0) })}</span></div>
                                         <AnimatedBar value={((c.study_time_minutes || 0) / maxMins) * 100} tone="violet" />
                                     </div>
                                 </a>
@@ -152,22 +153,22 @@ export function KnowledgeMapPage() {
         return () => { alive = false; };
     }, []);
     if (loading) return <LoadingSkeleton />;
-    if (!data) return <EmptyState icon="bi-diagram-3" title="Couldn't load the knowledge map" />;
+    if (!data) return <EmptyState icon="bi-diagram-3" title={t('analytics.couldnTLoadTheKnowledge')} />;
 
     const nodes = data.nodes || [];
     const groups = [
-        { key: 'course', label: 'Courses', icon: 'bi-journal-bookmark', cls: 'bg-accent/10 text-accent' },
-        { key: 'topic', label: 'Topics', icon: 'bi-lightbulb', cls: 'bg-violet/10 text-violet' },
-        { key: 'document', label: 'Documents', icon: 'bi-file-earmark-text', cls: 'bg-emerald/10 text-emerald' },
+        { key: 'course', label: t('common.courses'), icon: 'bi-journal-bookmark', cls: 'bg-accent/10 text-accent' },
+        { key: 'topic', label: t('common.topics'), icon: 'bi-lightbulb', cls: 'bg-violet/10 text-violet' },
+        { key: 'document', label: t('analytics.documents'), icon: 'bi-file-earmark-text', cls: 'bg-emerald/10 text-emerald' },
     ];
     return (
         <div className="space-y-6">
             <header>
-                <p className={EYEBROW}>Knowledge map</p>
-                <h1 className={H1}>What you're learning</h1>
-                <p className="text-ink-muted mt-2">{plural((data.links || []).length, 'connection')} between your courses, topics and documents.</p>
+                <p className={EYEBROW}>{t('common.knowledgeMap')}</p>
+                <h1 className={H1}>{t('analytics.whatYouReLearning')}</h1>
+                <p className="text-ink-muted mt-2">{t('analytics.countConnectionsBetweenYourCourses', { count: (data.links || []).length })}</p>
             </header>
-            {nodes.length === 0 ? <EmptyState icon="bi-diagram-3" title="Nothing mapped yet" desc="Upload material to a course and topics appear here." /> : (
+            {nodes.length === 0 ? <EmptyState icon="bi-diagram-3" title={t('analytics.nothingMappedYet')} desc={t('analytics.uploadMaterialToACourse')} /> : (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 stagger">
                     {groups.map((g, gi) => {
                         const items = nodes.filter(n => n.group === g.key);
@@ -176,7 +177,7 @@ export function KnowledgeMapPage() {
                                 <h2 className="font-display text-lg font-semibold mb-4 flex items-center gap-2"><i className={`bi ${g.icon}`} />{g.label}<span className="text-xs text-ink-muted font-sans font-normal">{items.length}</span></h2>
                                 <div className="flex flex-wrap gap-2">
                                     {items.map(n => <span key={n.id} className={`px-3 py-1.5 rounded-xl text-sm max-w-full truncate ${g.cls}`}>{n.label}</span>)}
-                                    {items.length === 0 && <p className="text-sm text-ink-muted">None yet.</p>}
+                                    {items.length === 0 && <p className="text-sm text-ink-muted">{t('analytics.noneYet')}</p>}
                                 </div>
                             </section>
                         );
