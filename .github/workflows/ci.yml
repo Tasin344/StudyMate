@@ -217,7 +217,18 @@ jobs:
       CELERY_TASK_ALWAYS_EAGER: "1"
       # No Gemini key in CI: the tutor answers from the local fallback.
       AI_FALLBACK_ENABLED: "1"
-      # playwright.config should read its baseURL from here.
+      CELERY_USE_BROKER: "0"
+      # One test account makes hundreds of requests in a few minutes.
+      RATE_LIMIT_DEFAULT: "100000"
+      RATE_LIMIT_AUTH: "1000"
+      RATE_LIMIT_AUTH_IP: "5000"
+      AI_RATE_LIMIT_PER_MINUTE: "300"
+      RATE_LIMIT_GENERATE: "1000"
+      RATE_LIMIT_CHAT: "1000"
+      RATE_LIMIT_UPLOAD: "1000"
+      AI_DAILY_QUESTION_LIMIT: "1000"
+      AI_DAILY_GENERATION_LIMIT: "1000"
+      # playwright.config reads its baseURL from here.
       E2E_BASE_URL: http://127.0.0.1:8000
     steps:
       - name: Check out the repository
@@ -256,11 +267,16 @@ jobs:
           python -m pip install -r requirements.txt
           (cd frontend && npm ci && npx playwright install --with-deps chromium)
 
-      - name: Start the server (migrate + demo user)
+      - name: Start the server (migrate + seeded e2e accounts)
         if: steps.detect.outputs.present == 'true'
         run: |
+          # A throwaway password for the e2e_* accounts, new on every run.
+          E2E_PASSWORD="$(openssl rand -hex 16)"
+          echo "::add-mask::$E2E_PASSWORD"
+          echo "E2E_PASSWORD=$E2E_PASSWORD" >> "$GITHUB_ENV"
+          export E2E_PASSWORD
           python manage.py migrate --noinput
-          python manage.py ensure_demo_user
+          python manage.py seed_e2e
           python manage.py runserver 127.0.0.1:8000 --noreload > server.log 2>&1 &
           for i in $(seq 1 60); do
             curl -fsS http://127.0.0.1:8000/health/ > /dev/null && break

@@ -26,8 +26,33 @@ def sentry_ingest_origin(dsn: str) -> str:
     return f"{parts.scheme}://{parts.hostname}{port}"
 
 
+def default_conn_max_age(argv, env_value) -> int:
+    """Seconds a database connection is reused (``DB_CONN_MAX_AGE`` wins).
+
+    App servers (gunicorn, Celery) reuse connections for a minute.  The
+    development server starts a thread per request and each thread would keep
+    its own connection until MySQL's ``wait_timeout``, so it never reuses them.
+    """
+    if env_value not in (None, ""):
+        return max(0, int(env_value))
+    return 0 if "runserver" in argv else 60
+
+
 def apply(ns: dict) -> None:
     env_bool, env_int = ns["env_bool"], ns["env_int"]
+
+    # -- 0. General API rate limit (endpoints without a specific throttle) ------
+    # Raised only for automated end-to-end runs, where one test user makes
+    # hundreds of requests in a few minutes.
+    ns["REST_FRAMEWORK"]["DEFAULT_THROTTLE_RATES"]["default"] = f"{max(1, env_int('RATE_LIMIT_DEFAULT', 300))}/hour"
+
+    # Database connection reuse (see default_conn_max_age) + health checks so a
+    # connection MySQL dropped is replaced instead of failing the request.
+    import sys
+
+    for alias in ns["DATABASES"].values():
+        alias["CONN_MAX_AGE"] = default_conn_max_age(sys.argv, os.getenv("DB_CONN_MAX_AGE"))
+        alias["CONN_HEALTH_CHECKS"] = True
 
     # -- 1. OpenAPI schema and docs (drf-spectacular) ---------------------------
     for app in ("drf_spectacular", "drf_spectacular_sidecar"):

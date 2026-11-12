@@ -174,7 +174,8 @@ body { font-family: 'Inter Variable', 'Inter', system-ui, sans-serif; background
 .light .cal-0 { background: rgba(0,0,0,.06); }
 .light .border-white\/15 { border-color: rgba(0,0,0,.12); }
 .light .bg-white\/20 { background-color: rgba(0,0,0,.12); }
-.light .text-accent { color: #c2410c; }
+/* #c2410c is only 3.9:1 on accent-tinted chips and tabs; #a8380a is >= 4.9:1 on all of them. */
+.light .text-accent { color: #a8380a; }
 .light .text-violet { color: #6d28d9; }
 .light .text-emerald { color: #047857; }
 .light .text-rose { color: #be123c; }
@@ -182,3 +183,20 @@ body { font-family: 'Inter Variable', 'Inter', system-ui, sans-serif; background
 .light .placeholder-ink-muted\/50::placeholder, .light .placeholder-ink-muted\/40::placeholder, .light .placeholder-ink-muted\/60::placeholder { color: #71717a; }
 select option { background: #18181b; color: #fafafa; }
 .light select option { background: #fff; color: #18181b; }
+
+/* --- Accessibility (WCAG 2.1 AA; see docs/qa/accessibility.md) --- */
+/* The page itself follows the theme class, so text without its own colour class is always readable. */
+.light body { background: #fafaf9; color: #18181b; }
+/* AI violet as TEXT on dark: #8b5cf6 is 3.1-4.1:1 on violet-tinted surfaces, #a78bfa is >= 4.9:1. */
+html:not(.light) .text-violet { color: #a78bfa; }
+/* The fixed bottom bar is nearly opaque so its labels keep their contrast over scrolling content. */
+.bottom-nav { background: rgba(9, 9, 11, 0.94); }
+.light .bottom-nav { background: rgba(255, 255, 255, 0.95); }
+/* Links inside running text are underlined, never identified by colour alone (1.4.1). */
+a[class~="hover:underline"] { text-decoration-line: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+/* Policy pages: emphasis and links in running text, in both themes. */
+.legal-prose strong { color: #fafafa; }
+.light .legal-prose strong { color: #18181b; }
+.legal-prose a { color: #f97316; text-decoration-line: underline; text-underline-offset: 3px; }
+.light .legal-prose a { color: #a8380a; }
+

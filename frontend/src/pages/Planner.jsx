@@ -287,7 +287,7 @@ export function PlannerPage() {
                                             </div>
                                         </article>
                                     ))}
-                                    {colItems.length === 0 && <p className="text-xs text-ink-muted/70 text-center py-6">{col.id === 'done' ? 'Finished work lands here.' : 'Drop tasks here.'}</p>}
+                                    {colItems.length === 0 && <p className="text-xs text-ink-muted text-center py-6">{col.id === 'done' ? 'Finished work lands here.' : 'Drop tasks here.'}</p>}
                                 </div>
                             </div>
                         );

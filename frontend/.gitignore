@@ -1,0 +1,5 @@
+# Playwright output and stored sessions (see docs/qa/README.md)
+/test-results/
+/playwright-report/
+/blob-report/
+/e2e/.auth/

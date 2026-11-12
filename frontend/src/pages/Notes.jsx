@@ -163,6 +163,7 @@ export function NoteEditorPage({ noteId }) {
     const status = dirty ? (draftSaved ? 'Unsaved · draft kept on this device' : 'Unsaved changes') : (isNew ? '' : 'Saved');
     return (
         <div className="max-w-3xl mx-auto space-y-5 page-enter">
+            <h1 className="sr-only">{isNew ? 'New note' : `Edit note: ${note.title || 'Untitled'}`}</h1>
             <div className="flex items-center justify-between gap-3">
                 <a href="#/planner" className="text-sm text-ink-muted hover:text-ink inline-flex items-center gap-2"><i className="bi bi-arrow-left" />Planner</a>
                 <div className="flex items-center gap-2">

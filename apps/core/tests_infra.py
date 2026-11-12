@@ -333,3 +333,29 @@ class StructuredLogTests(TestCase):
         self.assertEqual(line["path"], "/api/does-not-exist/")
         self.assertEqual(line["status_code"], 404)
         self.assertNotIn("request", line)
+
+
+class ConnMaxAgeTests(SimpleTestCase):
+    """Persistent MySQL connections suit gunicorn, but leak under runserver.
+
+    runserver starts a thread per request and every thread keeps its own
+    connection until MySQL's wait_timeout, so a busy dev or e2e server ran into
+    "Too many connections".
+    """
+
+    def test_runserver_does_not_keep_connections(self):
+        from studymate.settings_parts.infra import default_conn_max_age
+
+        self.assertEqual(default_conn_max_age(["manage.py", "runserver", "127.0.0.1:8000"], None), 0)
+
+    def test_app_servers_keep_connections_for_a_minute(self):
+        from studymate.settings_parts.infra import default_conn_max_age
+
+        self.assertEqual(default_conn_max_age(["gunicorn", "studymate.wsgi"], None), 60)
+
+    def test_the_environment_wins(self):
+        from studymate.settings_parts.infra import default_conn_max_age
+
+        self.assertEqual(default_conn_max_age(["manage.py", "runserver"], "30"), 30)
+        self.assertEqual(default_conn_max_age(["gunicorn"], "0"), 0)
+

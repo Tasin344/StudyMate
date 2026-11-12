@@ -37,8 +37,9 @@ export function Shell({ user, onLogout, children }) {
         document.documentElement.classList.toggle('dark', dark);
         document.documentElement.classList.toggle('light', !dark);
         localStorage.setItem('sm_theme', dark ? 'dark' : 'light');
-        document.body.style.background = dark ? '#09090b' : '#fafaf9';
-        document.body.style.color = dark ? '#fafafa' : '#18181b';
+        // Page colours come from styles.css (`body` / `.light body`), never inline styles.
+        document.body.style.removeProperty('background');
+        document.body.style.removeProperty('color');
     }, [dark]);
 
     // Close menus and start each page at the top.
@@ -129,7 +130,7 @@ export function Shell({ user, onLogout, children }) {
             </header>
 
             {/* Mobile / tablet bottom navigation: 4 destinations + More */}
-            <nav aria-label="Primary" className="fixed bottom-0 inset-x-0 z-50 glass border-t border-white/5 lg:hidden pb-[env(safe-area-inset-bottom)]">
+            <nav aria-label="Primary" className="bottom-nav fixed bottom-0 inset-x-0 z-50 glass border-t border-white/5 lg:hidden pb-[env(safe-area-inset-bottom)]">
                 <div className="grid grid-cols-5">
                     {NAV_PRIMARY.filter(n => NAV_MOBILE.includes(n.path)).map(n => {
                         const active = isActive(route, n.path);

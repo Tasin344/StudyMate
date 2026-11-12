@@ -23,7 +23,7 @@ function Section({ id, title, children }) {
     return (
         <section aria-labelledby={id} className="space-y-3">
             <h2 id={id} className="font-display text-xl sm:text-2xl font-semibold">{title}</h2>
-            <div className="space-y-3 text-sm sm:text-[15px] leading-relaxed text-ink-muted [&_strong]:text-ink [&_a]:text-accent [&_a:hover]:underline">{children}</div>
+            <div className="space-y-3 text-sm sm:text-[15px] leading-relaxed text-ink-muted legal-prose">{children}</div>
         </section>
     );
 }
