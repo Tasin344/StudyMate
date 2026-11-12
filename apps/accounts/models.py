@@ -106,7 +106,9 @@ class User(AbstractUser):
         """Update the daily streak.  Returns True when the streak advanced."""
         from django.db import transaction
 
-        today = timezone.localdate()
+        from apps.core.timezones import user_today
+
+        today = user_today(self)  # the student's own day, as the SPA shows it
         with transaction.atomic():
             locked = type(self).objects.select_for_update().get(pk=self.pk)
             if locked.last_active_date == today:

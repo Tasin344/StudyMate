@@ -22,6 +22,7 @@ User = get_user_model()
 class UserSerializer(serializers.ModelSerializer):
     display_name = serializers.CharField(read_only=True)
     course_count = serializers.SerializerMethodField()
+    timezone = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -39,8 +40,15 @@ class UserSerializer(serializers.ModelSerializer):
             "date_joined",
             "avatar",
             "is_staff",
+            "timezone",
         )
-        read_only_fields = ("id", "role", "streak_days", "date_joined", "is_staff")
+        read_only_fields = ("id", "role", "streak_days", "date_joined", "is_staff", "timezone")
+
+    def get_timezone(self, obj) -> str:
+        """The zone dates and quotas use (set via notification preferences)."""
+        from apps.core.timezones import user_timezone
+
+        return user_timezone(obj).key
 
     def get_course_count(self, obj) -> int:
         """How many courses the user owns.

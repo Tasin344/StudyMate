@@ -28,6 +28,8 @@ from dataclasses import dataclass
 from django.db import transaction
 from django.utils import timezone
 
+from apps.core.timezones import user_timezone, user_today
+
 from .models import StudyPlan, StudySession
 
 logger = logging.getLogger(__name__)
@@ -67,9 +69,14 @@ class DoneWork:
     order: int = 0
 
 
-def local_today() -> dt.date:
-    """Today in the site time zone (patched in tests to freeze the date)."""
-    return timezone.localdate()
+def local_today(user=None) -> dt.date:
+    """Today for ``user`` in their own time zone (site zone without a user).
+
+    Patched in tests to freeze the date.
+    """
+    if user is None:
+        return timezone.localdate()
+    return user_today(user)
 
 
 def split_minutes(total: int) -> list[int]:
@@ -236,12 +243,12 @@ class PlanExpired(Exception):
 def sync_exam_date(plan: StudyPlan) -> None:
     """Follow the linked exam deadline if it was moved."""
     if plan.exam_id and plan.exam is not None:
-        plan.exam_date = timezone.localtime(plan.exam.due_at).date()
+        plan.exam_date = timezone.localtime(plan.exam.due_at, user_timezone(plan.user)).date()
 
 
 def regenerate_plan(plan: StudyPlan, today: dt.date | None = None) -> list[StudySession]:
     """Replace the plan's open sessions from ``today`` on; keep finished ones."""
-    today = today or local_today()
+    today = today or local_today(plan.user)
     sync_exam_date(plan)
     if plan.exam_date < today:
         raise PlanExpired("The exam date has passed.")

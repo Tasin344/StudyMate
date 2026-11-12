@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db import models
@@ -58,10 +58,9 @@ class NotificationPreference(models.Model):
     @property
     def tzinfo(self) -> ZoneInfo:
         """The user's zone; an unknown name falls back to the site zone."""
-        try:
-            return ZoneInfo(self.timezone or settings.TIME_ZONE)
-        except (ZoneInfoNotFoundError, ValueError):
-            return ZoneInfo(settings.TIME_ZONE)
+        from apps.core.timezones import zone_or_site
+
+        return zone_or_site(self.timezone)
 
     @property
     def has_quiet_hours(self) -> bool:

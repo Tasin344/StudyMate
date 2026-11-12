@@ -4,6 +4,7 @@ from __future__ import annotations
 from django.utils import timezone
 from rest_framework import serializers
 
+from apps.core.timezones import user_timezone
 from apps.courses.models import Course
 
 from .models import Deadline, PersonalTask, StudyPlan, StudySession
@@ -148,10 +149,13 @@ class StudyPlanSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id", "created_at", "updated_at"]
 
+    def _user(self):
+        return getattr(self.context.get("request"), "user", None)
+
     def _today(self):
         from . import study_plan
 
-        return study_plan.local_today()
+        return study_plan.local_today(self._user())
 
     def get_days_left(self, obj) -> int:
         return max(0, (obj.exam_date - self._today()).days)
@@ -177,7 +181,7 @@ class StudyPlanSerializer(serializers.ModelSerializer):
         exam = attrs.get("exam", getattr(instance, "exam", None))
         if exam is not None and (instance is None or "exam" in attrs):
             attrs.setdefault("title", exam.title[:200])
-            attrs.setdefault("exam_date", timezone.localtime(exam.due_at).date())
+            attrs.setdefault("exam_date", timezone.localtime(exam.due_at, user_timezone(self._user())).date())
             if "course" not in attrs and exam.course_id:
                 attrs["course"] = exam.course
         title = attrs.get("title", getattr(instance, "title", ""))

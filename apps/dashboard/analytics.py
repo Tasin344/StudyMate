@@ -148,25 +148,25 @@ def topic_mastery_for(user, course=None) -> list[dict]:
 
 def activity_series(user, days: int = 30) -> list[dict]:
     """Daily activity counts for the last ``days`` days."""
-    today = timezone.localdate()
+    from apps.core.timezones import user_timezone
+
+    zone = user_timezone(user)  # the student's own days, as the SPA shows them
+    today = timezone.localdate(timezone=zone)
     first_day = today - timedelta(days=days - 1)
 
     # The window starts at midnight of the oldest day *in the bucketing
     # timezone*.  A plain ``timezone.now() - timedelta(days=...)`` is a UTC
     # instant, so it falls some hours into the previous local day and the
     # oldest bucket would miss the events from the start of that day.
-    since = timezone.make_aware(
-        datetime.combine(first_day, time.min),
-        timezone.get_current_timezone(),
-    )
+    since = timezone.make_aware(datetime.combine(first_day, time.min), zone)
     events = UsageEvent.objects.filter(user=user, created_at__gte=since)
 
     by_day: dict[str, int] = defaultdict(int)
     for created_at in events.values_list("created_at", flat=True):
-        # ``localtime`` converts to Django's ``TIME_ZONE``; a bare
+        # ``localtime(..., zone)`` converts to the student's zone; a bare
         # ``astimezone()`` would use the operating system's zone instead and
         # could file an event under the wrong day.
-        by_day[timezone.localtime(created_at).strftime("%Y-%m-%d")] += 1
+        by_day[timezone.localtime(created_at, zone).strftime("%Y-%m-%d")] += 1
 
     series = []
     for offset in range(days - 1, -1, -1):

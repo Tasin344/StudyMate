@@ -44,6 +44,15 @@ def apply(ns: dict) -> None:
     # -- offline flashcard review -----------------------------------------
     #: Most queued offline reviews accepted in one sync request.
     ns["OFFLINE_REVIEW_SYNC_MAX"] = env_int("OFFLINE_REVIEW_SYNC_MAX", 200)
+    #: Days a review receipt (offline replay id) is kept; pruned daily.
+    ns["REVIEW_RECEIPT_RETENTION_DAYS"] = max(1, env_int("REVIEW_RECEIPT_RETENTION_DAYS", 30))
+
+    from celery.schedules import crontab
+
+    ns.setdefault("CELERY_BEAT_SCHEDULE", {})["quizzes-prune-review-receipts"] = {
+        "task": "quizzes.prune_review_receipts",
+        "schedule": crontab(hour=3, minute=45),
+    }
 
     ns["REST_FRAMEWORK"]["DEFAULT_THROTTLE_RATES"].update(
         {

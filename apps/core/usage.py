@@ -20,7 +20,7 @@ import math
 import threading
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import datetime, time, timedelta
+from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Iterable
 
@@ -307,13 +307,12 @@ def record_unattributed_usage(user, calls: Iterable[ModelCall], *, description: 
 # ---------------------------------------------------------------------------
 # Aggregates
 # ---------------------------------------------------------------------------
-def day_window(now: datetime | None = None) -> tuple[datetime, datetime]:
-    """Start and end of the current day in the site ``TIME_ZONE``."""
-    tz = timezone.get_default_timezone()
-    local = timezone.localtime(now or timezone.now(), tz)
-    start = datetime.combine(local.date(), time.min, tzinfo=tz)
-    end = datetime.combine(local.date() + timedelta(days=1), time.min, tzinfo=tz)
-    return start, end
+def day_window(now: datetime | None = None, tz=None) -> tuple[datetime, datetime]:
+    """Start and end of the current day in ``tz`` (default: the site ``TIME_ZONE``)."""
+    from .timezones import day_bounds
+
+    tz = tz or timezone.get_default_timezone()
+    return day_bounds(timezone.localtime(now or timezone.now(), tz).date(), tz)
 
 
 def _ai_totals(queryset) -> dict:
@@ -361,17 +360,19 @@ def platform_ai_cost(since: datetime | None = None) -> Decimal:
 class QuotaExceeded(Exception):
     """Raised before a model call that the user's daily quota does not allow."""
 
-    def __init__(self, kind: str, limit, used, resets_at: datetime):
+    def __init__(self, kind: str, limit, used, resets_at: datetime, tz=None):
         self.kind = kind
         self.limit = limit
         self.used = used
         self.resets_at = resets_at
+        #: The user's zone; the reset time is shown on their clock.
+        self.tz = tz or timezone.get_default_timezone()
         super().__init__(self.message)
 
     @property
     def message(self) -> str:
-        when = timezone.localtime(self.resets_at).strftime("%H:%M")
-        zone = settings.TIME_ZONE
+        when = timezone.localtime(self.resets_at, self.tz).strftime("%H:%M")
+        zone = getattr(self.tz, "key", None) or str(self.tz)
         if self.kind == "questions":
             what = f"You've used all {self.limit} tutor questions for today."
         elif self.kind == "generations":
@@ -416,19 +417,25 @@ class QuotaStatus:
     generations_limit: int
     cost_used: Decimal
     cost_limit: Decimal
+    #: The user's zone, which decides when their day (and quota) starts.
+    tz: object = None
+
+    @property
+    def zone_name(self) -> str:
+        return getattr(self.tz, "key", None) or settings.TIME_ZONE
 
     def exceeded(self, kind: str) -> QuotaExceeded | None:
         """The quota that blocks a ``kind`` request, or None when it may run."""
         if self.exempt:
             return None
         if kind == QUESTION and self.questions_used >= self.questions_limit:
-            return QuotaExceeded("questions", self.questions_limit, self.questions_used, self.resets_at)
+            return QuotaExceeded("questions", self.questions_limit, self.questions_used, self.resets_at, self.tz)
         if kind == GENERATION and self.generations_used >= self.generations_limit:
             return QuotaExceeded(
-                "generations", self.generations_limit, self.generations_used, self.resets_at
+                "generations", self.generations_limit, self.generations_used, self.resets_at, self.tz
             )
         if self.cost_used >= self.cost_limit:
-            return QuotaExceeded("cost", self.cost_limit, self.cost_used, self.resets_at)
+            return QuotaExceeded("cost", self.cost_limit, self.cost_used, self.resets_at, self.tz)
         return None
 
     def as_dict(self) -> dict:
@@ -440,7 +447,7 @@ class QuotaStatus:
             "has_override": self.has_override,
             "since": self.since.isoformat(),
             "resets_at": self.resets_at.isoformat(),
-            "timezone": settings.TIME_ZONE,
+            "timezone": self.zone_name,
             "questions": _counter(self.questions_used, self.questions_limit),
             "generations": _counter(self.generations_used, self.generations_limit),
             "cost_usd": {
@@ -459,7 +466,10 @@ def get_quota_status(user, now: datetime | None = None) -> QuotaStatus:
     """Today's usage and limits for ``user``."""
     from .models import AIQuotaOverride, UsageEvent
 
-    start, end = day_window(now)
+    from .timezones import user_timezone
+
+    zone = user_timezone(user)
+    start, end = day_window(now, zone)
     override = AIQuotaOverride.objects.filter(user=user).first()
     since = start
     if override is not None and override.reset_at and override.reset_at > since:
@@ -486,6 +496,7 @@ def get_quota_status(user, now: datetime | None = None) -> QuotaStatus:
         generations_limit=int(_limit("daily_generation_limit", settings.AI_DAILY_GENERATION_LIMIT)),
         cost_used=totals["cost"] or _ZERO,
         cost_limit=Decimal(str(_limit("daily_cost_limit_usd", settings.AI_DAILY_COST_LIMIT_USD))),
+        tz=zone,
     )
 
 

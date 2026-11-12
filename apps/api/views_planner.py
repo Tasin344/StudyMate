@@ -244,7 +244,7 @@ SCHEDULE_FIELDS = ("exam", "exam_date", "start_date", "daily_minutes", "course")
 
 def _regenerate(plan: StudyPlan) -> None:
     try:
-        study_plan.regenerate_plan(plan, today=study_plan.local_today())
+        study_plan.regenerate_plan(plan, today=study_plan.local_today(plan.user))
     except study_plan.PlanExpired as exc:
         raise serializers.ValidationError({"exam_date": str(exc)}) from exc
 
@@ -301,7 +301,7 @@ class StudyPlanViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["get"])
     def today(self, request):
-        today = study_plan.local_today()
+        today = study_plan.local_today(request.user)
         sessions = (
             StudySession.objects.filter(plan__user=request.user, date=today, plan__exam_date__gte=today)
             .select_related("plan", "course")
