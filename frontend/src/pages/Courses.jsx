@@ -6,6 +6,8 @@ import { CourseCard } from './Dashboard';
 import { ClipUrlModal, DocumentUploadModal, YouTubeClipModal } from './Library';
 import { CourseTutor } from './Tutor';
 import { ShortAnswerField, ShortAnswerResult, TYPE_LABEL, TrueFalseChoice, isAnswered, toneStyles } from '../learning/questions';
+import { PracticeMistakesButton } from '../learning/practice';
+import { ShareModal } from '../learning/sharing';
 
 // ─── Courses ───────────────────────────────────────────────────────────────────
 export function CourseCreateModal({ onClose, onCreated }) {
@@ -65,7 +67,7 @@ export function DocumentRow({ d, showCourse, onRemove, index = 0 }) {
     );
 }
 
-export function QuizCard({ q, onStart, onRemove, showCourse, index = 0 }) {
+export function QuizCard({ q, onStart, onRemove, onShare, showCourse, index = 0 }) {
     const best = q.best_score;
     const tone = best >= 80 ? 'emerald' : best >= 50 ? 'accent' : 'rose';
     return (
@@ -82,6 +84,7 @@ export function QuizCard({ q, onStart, onRemove, showCourse, index = 0 }) {
                     <h3 className="font-display text-lg font-semibold leading-snug">{q.title}</h3>
                     <p className="text-xs text-ink-muted mt-1">{[showCourse && q.course_code, plural(q.question_count || 0, 'question'), cap(q.difficulty), fmtDate(q.created_at)].filter(Boolean).join(' · ')}</p>
                 </div>
+                {onShare && <button onClick={() => onShare(q)} aria-label={`Share quiz ${q.title}`} className={ICON_BTN + ' hover-reveal'}><i className="bi bi-share" /></button>}
                 {onRemove && <button onClick={() => onRemove(q)} aria-label={`Delete quiz ${q.title}`} className={ICON_BTN_DANGER + ' hover-reveal'}><i className="bi bi-trash3" /></button>}
             </div>
             <button onClick={() => onStart(q)} className={btn(best != null ? 'subtle' : 'primary', 'sm') + ' self-start'}>
@@ -244,6 +247,7 @@ export function CourseDetailPage({ courseId }) {
     const [activeQuizId, setActiveQuizId] = useState(null);
     const [generating, setGenerating] = useState(false);
     const [modal, setModal] = useState(null);
+    const [sharing, setSharing] = useState(null);
     const mountedRef = useRef(true);
 
     const loadQuizzes = useCallback(() => getAll('/quizzes/?course=' + courseId).then(q => { if (mountedRef.current) setQuizzes(q); }).catch(() => {}), [courseId]);
@@ -341,9 +345,18 @@ export function CourseDetailPage({ courseId }) {
                             <EmptyState icon="bi-patch-question" title="No quizzes yet" desc="Generate a quiz from this course's material and take it right here."
                                         action={<button onClick={generateQuiz} disabled={generating} className={btn('ai')}><i className="bi bi-stars" />Generate quiz</button>} />
                         ) : (
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 stagger">
-                                {quizzes.map((q, i) => <QuizCard key={q.id} q={q} index={i} onStart={x => setActiveQuizId(x.id)} onRemove={removeQuiz} />)}
-                            </div>
+                            <>
+                                {quizzes.some(q => q.best_score != null) && (
+                                    <div className="glass rounded-2xl p-4 mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                        <p className="text-sm text-ink-muted"><span className="text-ink font-medium">Missed a few?</span> Retry the questions you got wrong in {course.code}, newest first.</p>
+                                        <PracticeMistakesButton courseId={courseId} size="sm" className="self-start sm:self-auto shrink-0"
+                                                                onCreated={q => { setQuizzes(prev => [q, ...prev]); setActiveQuizId(q.id); }} />
+                                    </div>
+                                )}
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 stagger">
+                                    {quizzes.map((q, i) => <QuizCard key={q.id} q={q} index={i} onStart={x => setActiveQuizId(x.id)} onRemove={removeQuiz} onShare={setSharing} />)}
+                                </div>
+                            </>
                         ))}
                         {tab === 'tutor' && <CourseTutor courseId={courseId} courseCode={course.code} className="h-[70vh] min-h-[420px]" />}
                     </div>
@@ -354,6 +367,7 @@ export function CourseDetailPage({ courseId }) {
             {modal === 'upload' && <DocumentUploadModal courses={[course]} onClose={() => setModal(null)} onUploaded={handleAdded} />}
             {modal === 'clip' && <ClipUrlModal courses={[course]} onClose={() => setModal(null)} onUploaded={handleAdded} />}
             {modal === 'youtube' && <YouTubeClipModal courses={[course]} onClose={() => setModal(null)} onUploaded={handleAdded} />}
+            {sharing && <ShareModal kind="quiz" id={sharing.id} title={sharing.title} onClose={() => setSharing(null)} />}
         </div>
     );
 }

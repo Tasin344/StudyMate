@@ -193,6 +193,31 @@ class InfraSettingsTests(SimpleTestCase):
         )
         self.assertEqual(sorted(read - documented), [])
 
+    def test_secret_key_fallbacks_come_from_the_environment(self):
+        from studymate.settings_parts import infra
+
+        ns = _settings_namespace()
+        with mock.patch.dict(os.environ, {"DJANGO_SECRET_KEY_FALLBACKS": " old-key-1 , ,old-key-2 "}):
+            infra.apply(ns)
+        self.assertEqual(ns["SECRET_KEY_FALLBACKS"], ["old-key-1", "old-key-2"])
+        with mock.patch.dict(os.environ, {"DJANGO_SECRET_KEY_FALLBACKS": ""}):
+            infra.apply(ns)
+        self.assertEqual(ns["SECRET_KEY_FALLBACKS"], [])
+
+    def test_hsts_preload_reminder_is_silenced_only_while_preload_is_off(self):
+        from studymate.settings_parts import infra
+
+        ns = _settings_namespace()
+        ns["SECURE_HSTS_PRELOAD"] = False
+        infra.apply(ns)
+        infra.apply(ns)
+        self.assertEqual(ns["SILENCED_SYSTEM_CHECKS"].count("security.W021"), 1)
+        ns = _settings_namespace()
+        ns["SECURE_HSTS_PRELOAD"] = True
+        ns["SILENCED_SYSTEM_CHECKS"] = []
+        infra.apply(ns)
+        self.assertNotIn("security.W021", ns["SILENCED_SYSTEM_CHECKS"])
+
 
 class SentrySetupTests(SimpleTestCase):
     def test_init_gets_release_environment_integrations_and_no_pii(self):

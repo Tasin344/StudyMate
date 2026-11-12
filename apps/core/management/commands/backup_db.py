@@ -1,4 +1,9 @@
-"""Management command: back up the database to a timestamped file."""
+"""Management command: portable JSON export of the database.
+
+For real backups (SQL dump + uploads + media + vector store, checksums,
+retention, restore) use ``backup_all`` / ``restore_all``; ``--format sql``
+runs ``backup_all``.
+"""
 from __future__ import annotations
 
 import os
@@ -9,7 +14,10 @@ from django.core.management.base import BaseCommand
 
 
 class Command(BaseCommand):
-    help = "Dump the database to a timestamped SQL/JSON file in backups/."
+    help = (
+        "Export the database as a timestamped JSON fixture in backups/ (portable across "
+        "database vendors). --format sql runs backup_all (the full backup)."
+    )
 
     def add_arguments(self, parser):
         parser.add_argument("--dir", default="backups", help="Output directory.")
@@ -27,4 +35,6 @@ class Command(BaseCommand):
                 call_command("dumpdata", stdout=fh, indent=2)
             self.stdout.write(self.style.SUCCESS(f"Wrote {path}"))
         else:
-            self.stdout.write(self.style.WARNING("SQL dump: use mysqldump/pg_dump directly."))
+            from django.core.management import call_command
+
+            call_command("backup_all", stdout=self.stdout, stderr=self.stderr)

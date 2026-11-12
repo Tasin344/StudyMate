@@ -338,7 +338,7 @@ class MessageSerializer(serializers.ModelSerializer):
             "created_at",
         )
 
-    def get_feedback(self, obj):
+    def get_feedback(self, obj) -> dict | None:
         feedback = getattr(obj, "feedback", None)
         if feedback is None:
             return None

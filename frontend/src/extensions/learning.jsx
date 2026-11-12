@@ -6,7 +6,10 @@
 //   globals:     [Component]  rendered once inside the signed-in app (receives { user, setUser })
 //   init():      optional, called once before the first render
 import React, { Suspense, lazy } from 'react';
-import { LoadingSkeleton, NotFoundPage } from '../components/ui';
+import { LoadingSkeleton, NotFoundPage, plural, ui } from '../components/ui';
+import { OfflineReviewSync } from '../learning/offlineReview';
+import { PendingShareRedirect, SharedPage } from '../learning/sharing';
+import { GroupDetailPage, GroupsPage } from '../learning/groups';
 
 // pdf.js is large: load the reader only when a document is opened.
 const ReaderPage = lazy(() => import('../learning/Reader').then(m => ({ default: m.ReaderPage })));
@@ -15,8 +18,29 @@ export const routes = [
     { path: 'read', render: ({ seg }) => (seg[1]
         ? <Suspense fallback={<LoadingSkeleton />}><ReaderPage key={seg[1]} docId={seg[1]} /></Suspense>
         : <NotFoundPage />) },
+    // Public: the preview works signed out; signing in returns here to import.
+    { path: 'shared', public: true, render: ({ seg, user }) => (seg[1] ? <SharedPage key={seg[1]} token={seg[1]} user={user} /> : <NotFoundPage />) },
+    { path: 'groups', render: ({ seg }) => (seg[1] ? <GroupDetailPage key={seg[1]} groupId={seg[1]} /> : <GroupsPage />) },
 ];
-export const nav = [];
+export const nav = [{ path: '#/groups', icon: 'bi-people', label: 'Study groups' }];
 export const headerItems = [];
-export const globals = [];
-export function init() {}
+const announceSynced = (n) => ui.toast(`Synced ${plural(n, 'offline review')}.`, 'success');
+function OfflineReviewGlobal({ user }) { return <OfflineReviewSync user={user} notifySynced={announceSynced} />; }
+export const globals = [OfflineReviewGlobal, PendingShareRedirect];
+// lib/api.js sends every 401 to #/login, and a signed-out visitor's first
+// request (the auth probe) answers 401.  A share link must stay on its public
+// preview, so that one redirect right after loading is undone (the same guard
+// the account and unsubscribe pages use).
+export function init() {
+    const initial = window.location.hash;
+    if (initial.replace(/^#\/?/, '').split(/[/?]/)[0] !== 'shared') return;
+    const loadedAt = Date.now();
+    const onChange = () => {
+        window.removeEventListener('hashchange', onChange);
+        if (window.location.hash === '#/login' && Date.now() - loadedAt < 15000) {
+            window.history.replaceState(null, '', initial);
+            window.dispatchEvent(new HashChangeEvent('hashchange'));
+        }
+    };
+    window.addEventListener('hashchange', onChange);
+}

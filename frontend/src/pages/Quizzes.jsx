@@ -1,7 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { AnimatedBar, CountUp, EYEBROW, EmptyState, FilterChips, H1, LoadingSkeleton, ProgressRing, btn, plural, ui } from '../components/ui';
+import { AnimatedBar, CountUp, EYEBROW, EmptyState, FilterChips, H1, ICON_BTN, LoadingSkeleton, ProgressRing, btn, plural, ui } from '../components/ui';
 import { API, getAll, listOf } from '../lib/api';
 import { QuizCard, QuizRunner } from './Courses';
+import {
+    OfflineChip, cacheDecks, cacheDueCards, cachedDecks, cachedDueCards, enqueueReview, forgetCard,
+    isNetworkError, isSyncing, newReviewId, subscribe, useOnline,
+} from '../learning/offlineReview';
+import { PracticeMistakesButton } from '../learning/practice';
+import { ShareModal } from '../learning/sharing';
 
 // ─── Quizzes ───────────────────────────────────────────────────────────────────
 export function QuizzesPage({ quizId }) {
@@ -9,6 +15,7 @@ export function QuizzesPage({ quizId }) {
     const [loading, setLoading] = useState(true);
     const [filter, setFilter] = useState('all');
     const [query, setQuery] = useState('');
+    const [sharing, setSharing] = useState(null);
 
     useEffect(() => {
         if (quizId) return undefined;
@@ -32,6 +39,8 @@ export function QuizzesPage({ quizId }) {
     const groups = codes.filter(c => filter === 'all' || c === filter).map(code => ({ code, items: shown.filter(q => q.course_code === code) })).filter(g => g.items.length);
     const attempted = quizzes.filter(q => q.best_score != null);
     const avgBest = attempted.length ? attempted.reduce((s, q) => s + Number(q.best_score), 0) / attempted.length : 0;
+    // With a course chip selected, practise that course's mistakes; otherwise the latest ones.
+    const filterCourseId = filter === 'all' ? null : (quizzes.find(q => q.course_code === filter) || {}).course;
 
     return (
         <div className="space-y-6">
@@ -41,7 +50,10 @@ export function QuizzesPage({ quizId }) {
                     <h1 className={H1}>Test yourself</h1>
                     <p className="text-ink-muted mt-2">{plural(quizzes.length, 'quiz', 'quizzes')} · {attempted.length} attempted{attempted.length ? ` · ${Math.round(avgBest)}% average best score` : ''}</p>
                 </div>
-                <a href="#/review" className={btn('ghost')}><i className="bi bi-layers" />Flashcard review</a>
+                <div className="flex flex-wrap gap-2">
+                    {attempted.length > 0 && <PracticeMistakesButton courseId={filterCourseId} onCreated={q => { window.location.hash = '#/quizzes/' + q.id; }} />}
+                    <a href="#/review" className={btn('ghost')}><i className="bi bi-layers" />Flashcard review</a>
+                </div>
             </header>
             {quizzes.length === 0 ? (
                 <EmptyState icon="bi-patch-question" title="No quizzes yet" desc="Open a course and press Generate quiz. Quizzes are built from your material."
@@ -64,12 +76,13 @@ export function QuizzesPage({ quizId }) {
                                 <span className="text-xs text-ink-muted">{plural(g.items.length, 'quiz', 'quizzes')}</span>
                             </h2>
                             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 stagger">
-                                {g.items.map((q, i) => <QuizCard key={q.id} q={q} index={i} onRemove={removeQuiz} onStart={x => { window.location.hash = '#/quizzes/' + x.id; }} />)}
+                                {g.items.map((q, i) => <QuizCard key={q.id} q={q} index={i} onRemove={removeQuiz} onShare={setSharing} onStart={x => { window.location.hash = '#/quizzes/' + x.id; }} />)}
                             </div>
                         </section>
                     ))}
                 </>
             )}
+            {sharing && <ShareModal kind="quiz" id={sharing.id} title={sharing.title} onClose={() => setSharing(null)} />}
         </div>
     );
 }
@@ -82,33 +95,70 @@ export const RATINGS = [
     { quality: 5, label: 'Easy', hint: 'Instant', cls: 'bg-violet/10 text-violet border-violet/25 hover:bg-violet/20' },
 ];
 
+// Due cards of a deck, kept on the device for offline review.
+const fetchDueCards = (deck) => API.get(`/decks/${deck.id}/due/`).then((cards) => {
+    const list = listOf(cards);
+    cacheDueCards(deck.id, list);
+    return list;
+});
+
 export function DailyReviewPage() {
     const [decks, setDecks] = useState(null);
-    const [run, setRun] = useState(null); // { cards, index, flipped, reviewed, again, busy }
+    const [fromCache, setFromCache] = useState(false);
+    const [run, setRun] = useState(null); // { cards, index, flipped, reviewed, again, queued, busy }
     const [starting, setStarting] = useState(false);
+    const [sharing, setSharing] = useState(null);
+    const online = useOnline();
+    const runRef = React.useRef(null);
+    runRef.current = run;
 
-    const loadDecks = () => getAll('/decks/').then(setDecks).catch(() => setDecks([]));
+    const loadDecks = () => getAll('/decks/').then((list) => {
+        setDecks(list); setFromCache(false); cacheDecks(list);
+        // Keep the due cards on this device so a review can continue offline.
+        list.filter(d => (d.due_count || 0) > 0).slice(0, 20).forEach(d => fetchDueCards(d).catch(() => {}));
+    }).catch((e) => {
+        const cached = isNetworkError(e) ? cachedDecks() : null;
+        setDecks(cached || []); setFromCache(!!cached);
+        if (!isNetworkError(e)) ui.toast(e.message, 'error');
+    });
     useEffect(() => { loadDecks(); }, []);
+    // Back online (or the queue just synced): refresh the counts when no session is running.
+    useEffect(() => subscribe(() => { if (navigator.onLine && !isSyncing() && !runRef.current) loadDecks(); }), []);
+    useEffect(() => { if (online && fromCache && !run) loadDecks(); }, [online]);
 
     const start = async (list) => {
         setStarting(true);
         try {
             const due = list.filter(d => (d.due_count || 0) > 0);
-            const batches = await Promise.all(due.map(d => API.get(`/decks/${d.id}/due/`)
-                .then(cards => listOf(cards).map(c => ({ ...c, deckTitle: d.title, courseCode: d.course_code }))).catch(() => [])));
+            const batches = await Promise.all(due.map(d => (navigator.onLine === false ? Promise.reject(new TypeError('offline')) : fetchDueCards(d))
+                .catch((e) => (isNetworkError(e) ? cachedDueCards(d.id) : []))
+                .then(cards => cards.map(c => ({ ...c, deckTitle: d.title, courseCode: d.course_code })))));
             const cards = [].concat(...batches).slice(0, 50);
-            if (!cards.length) { ui.toast('No cards are due right now.', 'info'); return; }
-            setRun({ cards, index: 0, flipped: false, reviewed: 0, again: 0, busy: false });
+            if (!cards.length) { ui.toast(navigator.onLine === false ? 'No due cards are saved on this device.' : 'No cards are due right now.', 'info'); return; }
+            setRun({ cards, index: 0, flipped: false, reviewed: 0, again: 0, queued: 0, busy: false });
         } finally { setStarting(false); }
     };
 
     const rate = async (quality) => {
         if (!run || run.busy || !run.flipped) return;
         const card = run.cards[run.index];
+        const review = { clientReviewId: newReviewId(), deck: card.deck, card: card.id, quality, reviewedAt: new Date().toISOString() };
+        let queued = false;
         setRun(r => ({ ...r, busy: true }));
-        try { await API.post(`/decks/${card.deck}/review/`, { card: card.id, quality }); }
-        catch (e) { ui.toast(e.message, 'error'); setRun(r => ({ ...r, busy: false })); return; }
-        setRun(r => ({ ...r, index: r.index + 1, flipped: false, busy: false, reviewed: r.reviewed + 1, again: r.again + (quality < 3 ? 1 : 0) }));
+        try {
+            if (navigator.onLine === false) throw new TypeError('offline');
+            await API.post(`/decks/${card.deck}/review/`, { card: card.id, quality, client_review_id: review.clientReviewId, reviewed_at: review.reviewedAt });
+        } catch (e) {
+            // No connection: keep the rating on this device and sync it later (same id, so never applied twice).
+            queued = isNetworkError(e) && enqueueReview(review);
+            if (!queued) {
+                ui.toast(isNetworkError(e) ? 'Too many reviews are waiting to sync on this device.' : e.message, 'error');
+                setRun(r => ({ ...r, busy: false }));
+                return;
+            }
+        }
+        forgetCard(card.deck, card.id);
+        setRun(r => ({ ...r, index: r.index + 1, flipped: false, busy: false, reviewed: r.reviewed + 1, queued: r.queued + (queued ? 1 : 0), again: r.again + (quality < 3 ? 1 : 0) }));
     };
 
     useEffect(() => {
@@ -133,6 +183,8 @@ export function DailyReviewPage() {
                 </ProgressRing>
                 <h1 className="font-display text-3xl font-semibold mt-6">Session complete</h1>
                 <p className="text-ink-muted mt-2">You reviewed <span className="text-ink font-semibold"><CountUp value={run.reviewed} /></span> {run.reviewed === 1 ? 'card' : 'cards'}{run.again ? `, ${run.again} to see again soon` : ''}.</p>
+                {run.queued > 0 && <p className="text-sm text-ink-muted mt-2"><i className="bi bi-cloud-arrow-up mr-1" aria-hidden="true" />{plural(run.queued, 'rating')} saved on this device. {run.queued === 1 ? 'It syncs' : 'They sync'} when you're back online.</p>}
+                <div className="mt-3"><OfflineChip /></div>
                 <div className="flex gap-3 mt-6">
                     <a href="#/" className={btn('ghost')}>Dashboard</a>
                     <button onClick={() => { setRun(null); loadDecks(); }} className={btn('primary')}>Back to decks</button>
@@ -147,7 +199,7 @@ export function DailyReviewPage() {
             <div className="max-w-2xl mx-auto space-y-5">
                 <div className="flex items-center justify-between gap-4">
                     <button onClick={() => { setRun(null); loadDecks(); }} className="text-sm text-ink-muted hover:text-ink inline-flex items-center gap-2"><i className="bi bi-x-lg" />End session</button>
-                    <span className="text-sm text-ink-muted tabular-nums" aria-live="polite">{run.index + 1} / {run.cards.length}</span>
+                    <span className="flex items-center gap-3"><OfflineChip /><span className="text-sm text-ink-muted tabular-nums" aria-live="polite">{run.index + 1} / {run.cards.length}</span></span>
                 </div>
                 <AnimatedBar value={(run.index / run.cards.length) * 100} tone="violet" />
                 <div className="flip-scene">
@@ -190,23 +242,30 @@ export function DailyReviewPage() {
                     <p className="text-violet font-mono text-xs uppercase tracking-widest mb-2">Spaced repetition</p>
                     <h1 className={H1}>Flashcard review</h1>
                     <p className="text-ink-muted mt-2">{totalDue ? `${plural(totalDue, 'card')} due across ${plural(withDue.length, 'deck')}` : 'Nothing due. Come back tomorrow.'}</p>
+                    {(fromCache || !online) && <p className="text-xs text-ink-muted mt-2"><i className="bi bi-phone mr-1" aria-hidden="true" />Showing the cards saved on this device. Your ratings sync when you're back online.</p>}
+                    <div className="mt-3 empty:hidden"><OfflineChip /></div>
                 </div>
                 <button onClick={() => start(decks)} disabled={!totalDue || starting} className={btn('primary')}>
                     {starting ? <span className="spinner" aria-hidden="true" /> : <i className="bi bi-play-fill" />}Review all due
                 </button>
             </header>
             {decks.length === 0 ? (
-                <EmptyState icon="bi-layers" title="No flashcard decks" desc="Decks are generated from your course material." action={<a href="#/courses" className={btn('primary')}>Go to courses</a>} />
+                !online
+                    ? <EmptyState icon="bi-wifi-off" title="You're offline" desc="Open Flashcard review once while online and your due cards stay on this device for offline review." />
+                    : <EmptyState icon="bi-layers" title="No flashcard decks" desc="Decks are generated from your course material." action={<a href="#/courses" className={btn('primary')}>Go to courses</a>} />
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 stagger">
                     {decks.map((d, i) => {
                         const due = d.due_count || 0;
                         const total = d.card_count || 0;
                         return (
-                            <div key={d.id} style={{ '--i': i }} className="glass rounded-3xl p-5 flex flex-col gap-4">
-                                <div>
-                                    <p className="font-mono text-xs text-accent">{d.course_code}</p>
-                                    <h3 className="font-display text-lg font-semibold leading-snug">{d.title}</h3>
+                            <div key={d.id} style={{ '--i': i }} className="glass rounded-3xl p-5 flex flex-col gap-4 group">
+                                <div className="flex items-start gap-2">
+                                    <div className="flex-1 min-w-0">
+                                        <p className="font-mono text-xs text-accent">{d.course_code}</p>
+                                        <h3 className="font-display text-lg font-semibold leading-snug">{d.title}</h3>
+                                    </div>
+                                    {online && <button type="button" onClick={() => setSharing(d)} aria-label={`Share deck ${d.title}`} className={ICON_BTN + ' hover-reveal'}><i className="bi bi-share" /></button>}
                                 </div>
                                 <div>
                                     <div className="flex justify-between text-xs text-ink-muted mb-1.5"><span>{due} due</span><span>{plural(total, 'card')}</span></div>
@@ -218,6 +277,7 @@ export function DailyReviewPage() {
                     })}
                 </div>
             )}
+            {sharing && <ShareModal kind="deck" id={sharing.id} title={sharing.title} onClose={() => setSharing(null)} />}
         </div>
     );
 }

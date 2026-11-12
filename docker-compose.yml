@@ -1,29 +1,32 @@
 # StudyMate AI - production compose file.
 #
-#   cp .env.production.example .env    # then fill in the real values
+#   cp .env.production.example .env    # fill in every CHANGE-ME value + SITE_URL
 #   docker compose up -d --build
 #
-# The services:
+# Services (one image, different commands; see Dockerfile):
 #
-#   db      MySQL 8.  The only place the data is kept.
-#   redis   The cache - and therefore the rate limit counters - and the
-#           Celery broker.  Both the web container and the worker need it.
-#   web     gunicorn serving the Django application.  It runs the database
-#           migrations before it starts serving.
-#   worker  The Celery worker that extracts, chunks and embeds the uploaded
-#           documents.  The tasks it runs are "documents.process_document"
-#           and "documents.cleanup_orphan_vectors".
+#   db       MySQL 8.0 (utf8mb4).  The official image loads the time zone
+#            tables on first start, which CONVERT_TZ / per-day analytics need.
+#   redis    Cache (rate limit counters) and Celery broker.
+#   migrate  One-shot: waits for the database, applies migrations, exits.
+#            web/worker/beat start only after it completed successfully, so
+#            no two containers ever race for the migration lock.
+#   web      gunicorn serving Django + the SPA (whitenoise for static files).
+#   worker   Celery worker: document extraction, chunking, embedding, mail.
+#   beat     Celery beat: the periodic tasks (exactly one instance).
+#   backup   Runs `manage.py backup_all` every BACKUP_INTERVAL_SECONDS into
+#            the "backups" volume (retention BACKUP_KEEP_DAILY/WEEKLY).
 #
-# The web container and the worker share the vector store and the uploads
-# through named volumes: the ChromaDB collection has to be the same
-# collection for both of them, and an uploaded file has to be readable by
-# the worker that processes it.  The application guards the vector store
-# with a cross-process lock, so only one of them writes to it at a time.
+# web and worker share the vector store, the uploads and the media through
+# named volumes; the app guards the vector store with a cross-process lock.
+# Put TLS in front (nginx, Caddy, a load balancer) and set
+# DJANGO_SECURE_SSL_REDIRECT=1 / DJANGO_SECURE_HSTS_SECONDS once it serves HTTPS.
 
 name: studymate
 
 # --------------------------------------------------------------------------
-# The settings both application containers share.
+# Settings shared by every application container.  Values from .env (via
+# env_file) fill the ${...}; the ones fixed here describe the topology.
 # --------------------------------------------------------------------------
 x-app-environment: &app-environment
   # --- Django ---
@@ -31,7 +34,8 @@ x-app-environment: &app-environment
   DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is missing - copy .env.production.example to .env and fill it in}
   DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
   DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:8000}
-  # Turn this on once TLS is terminated in front of the application.
+  # Required: the public base URL; every link in an email is built from it.
+  SITE_URL: ${SITE_URL:?SITE_URL is missing - set the public base URL (e.g. https://studymate.example.com) in .env}
   DJANGO_SECURE_SSL_REDIRECT: ${DJANGO_SECURE_SSL_REDIRECT:-0}
   DJANGO_SECURE_HSTS_SECONDS: ${DJANGO_SECURE_HSTS_SECONDS:-0}
   TIME_ZONE: ${TIME_ZONE:-Asia/Dhaka}
@@ -44,14 +48,19 @@ x-app-environment: &app-environment
   DB_USER: ${DB_USER:-studymate}
   DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is missing - copy .env.production.example to .env and fill it in}
 
-  # --- Redis, the cache and the Celery broker ---
+  # --- Redis: cache and Celery broker ---
   REDIS_URL: redis://redis:6379/0
   CACHE_USE_REDIS: "1"
   CELERY_USE_BROKER: "1"
+  CELERY_TASK_ALWAYS_EAGER: "0"
 
-  # --- Vector store ---
+  # --- Storage (named volumes below) ---
   CHROMA_DIR: /app/chroma_data
   CHROMA_COLLECTION: ${CHROMA_COLLECTION:-studymate}
+  BACKUP_DIR: /app/backups
+
+  # --- Logs: one JSON object per line for the log shipper ---
+  LOG_FORMAT: ${LOG_FORMAT:-json}
 
   # --- Gunicorn ---
   GUNICORN_WORKERS: ${GUNICORN_WORKERS:-3}
@@ -60,36 +69,40 @@ x-app-environment: &app-environment
   GUNICORN_MAX_REQUESTS: ${GUNICORN_MAX_REQUESTS:-1000}
   GUNICORN_MAX_REQUESTS_JITTER: ${GUNICORN_MAX_REQUESTS_JITTER:-100}
 
-# --------------------------------------------------------------------------
-# The image and the volumes both application containers share.
-# --------------------------------------------------------------------------
 x-app-service: &app-service
   build:
     context: .
     dockerfile: Dockerfile
-  image: studymate-web:latest
+    args:
+      GIT_SHA: ${GIT_SHA:-unknown}
+  image: studymate-web:${IMAGE_TAG:-latest}
   restart: unless-stopped
   env_file:
     - .env
   environment: *app-environment
   volumes:
-    # The ChromaDB collection.  It has to be the same directory for the web
-    # container and the worker.
     - chroma_data:/app/chroma_data
-    # The uploaded study material.  It is deliberately outside MEDIA_ROOT,
-    # so it is only reachable through the authenticated download views.
+    # Uploaded study material: outside MEDIA_ROOT, served only through the
+    # authenticated download views.
     - uploads_data:/app/private_uploads
+    - media_data:/app/media
+
+# web/worker/beat wait for the one-shot migration.
+x-after-migrate: &after-migrate
+  migrate:
+    condition: service_completed_successfully
+  redis:
+    condition: service_healthy
 
 services:
-  # ------------------------------------------------------------------------
-  # MySQL
-  # ------------------------------------------------------------------------
   db:
     image: mysql:8.0
     restart: unless-stopped
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
+      # The backup service's mariadb-dump/mariadb client authenticates with
+      # the native plugin (deprecated in 8.0, still supported there).
       - --default-authentication-plugin=mysql_native_password
     environment:
       MYSQL_DATABASE: ${DB_NAME:-studymate}
@@ -99,15 +112,12 @@ services:
     volumes:
       - db_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\""]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
       interval: 10s
       timeout: 5s
       retries: 12
       start_period: 40s
 
-  # ------------------------------------------------------------------------
-  # Redis - the cache with the rate limit counters, and the Celery broker
-  # ------------------------------------------------------------------------
   redis:
     image: redis:7-alpine
     restart: unless-stopped
@@ -121,16 +131,19 @@ services:
       retries: 10
       start_period: 10s
 
-  # ------------------------------------------------------------------------
-  # The web application
-  # ------------------------------------------------------------------------
-  web:
+  migrate:
     <<: *app-service
+    command: ["migrate"]
+    restart: "no"
     depends_on:
       db:
         condition: service_healthy
-      redis:
-        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  web:
+    <<: *app-service
+    depends_on: *after-migrate
     ports:
       - "${WEB_PORT:-8000}:8000"
     healthcheck:
@@ -140,18 +153,9 @@ services:
       retries: 3
       start_period: 60s
 
-  # ------------------------------------------------------------------------
-  # The Celery worker
-  # ------------------------------------------------------------------------
   worker:
     <<: *app-service
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    # The entry point only migrates the database for the web container, so
-    # the worker does not race it for the migration lock.
+    depends_on: *after-migrate
     command: ["celery", "-A", "studymate", "worker", "--loglevel=info"]
     healthcheck:
       test: ["CMD-SHELL", "celery -A studymate inspect ping --timeout=5 | grep -q pong"]
@@ -160,12 +164,44 @@ services:
       retries: 3
       start_period: 60s
 
+  beat:
+    <<: *app-service
+    depends_on: *after-migrate
+    # Exactly one beat may run, or every periodic task fires twice.
+    command: ["celery", "-A", "studymate", "beat", "--loglevel=info", "--schedule", "/tmp/celerybeat-schedule"]
+    healthcheck:
+      disable: true
+
+  backup:
+    <<: *app-service
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command:
+      - sh
+      - -c
+      - |
+        while :; do
+          python manage.py backup_all || echo "backup_all failed (see the log above)" >&2
+          sleep "$${BACKUP_INTERVAL_SECONDS:-86400}"
+        done
+    environment:
+      <<: *app-environment
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-7}
+      BACKUP_KEEP_WEEKLY: ${BACKUP_KEEP_WEEKLY:-4}
+    volumes:
+      - chroma_data:/app/chroma_data
+      - uploads_data:/app/private_uploads
+      - media_data:/app/media
+      - backups:/app/backups
+    healthcheck:
+      disable: true
+
 volumes:
-  # The MySQL data directory.
-  db_data:
-  # The Redis append-only file.
-  redis_data:
-  # The ChromaDB vector store.
-  chroma_data:
-  # The uploaded study material.
-  uploads_data:
+  db_data:        # MySQL data directory
+  redis_data:     # Redis append-only file
+  chroma_data:    # ChromaDB vector store
+  uploads_data:   # uploaded study material (private)
+  media_data:     # avatars and other public media
+  backups:        # backup_all archives - copy them off the host!

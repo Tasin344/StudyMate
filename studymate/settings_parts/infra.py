@@ -108,3 +108,20 @@ def apply(ns: dict) -> None:
     #: and mariadb or mysql, whichever is on PATH).
     ns["BACKUP_MYSQLDUMP"] = os.getenv("BACKUP_MYSQLDUMP", "").strip()
     ns["BACKUP_MYSQL_CLIENT"] = os.getenv("BACKUP_MYSQL_CLIENT", "").strip()
+
+    # -- 4. Deployment checks -----------------------------------------------------
+    # Zero-downtime key rotation: the previous key(s) still validate sessions,
+    # password-reset and signed links while new ones are signed with the new
+    # key (docs/operations/runbook.md, "Rotate secrets").
+    ns["SECRET_KEY_FALLBACKS"] = [
+        key.strip() for key in os.getenv("DJANGO_SECRET_KEY_FALLBACKS", "").split(",") if key.strip()
+    ]
+
+    # HSTS preload is a deliberate opt-in (DJANGO_SECURE_HSTS_PRELOAD): joining
+    # the browser preload list is practically irreversible.  Silence the
+    # reminder so `check --deploy --fail-level WARNING` can gate CI.
+    if not ns.get("SECURE_HSTS_PRELOAD"):
+        silenced = list(ns.get("SILENCED_SYSTEM_CHECKS") or [])
+        if "security.W021" not in silenced:
+            silenced.append("security.W021")
+        ns["SILENCED_SYSTEM_CHECKS"] = silenced

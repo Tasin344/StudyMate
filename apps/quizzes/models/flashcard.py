@@ -1,18 +1,16 @@
-"""Flashcard models with a simple spaced-repetition schedule.
-
-The schedule is intentionally simple (SM-2 inspired but reduced): a card that
-is answered correctly moves to a longer interval, a missed card returns to the
-first interval and is queued again for the same session.
-"""
+"""Flashcard decks and cards, scheduled with SM-2 (see ``apps.quizzes.scheduling``)."""
 
 from __future__ import annotations
 
 import uuid
+from contextlib import nullcontext
 from datetime import timedelta
 
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
+
+from ..scheduling import SM2State, quality_for, sm2
 
 
 class FlashcardDeck(models.Model):
@@ -63,9 +61,6 @@ class FlashcardDeck(models.Model):
 class Flashcard(models.Model):
     """A single question/answer card."""
 
-    #: Review intervals in days, indexed by repetition count.
-    INTERVALS = (1, 2, 4, 8, 16, 32)
-
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     deck = models.ForeignKey(FlashcardDeck, on_delete=models.CASCADE, related_name="cards")
     user = models.ForeignKey(
@@ -88,12 +83,13 @@ class Flashcard(models.Model):
     repetitions = models.PositiveIntegerField(default=0)
     interval_days = models.PositiveIntegerField(default=0)
     ease_factor = models.FloatField(default=2.5)
-    stability = models.FloatField(default=0.0)
-    difficulty = models.FloatField(default=0.0)
     lapses = models.PositiveIntegerField(default=0)
     last_reviewed_at = models.DateTimeField(null=True, blank=True)
     next_review_at = models.DateTimeField(default=timezone.now)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    #: Fields a review changes.
+    SCHEDULE_FIELDS = ("repetitions", "interval_days", "ease_factor", "lapses", "last_reviewed_at", "next_review_at")
 
     class Meta:
         ordering = ["created_at"]
@@ -103,199 +99,38 @@ class Flashcard(models.Model):
         return self.front[:60]
 
     # -- spaced repetition ---------------------------------------------
-    def schedule(self, was_correct=None, rating=None, quality=None, q=None, quality_score=None, **kwargs) -> None:
-        """Update the card's schedule after a review.
+    def schedule(self, was_correct=None, *, rating=None, quality=None, now=None) -> None:
+        """Apply one review (SM-2): a quality grade (0-5), a rating or a plain right/wrong."""
+        self.schedule_sm2(quality_for(quality=quality, rating=rating, was_correct=was_correct), now=now)
 
-        Supports the legacy boolean (``was_correct``), FSRS ratings
-        (``rating`` in again/hard/good/easy) and SM-2 quality grades
-        (``quality`` / ``q`` in 0..5).  A bare integer positional argument is
-        treated as an SM-2 quality grade.
+    def schedule_sm2(self, quality, now=None) -> None:
+        """Apply SM-2 with a quality grade (0-5), reviewed at ``now``.
+
+        A saved card is updated under a row lock, so two concurrent reviews
+        cannot both start from the same prior state.
         """
-        # Resolve a quality grade from positional/keyword input.
-        if quality is None:
-            quality = q if q is not None else quality_score
-        if quality is None and isinstance(was_correct, int) and not isinstance(was_correct, bool):
-            quality = was_correct
-            was_correct = None
-        # also accept quality passed via kwargs under other names
-        if quality is None:
-            for key in ("quality_level", "grade", "score"):
-                if key in kwargs:
-                    quality = kwargs.pop(key)
-                    break
-
-        if quality is not None:
-            self.schedule_sm2(quality)
-            return
-
-        from ..scheduling import FSRSScheduler, Rating, rating_from_bool
-
-        if rating is None:
-            rating = rating_from_bool(bool(was_correct))
-        elif isinstance(rating, str):
-            rating = Rating(rating)
-        now = timezone.now()
-
-        from contextlib import nullcontext
-
-        from django.db import transaction
-
-        from ..scheduling import CardState
-
-        # Acquire the row lock when the card is already persisted so two
-        # concurrent reviews cannot both base their update on the same
-        # prior state.
-        if self.pk is None:
-            ctx = nullcontext()
-        else:
-            ctx = transaction.atomic()
-
-        with ctx:
-            if self.pk is None:
-                locked = self
-            else:
-                locked = Flashcard.objects.select_for_update().get(pk=self.pk)
-
-            state = CardState(
-                stability=locked.stability,
-                difficulty=locked.difficulty,
-                repetitions=locked.repetitions,
-                lapses=locked.lapses,
-                last_reviewed_at=locked.last_reviewed_at,
+        now = now or timezone.now()
+        quality = quality_for(quality=quality)
+        saved = not self._state.adding
+        with transaction.atomic() if saved else nullcontext():
+            card = Flashcard.objects.select_for_update().get(pk=self.pk) if saved else self
+            state = sm2(
+                SM2State(
+                    repetitions=card.repetitions,
+                    interval_days=card.interval_days,
+                    ease_factor=card.ease_factor,
+                    lapses=card.lapses,
+                ),
+                quality,
             )
-            new_state, due = FSRSScheduler().review(state, rating, now)
-
-            locked.stability = new_state.stability
-            locked.difficulty = new_state.difficulty
-            locked.repetitions = new_state.repetitions
-            locked.lapses = new_state.lapses
-            locked.last_reviewed_at = new_state.last_reviewed_at
-            locked.next_review_at = due
-            locked.interval_days = max(0, (due - now).days)
-            # Keep ease_factor roughly in sync for legacy readers.
-            locked.ease_factor = max(1.3, min(3.0, 3.0 - (locked.difficulty - 5) * 0.1))
-            locked.save(
-                update_fields=[
-                    "stability",
-                    "difficulty",
-                    "repetitions",
-                    "lapses",
-                    "last_reviewed_at",
-                    "next_review_at",
-                    "interval_days",
-                    "ease_factor",
-                ]
-            )
-
-            if locked is not self:
-                for field in (
-                    "stability",
-                    "difficulty",
-                    "repetitions",
-                    "lapses",
-                    "last_reviewed_at",
-                    "next_review_at",
-                    "interval_days",
-                    "ease_factor",
-                ):
-                    setattr(self, field, getattr(locked, field))
-
-    def schedule_sm2(self, quality) -> None:
-        """Apply the SM-2 algorithm with a quality grade (0-5)."""
-        from ..scheduling import SM2Scheduler
-
-        now = timezone.now()
-
-        from contextlib import nullcontext
-
-        from django.db import transaction
-
-        if self.pk is None:
-            ctx = nullcontext()
-        else:
-            ctx = transaction.atomic()
-
-        with ctx:
-            if self.pk is None:
-                locked = self
-            else:
-                locked = Flashcard.objects.select_for_update().get(pk=self.pk)
-
-            from ..scheduling import CardState
-
-            state = CardState(
-                stability=locked.stability,
-                difficulty=locked.difficulty,
-                repetitions=locked.repetitions,
-                lapses=locked.lapses,
-                last_reviewed_at=locked.last_reviewed_at,
-                ease_factor=locked.ease_factor,
-                interval_days=locked.interval_days,
-            )
-            new_state, due = SM2Scheduler().schedule(state, quality, now)
-
-            locked.repetitions = new_state.repetitions
-            locked.lapses = new_state.lapses
-            locked.last_reviewed_at = new_state.last_reviewed_at
-            locked.next_review_at = due
-            locked.interval_days = int(new_state.interval_days)
-            locked.ease_factor = float(new_state.ease_factor)
-            # keep compatibility fields roughly in sync
-            locked.stability = float(locked.interval_days)
-            locked.save(
-                update_fields=[
-                    "repetitions",
-                    "lapses",
-                    "last_reviewed_at",
-                    "next_review_at",
-                    "interval_days",
-                    "ease_factor",
-                    "stability",
-                ]
-            )
-
-            if locked is not self:
-                for field in (
-                    "repetitions",
-                    "lapses",
-                    "last_reviewed_at",
-                    "next_review_at",
-                    "interval_days",
-                    "ease_factor",
-                    "stability",
-                ):
-                    setattr(self, field, getattr(locked, field))
-
-    # Aliases for alternative naming conventions.
-    def sm2(self, quality):
-        return self.schedule_sm2(quality)
-
-    def sm2_schedule(self, quality):
-        return self.schedule_sm2(quality)
-
-    def sm2_review(self, quality):
-        return self.schedule_sm2(quality)
-
-    def review_sm2(self, quality):
-        return self.schedule_sm2(quality)
-
-    def apply_sm2(self, quality):
-        return self.schedule_sm2(quality)
-
-    def schedule_quality(self, quality):
-        return self.schedule_sm2(quality)
-
-    def quality_review(self, quality):
-        return self.schedule_sm2(quality)
-
-    def review_quality(self, quality):
-        return self.schedule_sm2(quality)
-
-    def update_sm2(self, quality):
-        return self.schedule_sm2(quality)
-
-    def sm2_update(self, quality):
-        return self.schedule_sm2(quality)
+            self.repetitions = state.repetitions
+            self.interval_days = state.interval_days
+            self.ease_factor = state.ease_factor
+            self.lapses = state.lapses
+            self.last_reviewed_at = now
+            self.next_review_at = now + timedelta(days=state.interval_days)
+            if saved:
+                self.save(update_fields=list(self.SCHEDULE_FIELDS))
 
     @property
     def is_due(self) -> bool:
@@ -307,3 +142,38 @@ class Flashcard(models.Model):
             label = "Slide" if self.source_document.file_type == "pptx" else "Page"
             return f"{self.source_document.title} · {label} {self.source_page}"
         return ""
+
+
+class ReviewReceipt(models.Model):
+    """A flashcard review the client tagged with its own id.
+
+    Reviews made offline are queued on the device and replayed when it is
+    back online; a replay (or a retried request) carries the same
+    ``client_review_id`` and is then ignored instead of being applied twice.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="flashcard_review_receipts",
+    )
+    card = models.ForeignKey(
+        Flashcard,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="review_receipts",
+    )
+    client_review_id = models.CharField(max_length=64)
+    quality = models.PositiveSmallIntegerField(null=True, blank=True)
+    reviewed_at = models.DateTimeField(help_text="When the review happened on the device (clamped).")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "client_review_id"], name="quizzes_review_receipt_unique"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user} · {self.client_review_id}"

@@ -1,12 +1,28 @@
 [run]
 source = apps, studymate
+# Django's --parallel runs tests in worker processes: each writes its own
+# data file (parallel), CI merges them with `coverage combine`.
+parallel = true
+concurrency = multiprocessing, thread
+sigterm = true
+relative_files = true
 omit =
     */migrations/*
     */tests.py
+    */tests_*.py
+    */tests/*
     */test_*.py
     */management/commands/*
 
 [report]
 skip_covered = false
 show_missing = true
-fail_under = 70
+precision = 1
+exclude_also =
+    if TYPE_CHECKING:
+    raise NotImplementedError
+    if __name__ == .__main__.:
+# Measured 80.7% of executable lines (2026-11-12, 815 tests, the omit rules
+# above; see docs/operations/ci.md).  The floor sits a few points below so
+# that a regression fails CI while measurement noise does not.
+fail_under = 75

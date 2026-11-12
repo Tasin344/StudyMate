@@ -8,7 +8,7 @@ echo "============================================"
 
 # Check if Python is installed
 if ! command -v python3 &> /dev/null; then
-    echo "Python 3 is not installed. Please install Python 3.11+."
+    echo "Python 3 is not installed. Please install Python 3.12+."
     exit 1
 fi
 
@@ -26,4 +26,4 @@ echo "Installing dependencies..."
 pip install -r requirements.txt -q
 
 # Run the startup script
-python run.py
+python run.py "$@"

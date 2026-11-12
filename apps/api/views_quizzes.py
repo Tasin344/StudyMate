@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from django.conf import settings
 from django.db.models import Count, Max, Q, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
@@ -15,9 +16,12 @@ from rest_framework.response import Response
 from apps.ai_engine.exceptions import AIEngineError
 from apps.ai_engine.generation import GenerationService
 from apps.core.models import UsageEvent
+from apps.courses.models import Course
 from apps.quizzes.grading import grade_answers
 from apps.quizzes.models import Flashcard, FlashcardDeck, Question, QuestionResponse, Quiz, QuizAttempt
-from apps.quizzes.throttles import QuizSubmitThrottle
+from apps.quizzes.practice import build_practice_quiz, latest_mistake_course_id, mistake_questions
+from apps.quizzes.reviews import record_review
+from apps.quizzes.throttles import FlashcardReviewThrottle, PracticeMistakesThrottle, QuizSubmitThrottle
 
 from .permissions import IsOwnerOrAdmin
 from .serializers import (
@@ -29,7 +33,13 @@ from .serializers import (
     QuizSerializer,
     QuizTakeSerializer,
 )
-from .serializers_learning import QuizSubmitSerializer
+from .serializers_learning import (
+    OfflineFlashcardReviewSerializer,
+    PracticeMistakesSerializer,
+    QuizSubmitSerializer,
+    ReviewSyncSerializer,
+    SyncedReviewSerializer,
+)
 from .throttling import GenerationRateThrottle
 
 
@@ -423,6 +433,47 @@ class QuizViewSet(viewsets.ModelViewSet):
         return Response(QuizTakeSerializer(quiz).data, status=status.HTTP_201_CREATED)
 
 
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="practice-mistakes",
+        throttle_classes=[PracticeMistakesThrottle],
+    )
+    def practice_mistakes(self, request):
+        """A new quiz from the questions you recently answered wrong (no AI call).
+
+        Without ``course`` the course of your latest mistake is used.  Newest
+        mistakes first, each question once; a question answered correctly
+        since is left out.
+        """
+        serializer = PracticeMistakesSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        course = serializer.validated_data.get("course")
+        limit = serializer.validated_data.get("limit") or min(
+            settings.PRACTICE_MISTAKES_DEFAULT, settings.PRACTICE_MISTAKES_MAX
+        )
+        if course is None:
+            course_id = latest_mistake_course_id(request.user)
+            course = Course.objects.filter(pk=course_id, owner=request.user).first() if course_id else None
+
+        questions = mistake_questions(request.user, course, limit) if course else []
+        if not questions:
+            return Response(
+                {
+                    "error": {
+                        "code": "no_mistakes",
+                        "message": (
+                            "No mistakes to practise yet. Questions you answer wrong in a quiz "
+                            "show up here so you can try them again."
+                        ),
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        quiz = build_practice_quiz(request.user, course, questions)
+        return Response(QuizTakeSerializer(quiz).data, status=status.HTTP_201_CREATED)
+
+
 class QuizAttemptViewSet(viewsets.ReadOnlyModelViewSet):
     """Browse the user's attempt history."""
 
@@ -485,15 +536,21 @@ class FlashcardDeckViewSet(viewsets.ReadOnlyModelViewSet):
         queryset = deck.cards.filter(next_review_at__lte=timezone.now())
         return Response(FlashcardSerializer(queryset, many=True).data)
 
-    @action(detail=True, methods=["post"])
+    @action(detail=True, methods=["post"], throttle_classes=[FlashcardReviewThrottle])
     def review(self, request, pk=None):
-        """Record one card review and update its schedule."""
+        """Record one card review and update its schedule.
+
+        A ``client_review_id`` that was already applied (a retried request or
+        a replayed offline review) changes nothing; the response then has
+        ``duplicate: true``.
+        """
         deck = self.get_object()
-        serializer = FlashcardReviewSerializer(data=request.data)
+        serializer = OfflineFlashcardReviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
 
         try:
-            card = deck.cards.get(pk=serializer.validated_data["card"])
+            card = deck.cards.select_related("deck").get(pk=data["card"])
         except (Flashcard.DoesNotExist, ValueError, TypeError):
             return Response(
                 {
@@ -505,21 +562,68 @@ class FlashcardDeckViewSet(viewsets.ReadOnlyModelViewSet):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        rating = serializer.validated_data.get("rating")
-        was_correct = serializer.validated_data.get("was_correct")
-        quality = serializer.validated_data.get("quality", serializer.validated_data.get("q"))
-        if quality is not None:
-            card.schedule_sm2(quality)
-        elif rating is not None:
-            card.schedule(rating=rating)
-        else:
-            card.schedule(was_correct=was_correct)
-
-        UsageEvent.objects.create(
-            user=request.user,
-            course=deck.course,
-            event_type=UsageEvent.EventType.FLASHCARD_REVIEWED,
-            description=f"Reviewed a flashcard in '{deck.title}'",
+        result = record_review(
+            request.user,
+            card,
+            quality=data.get("quality", data.get("q")),
+            rating=data.get("rating"),
+            was_correct=data.get("was_correct"),
+            client_review_id=data.get("client_review_id", ""),
+            reviewed_at=data.get("reviewed_at"),
         )
+        return Response({**FlashcardSerializer(result.card).data, "duplicate": result.duplicate})
 
-        return Response(FlashcardSerializer(card).data)
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="sync-reviews",
+        throttle_classes=[FlashcardReviewThrottle],
+    )
+    def sync_reviews(self, request):
+        """Apply the reviews a device queued while offline, each at most once.
+
+        Every entry is reported as ``applied``, ``duplicate`` (already
+        synced), ``not_found`` (no such card of yours) or ``invalid``.
+        """
+        serializer = ReviewSyncSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        entries = []
+        for raw in serializer.validated_data["reviews"]:
+            item = SyncedReviewSerializer(data=raw)
+            client_id = str(raw.get("client_review_id", ""))[:64]
+            entries.append((client_id, item.validated_data if item.is_valid() else None))
+
+        card_ids = {data["card"] for _, data in entries if data}
+        cards = {
+            card.pk: card
+            for card in Flashcard.objects.filter(pk__in=card_ids, deck__user=request.user).select_related("deck")
+        }
+
+        results, applied, duplicates = [], 0, 0
+        for client_id, data in entries:
+            if data is None:
+                results.append({"client_review_id": client_id, "status": "invalid"})
+                continue
+            card = cards.get(data["card"])
+            if card is None:
+                results.append({"client_review_id": client_id, "status": "not_found"})
+                continue
+            result = record_review(
+                request.user,
+                card,
+                quality=data["quality"],
+                client_review_id=data["client_review_id"],
+                reviewed_at=data.get("reviewed_at"),
+            )
+            duplicates += result.duplicate
+            applied += not result.duplicate
+            results.append(
+                {
+                    "client_review_id": client_id,
+                    "status": "duplicate" if result.duplicate else "applied",
+                    "card": str(card.pk),
+                    "next_review_at": result.card.next_review_at,
+                }
+            )
+        return Response({"results": results, "applied": applied, "duplicates": duplicates})

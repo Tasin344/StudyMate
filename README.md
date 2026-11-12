@@ -165,7 +165,7 @@ rather than a bare error. The record editors are one link away.
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
 │                            Browser                                   │
-│        Django templates · Bootstrap 5 · vanilla JavaScript           │
+│         React 18 SPA (Vite build, hash routes) · strict CSP          │
 └───────────────────────────────┬──────────────────────────────────────┘
                                 │  session cookie / API token
 ┌───────────────────────────────▼──────────────────────────────────────┐
@@ -192,6 +192,9 @@ rather than a bare error. The record editors are one link away.
 │      extraction · chunking · embedding · orphan-vector cleanup      │
 └──────────────────────────────────────────────────────────────────────┘
 ```
+
+The full picture (request flow, RAG pipeline, async tasks, storage, security
+model, deployment topology) is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 **Data flow for a question:**
 
@@ -516,7 +519,7 @@ the rolled-back test database and pile up on every run.
 | Layer | Technology |
 |---|---|
 | Frontend | Django templates, Bootstrap 5, vanilla JavaScript (no framework) |
-| Backend | Python 3.11+, Django 5/6, Django REST Framework |
+| Backend | Python 3.12+ (CI and Docker: 3.14), Django 6, Django REST Framework |
 | Database | MySQL 8 (relational) via PyMySQL; SQLite fallback for zero-setup development |
 | Vector store | ChromaDB (persistent, cosine space) |
 | LLM | Gemini API — `gemini-2.0-flash` for text, `text-embedding-004` for embeddings |
@@ -732,73 +735,121 @@ verified address is remembered.
 
 ## Setup
 
-### One-Command Setup (Recommended)
+### Quick start (development)
 
-**Windows:** Double-click `start.bat` or run:
-```
-start.bat
-```
+You need **Python 3.12+** and a **MySQL 8 / MariaDB 10.6+** server (the
+project database; see [Local MySQL](#local-mysql)). **Node.js is optional.**
+The built front end is committed in `static/spa/dist/`, so a fresh clone runs
+without it.
 
-**macOS / Linux:** Run:
-```
-chmod +x start.sh && ./start.sh
-```
+| Platform | Command |
+|---|---|
+| Windows | double-click `start.bat` (or `start.bat` in cmd) |
+| macOS / Linux | `./start.sh` |
+| Any (venv already active) | `python run.py` |
 
-**Or use the Python script (all platforms):**
-```
-python run.py
-```
+`start.bat`/`start.sh` create `.venv` and install `requirements.txt`, then
+run `run.py`, which:
 
-This single command automatically:
-1. Creates a virtual environment (if missing)
-2. Installs all dependencies from `requirements.txt`
-3. Creates `.env` from `.env.example` (if missing)
-4. Runs database migrations
-5. Creates the demo student account (username: `demo`, password: `studymate123`) — only when `DJANGO_DEBUG=True`
-6. Collects static files
-7. Starts the development server at http://127.0.0.1:8000/
-
-`pip install -r requirements.txt` only installs packages; it does not touch
-the database. For admin access, create your own superuser with
-`python manage.py createsuperuser` — no superuser is ever created
-automatically.
-
-**Manual Setup (if you prefer step-by-step):**
-
-### Prerequisites
-
-* Python 3.11 or newer
-* MySQL 8 — the project database (set `USE_MYSQL=1` and the `DB_*` values in `.env`).
-  Without it, local development falls back to SQLite.
-* Redis (optional — without it, document processing runs inline)
-
-### Install
+1. creates `.env` from `.env.example` if it is missing (then set `DB_PASSWORD`, and `GEMINI_API_KEY` if you have one);
+2. installs the Python packages if Django etc. cannot be imported;
+3. rebuilds the front end **only if** `npm` is installed **and** something in
+   `frontend/` is newer than `static/spa/dist/index.html` (`npm ci` when
+   `node_modules` is missing or stale, then `npm run build`). Without Node it
+   serves the committed bundle;
+4. with `USE_MYSQL=1`, checks that the MySQL server answers. If it does not,
+   it prints how to start it on Windows/Linux/macOS/Docker and stops;
+5. runs the migrations and creates the demo student `demo` / `studymate123`
+   (only with `DJANGO_DEBUG=True`);
+6. starts the development server on http://127.0.0.1:8000/.
 
 ```bash
-# 1. Virtual environment
+python run.py --dry-run      # show what it would do, change nothing
+python run.py --sqlite       # quick look without MySQL (throwaway SQLite database)
+python run.py --skip-build   # never rebuild the front end
+python run.py --host 0.0.0.0 --port 8000   # reachable from your network
+```
+
+No superuser is ever created automatically. Create your own with
+`python manage.py createsuperuser`.
+
+### Local MySQL
+
+**A. A MySQL / MariaDB server you already have** (installer, XAMPP, `apt install mariadb-server`):
+
+```sql
+CREATE DATABASE studymate CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'studymate'@'localhost' IDENTIFIED BY '<password>';
+CREATE USER 'studymate'@'127.0.0.1' IDENTIFIED BY '<password>';
+GRANT ALL ON studymate.* TO 'studymate'@'localhost', 'studymate'@'127.0.0.1';
+-- the test runner creates test_studymate (and test_studymate_N with --parallel)
+GRANT ALL ON `test\_%`.* TO 'studymate'@'localhost', 'studymate'@'127.0.0.1';
+```
+
+Then set `USE_MYSQL=1`, `DB_NAME=studymate`, `DB_USER=studymate`,
+`DB_PASSWORD`, `DB_HOST=127.0.0.1` and `DB_PORT` in `.env`.
+
+**Load the time zone tables once per server.** Without them `CONVERT_TZ`
+returns NULL, and every per-day query (admin date filters, analytics) fails with
+"Database returned an invalid datetime value". `apps/core/tests_db.py` checks for this.
+
+```bash
+mariadb-tzinfo-to-sql /usr/share/zoneinfo | mariadb -u root mysql    # MariaDB
+mysql_tzinfo_to_sql /usr/share/zoneinfo | mysql -u root -p mysql     # MySQL (Linux/macOS)
+```
+
+On Windows, download the "POSIX standard" time zone SQL from
+https://dev.mysql.com/downloads/timezones.html and load it with `mysql -u root -p mysql < timezone_posix.sql`.
+The official `mysql:8.0` Docker image loads the tables by itself.
+
+**B. A user-level MariaDB (Linux, no sudo, no system service)** on port 3307:
+
+```bash
+D=~/.local/share/studymate-mysql && mkdir -p "$D/data"
+cat > "$D/my.cnf" <<EOF
+[mysqld]
+datadir=$D/data
+socket=$D/mysqld.sock
+pid-file=$D/mysqld.pid
+log-error=$D/error.log
+port=3307
+bind-address=127.0.0.1
+character-set-server=utf8mb4
+collation-server=utf8mb4_unicode_ci
+[client]
+socket=$D/mysqld.sock
+port=3307
+EOF
+mariadb-install-db --defaults-file="$D/my.cnf" --auth-root-authentication-method=socket --skip-test-db
+mariadbd --defaults-file="$D/my.cnf" &        # start it (again after every reboot)
+mariadb-tzinfo-to-sql /usr/share/zoneinfo | mariadb --defaults-file="$D/my.cnf" -u "$USER" mysql
+mariadb --defaults-file="$D/my.cnf" -u "$USER"  # run the SQL of option A here
+```
+
+Use `DB_PORT=3307` in `.env`.
+
+**C. Docker:** `docker run -d --name studymate-mysql -p 3306:3306 -e MYSQL_ROOT_PASSWORD=<pick-one> -e MYSQL_DATABASE=studymate mysql:8.0 --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci`
+
+### Front end (optional, Node 20+)
+
+```bash
+cd frontend && npm ci
+npm run dev        # Vite on :5173 with hot reload, proxies /api etc. to Django on :8000
+npm run build      # writes static/spa/dist - commit it; CI fails if it is stale
+```
+
+### Manual setup
+
+```bash
 python -m venv .venv
 .venv\Scripts\activate        # Windows
 source .venv/bin/activate     # macOS / Linux
-
-# 2. Dependencies
 pip install -r requirements.txt
-
-# 3. Configuration
-copy .env.example .env        # Windows
-cp .env.example .env          # macOS / Linux
-
-# 4. Database schema + demo account
+copy .env.example .env        # Windows  (cp on macOS / Linux), then edit it
 python manage.py migrate
-python manage.py ensure_demo_user
-```
-
-### Running the app
-
-```bash
+python manage.py ensure_demo_user   # DEBUG only
 python manage.py runserver
 ```
-
-Open http://127.0.0.1:8000/ and login with `demo` / `studymate123`.
 
 ### Configuration
 
@@ -834,16 +885,10 @@ starts, but it says so in a warning.
 
 ### Database
 
-```bash
-# MySQL
-mysql -u root -p -e "CREATE DATABASE studymate CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-
-python manage.py migrate
-python manage.py createsuperuser
-```
-
-> **No MySQL?** Just leave `DB_NAME` unset. The project uses SQLite instead, and
-> everything — including the test suite — works unchanged.
+MySQL/MariaDB setup, the time zone tables and the test-database grant are
+covered in [Local MySQL](#local-mysql). `USE_MYSQL=0` (or an empty
+`DB_NAME`) falls back to SQLite, which is meant for a quick look and isolated
+test runs only.
 
 ### Seed a demo account
 
@@ -1322,31 +1367,45 @@ switch: 200 -> http://127.0.0.1:8009/export/material/
 
 ## Deployment
 
+Further reading: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (components,
+request flow, security model, topology), the
+[runbook](docs/operations/runbook.md) (deploy, migrate, roll back, rotate
+secrets, incidents), [backup and restore](docs/operations/backup-restore.md),
+[CI](docs/operations/ci.md), [load test](docs/performance/load-test.md),
+[uptime monitoring](deploy/uptime.md), and the OpenAPI docs at `/api/docs/`
+(staff only when `DJANGO_DEBUG` is off).
+
 ### With Docker
 
-The repository ships a two-stage `Dockerfile`, a `docker-compose.yml` with
-MySQL, Redis, the web process and the Celery worker, and a CI workflow that
-runs the whole test suite.
+One image (`Dockerfile`: Node 20 builds the SPA, Python 3.14 runs the
+app as a non-root user with a `HEALTHCHECK`) runs every service in
+`docker-compose.yml`:
 
 ```bash
-cp .env.example .env          # fill in the secret key, the database password…
-docker compose up --build -d
-docker compose exec web python manage.py createsuperuser
+cp .env.production.example .env     # fill in every CHANGE-ME value and SITE_URL
+GIT_SHA=$(git rev-parse --short=12 HEAD) docker compose up -d --build
+docker compose run --rm web python manage.py createsuperuser
 ```
-
-The compose file starts four services:
 
 | Service | What it is |
 |---|---|
-| `db` | MySQL 8 on a named volume |
-| `redis` | Redis 7 with the append-only file on |
-| `web` | gunicorn, three workers, two threads each |
-| `worker` | the Celery worker, same image as `web` |
+| `db` | MySQL 8.0 (utf8mb4; the image loads the time zone tables) on `db_data` |
+| `redis` | Redis 7 (cache, rate limits, Celery broker) with the append-only file on |
+| `migrate` | one-shot: waits for the database, runs `migrate`, exits |
+| `web` | gunicorn (`gunicorn.conf.py`), starts after `migrate` completed |
+| `worker` | Celery worker (document processing, mail) |
+| `beat` | Celery beat (reminders, digests, cleanup), exactly one |
+| `backup` | `manage.py backup_all` every `BACKUP_INTERVAL_SECONDS` into the `backups` volume |
 
-`chroma_data/` and the uploads are on named volumes, so they survive a
-rebuild. The web and the worker share the `chroma_data` volume, which is
-exactly the arrangement the cross-process lock in
-`apps/ai_engine/chroma_lock.py` was written for.
+Migrations run only in `migrate`, never in every web/worker container.
+`SITE_URL` is **required**: compose refuses to start without it, because
+every link in verification, reset and notification emails is built from it.
+`chroma_data`, the uploads, the media and the backups are named volumes,
+so they survive rebuilds. The web container and the worker share
+`chroma_data`, which is exactly what the cross-process lock in
+`apps/ai_engine/chroma_lock.py` was written for. Terminate TLS in front
+(nginx/Caddy/load balancer), then set `DJANGO_SECURE_SSL_REDIRECT=1` and
+`DJANGO_SECURE_HSTS_SECONDS`.
 
 ### Without Docker
 
@@ -1363,7 +1422,9 @@ Production checklist:
    start with `DJANGO_DEBUG` off and no secret key, rather than falling back
    to a built-in development key.
 2. `DJANGO_DEBUG` is off by default. Leave it off in production and set
-   `DJANGO_ALLOWED_HOSTS` and `DJANGO_CSRF_TRUSTED_ORIGINS`.
+   `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS` and **`SITE_URL`**
+   (required: the public base URL, e.g. `https://studymate.example.com`;
+   every link in an email is built from it).
 3. Set `DB_*` for MySQL and `REDIS_URL` for the broker.
 4. **Put Redis behind the rate limits.** The throttles count in the cache.
    With `CACHE_USE_REDIS=1` every worker counts into the same buckets; with
@@ -1447,13 +1508,27 @@ Production checklist:
 13. Set `EMAIL_*` to a real SMTP server, or the password-reset and
     verification mails are printed to the log instead of being sent.
 
-14. Back up MySQL **and** `chroma_data/` — the vector store lives on disk.
+14. **Back up everything, and test the restore.** `scripts/backup.sh`
+    (`manage.py backup_all`) writes one archive with the MySQL dump, the
+    uploads, the media and the Chroma store, plus checksums and retention.
+    `scripts/restore.sh` verifies the archive and restores it into a database
+    and directory you choose. See [backup and restore](docs/operations/backup-restore.md),
+    which includes a verified restore of real data. The compose `backup`
+    service does this daily.
 
 ### Continuous integration
 
-`.github/workflows/ci.yml` runs on every push and pull request: the Django
-test suite, all three front-end suites, the diagnostic script, the
-evaluation-set check, a byte-compile pass and a Docker build.
+`.github/workflows/ci.yml` runs on every push and pull request:
+
+- the test suite on **MySQL 8.0 + Redis** in parallel, with a coverage floor;
+- `makemigrations --check`, OpenAPI validation, and `check --deploy` with production settings;
+- a front-end build that fails if the committed `static/spa/dist` is stale;
+- Playwright end-to-end tests (when `frontend/e2e/` exists);
+- pip-audit, bandit and npm audit;
+- ruff;
+- the Docker image build and `docker compose config`.
+
+Details and the blocking policy are in [docs/operations/ci.md](docs/operations/ci.md).
 
 ---
 

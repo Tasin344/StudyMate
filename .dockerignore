@@ -1,8 +1,10 @@
-# Version control and CI
+# Version control, CI, editors, agents
 .git
 .gitignore
 .github
 .claude
+.vscode
+.idea
 
 # Python
 __pycache__
@@ -14,21 +16,37 @@ env
 .mypy_cache
 .pytest_cache
 .ruff_cache
+.coverage
+.coverage.*
+coverage.xml
+htmlcov
 
-# Django
+# Node: dependencies are installed by `npm ci` inside the image, and the SPA
+# bundle is rebuilt there (stage "frontend"), so neither comes from the host.
+node_modules
+frontend/node_modules
+static/spa/dist
+
+# Django data and generated files
 db.sqlite3
 *.sqlite3
 staticfiles
 media
 private_uploads
-.uploads_test
-
-# The local vector stores and the reports of the evaluation runs
-chroma_data
-.chroma_test
-.chroma_evaluation
+.uploads_test*
 logs
 reports
+
+# Vector stores (real and per-test-run copies)
+chroma_data
+.chroma_test*
+.chroma_evaluation*
+
+# Backups and data dumps: user data and password hashes
+backups
+*.tar.gz
+dump.rdb
+*.json.gz
 
 # Secrets - a real .env must never end up in an image
 .env
@@ -37,6 +55,10 @@ reports
 *.pem
 *.key
 
-# Documentation and the proposal are not needed at run time
+# Not needed at run time
 *.md
-SDP Proposal.pdf
+*.pdf
+docs
+loadtest
+.tmp_*
+pull.txt

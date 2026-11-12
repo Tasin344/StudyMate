@@ -1,25 +1,40 @@
 # syntax=docker/dockerfile:1
 #
-# Production image for StudyMate AI.
+# Production image for StudyMate AI.  One image runs every service of
+# docker-compose.yml (web, worker, beat, backup, the one-shot migrate).
 #
-# The image is built in two stages:
-#
-#   builder   installs the build dependencies, builds the virtual
-#             environment and collects the static files.
-#   runtime   carries the virtual environment, the source and the collected
-#             static files only - no compilers, no build headers, no pip
-#             cache - and runs as an unprivileged user.
+#   frontend  Node 20: npm ci + vite build of frontend/ -> static/spa/dist
+#   builder   Python virtual environment, then collectstatic over the source
+#             with the freshly built SPA bundle in place
+#   runtime   venv + source + collected static files only (no compilers, no
+#             node_modules, no pip cache), non-root, with a HEALTHCHECK
 #
 # Build:  docker build -t studymate-web:latest .
-# Run:    docker compose up -d --build
+# Run:    docker compose up -d --build      (see docs/operations/runbook.md)
 #
-# The image never contains a secret.  The key is read from the environment
-# at run time, so the same image can be promoted between environments.
+# The image never contains a secret: everything is read from the
+# environment at run time, so one image is promoted between environments.
+
+ARG PYTHON_VERSION=3.14
+ARG NODE_VERSION=20
 
 # ==========================================================================
-# Stage 1 - builder
+# Stage 1 - the React SPA bundle
 # ==========================================================================
-FROM python:3.12-slim AS builder
+FROM node:${NODE_VERSION}-slim AS frontend
+
+WORKDIR /src/frontend
+# Dependencies first, so the layer is cached until the lockfile changes.
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+# vite.config.js writes to ../static/spa/dist, i.e. /src/static/spa/dist.
+RUN npm run build
+
+# ==========================================================================
+# Stage 2 - Python dependencies and collected static files
+# ==========================================================================
+FROM python:${PYTHON_VERSION}-slim AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -28,112 +43,79 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# The build dependencies are only needed while the wheels are built; they
-# never reach the runtime image.  The MySQL client headers are harmless even
-# though the project talks to MySQL through the pure Python PyMySQL driver,
-# and they keep the build working if a native client is added later.
+# Build tools are only needed while wheels without a binary build are
+# compiled; they never reach the runtime image.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
-        build-essential \
-        default-libmysqlclient-dev \
-        pkg-config \
+    && apt-get install -y --no-install-recommends build-essential pkg-config \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt ./
-
-# The virtual environment lives outside /app so that it can be copied into
-# the runtime stage without dragging the source along with it.
+# The virtual environment lives outside /app so the runtime stage can copy
+# it without the source.
 RUN python -m venv /opt/venv \
-    && /opt/venv/bin/pip install --no-cache-dir --upgrade pip wheel \
-    && /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
+    && /opt/venv/bin/pip install --upgrade pip wheel \
+    && /opt/venv/bin/pip install -r requirements.txt
 
 COPY . .
+# The bundle built in stage 1 replaces whatever static/spa/dist the build
+# context had (.dockerignore leaves it out), so the image always serves
+# exactly what frontend/src builds to.
+COPY --from=frontend /src/static/spa/dist ./static/spa/dist
 
-# The static files are collected while the image is built, so the runtime
-# container never has to write into the static directory.  DJANGO_DEBUG=1 is
-# used for this one command only: it tells the settings module that a
-# secret key is not required yet.  No real key is baked into the image.
+# DJANGO_DEBUG=1 for this one command only: it lets the settings load
+# without a secret key.  No key is baked into the image.
 ENV DJANGO_SETTINGS_MODULE=studymate.settings
-RUN DJANGO_DEBUG=1 /opt/venv/bin/python manage.py collectstatic --noinput
+RUN DJANGO_DEBUG=1 AI_FALLBACK_ENABLED=1 /opt/venv/bin/python manage.py collectstatic --noinput \
+    && rm -rf logs
 
 # ==========================================================================
-# Stage 2 - runtime
+# Stage 3 - runtime
 # ==========================================================================
-FROM python:3.12-slim AS runtime
+FROM python:${PYTHON_VERSION}-slim AS runtime
 
+# The release tag of Sentry events, /api/config/ and backup manifests
+# (studymate/release.py); the image has no .git to read it from.
+#   docker build --build-arg GIT_SHA=$(git rev-parse --short=12 HEAD) .
+ARG GIT_SHA=unknown
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     DJANGO_SETTINGS_MODULE=studymate.settings \
-    PATH="/opt/venv/bin:$PATH"
+    PATH="/opt/venv/bin:$PATH" \
+    SENTRY_RELEASE=studymate@${GIT_SHA}
 
 WORKDIR /app
 
-# libmariadb3 is the client library the MySQL driver talks to; curl is used
-# by the container health check below.  libgomp1 is the OpenMP runtime that
-# onnxruntime - which chromadb depends on - links against: without it
-# "import chromadb" fails in a slim image with a missing libgomp.so.1.
+# curl: the HEALTHCHECK.  mariadb-client: mariadb-dump/mariadb for
+# `manage.py backup_all` / `restore_all` (talks to MySQL 8 as well).
+# libgomp1: OpenMP runtime that onnxruntime (a chromadb dependency) links
+# against; without it `import chromadb` fails in a slim image.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
-        libmariadb3 \
-        libgomp1 \
-        curl \
+    && apt-get install -y --no-install-recommends curl mariadb-client libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
 # The application never runs as root.
-RUN groupadd --system app \
-    && useradd --system --gid app --home-dir /app --shell /bin/bash app
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --home-dir /app --shell /usr/sbin/nologin app
 
 COPY --from=builder /opt/venv /opt/venv
-COPY --from=builder /app /app
+COPY --from=builder --chown=app:app /app /app
+COPY --chmod=0755 deploy/docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
-# The application writes to the log directory, to the vector store and to
-# the private upload directory.  The directories are created here and owned
-# by the application user, so that the named volumes which are mounted over
-# them inherit that ownership when Docker copies them into place.
-RUN mkdir -p /app/logs /app/chroma_data /app/private_uploads /app/media /app/staticfiles \
-    && chown -R app:app /app
+# Writable paths.  Named volumes mounted over them inherit this ownership
+# when Docker first populates them.
+RUN mkdir -p /app/logs /app/chroma_data /app/private_uploads /app/media /app/backups \
+    && chown -R app:app /app/logs /app/chroma_data /app/private_uploads /app/media /app/backups
 
-# The entry point.  The database schema is migrated by the web container
-# before it starts serving; the Celery worker deliberately does not migrate,
-# because two containers migrating at the same time would fight over the
-# same migration lock.  The migration is retried for a while, so a database
-# that is still starting up does not take the container down with it.
-#
-# The script is written with printf rather than a heredoc on purpose: the
-# Docker parser removes every line that starts with a "#" from a multi-line
-# instruction, and that would take the shebang with it.
-RUN printf '%s\n' \
-    '#!/bin/sh' \
-    'set -e' \
-    '' \
-    'case "$1" in' \
-    '    gunicorn)' \
-    '        tries=0' \
-    '        until python manage.py migrate --noinput; do' \
-    '            tries=$((tries + 1))' \
-    '            if [ "$tries" -ge 12 ]; then' \
-    '                echo "The database never became available; giving up." >&2' \
-    '                exit 1' \
-    '            fi' \
-    '            echo "Waiting for the database (attempt $tries)." >&2' \
-    '            sleep 5' \
-    '        done' \
-    '        ;;' \
-    'esac' \
-    '' \
-    'exec "$@"' \
-    > /usr/local/bin/entrypoint.sh \
-    && chmod 0755 /usr/local/bin/entrypoint.sh
+USER app
 
 EXPOSE 8000
 
-# The probe hits the application's own health view, which answers 503 when
-# the database cannot be reached, so a broken deployment is reported as
-# unhealthy instead of as healthy.
+# /health/ answers 503 when the database, cache or vector store is broken,
+# so a broken deployment is reported unhealthy.  Services of this image that
+# serve no HTTP (worker, beat, backup, migrate) override or disable it in
+# docker-compose.yml.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD curl -fsS http://127.0.0.1:8000/health/ || exit 1
-
-USER app
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["gunicorn", "--config", "gunicorn.conf.py", "studymate.wsgi:application"]

@@ -375,6 +375,16 @@ def select_to_keep(stamps: list[datetime], keep_daily: int, keep_weekly: int) ->
     return keep
 
 
+def latest_backup(directory: Path) -> Path | None:
+    """The newest ``studymate-*.tar.gz`` in ``directory`` (by the stamp in its name)."""
+    archives = []
+    for path in Path(directory).glob("studymate-*.tar.gz"):
+        stamp = backup_stamp(path)
+        if stamp is not None:
+            archives.append((stamp, path))
+    return max(archives)[1] if archives else None
+
+
 def prune_backups(directory: Path, keep_daily: int, keep_weekly: int) -> list[Path]:
     """Delete archives outside the retention policy; unrelated files are never touched."""
     archives = {}
@@ -424,6 +434,36 @@ def extract_verified(archive: Path, destination: Path) -> dict:
     if problems:
         raise BackupError("The archive is damaged: " + "; ".join(problems[:10]))
     return manifest
+
+
+def unknown_migrations(manifest: dict) -> list[str]:
+    """Migrations recorded in the backup that this code base does not have.
+
+    A non-empty list means the backup was taken by a newer release: restore
+    it with that release (or expect missing columns/tables).
+    """
+    from django.db.migrations.loader import MigrationLoader
+
+    known = set(MigrationLoader(None, ignore_no_migrations=True).disk_migrations)
+    return sorted(
+        f"{app}.{name}"
+        for app, names in manifest["database"].get("migrations", {}).items()
+        for name in names
+        if (app, name) not in known
+    )
+
+
+def compare_counts(expected: dict[str, int], actual: dict[str, int]) -> list[str]:
+    """Human-readable differences between two ``{table: rows}`` maps."""
+    problems = []
+    for table in sorted(set(expected) | set(actual)):
+        if table not in actual:
+            problems.append(f"{table}: missing in the restored database")
+        elif table not in expected:
+            problems.append(f"{table}: not in the backup manifest")
+        elif expected[table] != actual[table]:
+            problems.append(f"{table}: {actual[table]} rows, expected {expected[table]}")
+    return problems
 
 
 def restore_database(cfg: DbConfig, manifest: dict, staging: Path, target: str, force: bool) -> None:
@@ -479,17 +519,40 @@ def drop_database(cfg: DbConfig, target: str) -> None:
              stdout=subprocess.DEVNULL)
 
 
+RESTORE_DIRS = {"uploads": "private_uploads", "media": "media", "chroma": "chroma_data"}
+
+
+def check_files_target(files_dir: Path) -> None:
+    """Refuse a ``--files-dir`` whose data directories are mount points.
+
+    A mounted volume (Docker) cannot be renamed aside, so the restore would
+    fail half-way - after the database was already replaced.  Checked
+    before anything is touched.
+    """
+    mounted = [
+        str(Path(files_dir) / name)
+        for name in RESTORE_DIRS.values()
+        if os.path.ismount(Path(files_dir) / name)
+    ]
+    if mounted:
+        raise BackupError(
+            f"{', '.join(mounted)} is a mount point (a Docker volume?) and cannot be replaced "
+            "in place. Restore into a staging --files-dir and copy the contents into the "
+            "volumes (docs/operations/backup-restore.md, 'Docker')."
+        )
+
+
 def restore_files(staging: Path, files_dir: Path) -> dict[str, int]:
     """Move the unpacked uploads/media/chroma into ``files_dir``.
 
     ``files_dir/<private_uploads|media|chroma_data>``; an existing directory is
     renamed to ``<name>.pre-restore-<stamp>`` rather than deleted.
     """
-    names = {"uploads": "private_uploads", "media": "media", "chroma": "chroma_data"}
+    check_files_target(files_dir)
     stamp = datetime.now(timezone.utc).strftime(STAMP_FORMAT)
     files_dir.mkdir(parents=True, exist_ok=True)
     counts = {}
-    for component, dirname in names.items():
+    for component, dirname in RESTORE_DIRS.items():
         source = staging / component
         destination = files_dir / dirname
         if destination.exists():

@@ -4,4 +4,21 @@ Included by apps/api/urls.py under /api/ (and /api/v1/).  Use a local
 ``DefaultRouter`` for viewsets and plain ``path()`` for views.
 """
 
-urlpatterns: list = []
+from django.urls import path
+
+from . import views_groups, views_learning
+
+urlpatterns: list = [
+    path("shares/", views_learning.ShareCreateView.as_view(), name="share-create"),
+    path("shares/<str:token>/", views_learning.ShareDetailView.as_view(), name="share-detail"),
+    path("shares/<str:token>/import/", views_learning.ShareImportView.as_view(), name="share-import"),
+    path("groups/", views_groups.GroupListView.as_view(), name="group-list"),
+    path("groups/join/", views_groups.GroupJoinView.as_view(), name="group-join"),
+    path("groups/<uuid:pk>/", views_groups.GroupDetailView.as_view(), name="group-detail"),
+    path("groups/<uuid:pk>/leave/", views_groups.GroupLeaveView.as_view(), name="group-leave"),
+    path("groups/<uuid:pk>/regenerate-code/", views_groups.GroupRegenerateCodeView.as_view(), name="group-regenerate-code"),
+    path("groups/<uuid:pk>/members/<uuid:user_id>/", views_groups.GroupMemberView.as_view(), name="group-member"),
+    path("groups/<uuid:pk>/shares/", views_groups.GroupSharesView.as_view(), name="group-shares"),
+    path("groups/<uuid:pk>/shares/<int:share_id>/", views_groups.GroupShareDetailView.as_view(), name="group-share"),
+    path("groups/<uuid:pk>/leaderboard/", views_groups.GroupLeaderboardView.as_view(), name="group-leaderboard"),
+]

@@ -308,7 +308,7 @@ class FlashcardScheduleTests(TestCase):
 
     def test_the_first_correct_answer_uses_the_first_interval(self):
         self.card.schedule(True)
-        self.assertEqual(self.card.interval_days, 3)
+        self.assertEqual(self.card.interval_days, 1)
 
     def test_the_second_correct_answer_uses_the_second_interval(self):
         self.card.schedule(True)
@@ -320,7 +320,7 @@ class FlashcardScheduleTests(TestCase):
         self.card.schedule(True)
         self.card.schedule(True)
         self.card.schedule(False)
-        self.assertEqual(self.card.interval_days, 0)
+        self.assertEqual(self.card.interval_days, 1)
         self.assertEqual(self.card.repetitions, 0)
         self.assertEqual(self.card.lapses, 1)
 

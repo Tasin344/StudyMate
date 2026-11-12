@@ -7,7 +7,7 @@ import { EYEBROW, EmptyState, ICON_BTN, btn } from '../components/ui';
 import { API } from '../lib/api';
 import './reader.css';
 
-const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
+const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 
 let pdfjsPromise = null;
 function loadPdfjs() {
@@ -30,7 +30,7 @@ function PageSkeleton() {
     return <div className="mx-auto w-full max-w-3xl aspect-[3/4] rounded-2xl bg-white/5 animate-pulse" aria-busy="true" aria-label="Loading page" />;
 }
 
-function PdfPage({ docId, page, zoom, onPageCount, onError }) {
+function PdfPage({ docId, page, zoom, onPageCount, onFitScale, onError }) {
     const boxRef = useRef(null);
     const pageRef = useRef(null);
     const canvasRef = useRef(null);
@@ -80,7 +80,9 @@ function PdfPage({ docId, page, zoom, onPageCount, onError }) {
             const p = await pdf.getPage(Math.min(Math.max(1, page), pdf.numPages));
             if (cancelled) return;
             const base = p.getViewport({ scale: 1 });
-            const scale = zoom === 'fit' ? Math.max(0.25, (width - 2) / base.width) : zoom;
+            const fit = Math.max(0.25, (width - 2) / base.width);
+            onFitScale(fit);
+            const scale = zoom === 'fit' ? fit : zoom;
             const viewport = p.getViewport({ scale });
             const dpr = window.devicePixelRatio || 1;
             const canvas = canvasRef.current;
@@ -145,6 +147,9 @@ export function ReaderPage({ docId }) {
     const [zoom, setZoom] = useState('fit');
     const [pageInput, setPageInput] = useState(String(pageFromHash()));
     const [attempt, setAttempt] = useState(0);
+    // Scale of "fit width" for the current page and width, so zooming from it steps sensibly.
+    const fitScale = useRef(1);
+    const onFitScale = useCallback((s) => { fitScale.current = s; }, []);
 
     useEffect(() => {
         let alive = true;
@@ -180,7 +185,7 @@ export function ReaderPage({ docId }) {
 
     const zoomBy = useCallback((dir) => {
         setZoom((z) => {
-            const cur = z === 'fit' ? 1 : z;
+            const cur = z === 'fit' ? fitScale.current : z;
             const next = dir > 0 ? ZOOMS.find(v => v > cur + 1e-6) : [...ZOOMS].reverse().find(v => v < cur - 1e-6);
             return next || cur;
         });
@@ -246,7 +251,7 @@ export function ReaderPage({ docId }) {
                 <EmptyState icon="bi-exclamation-triangle" title={`Couldn't show this ${label.toLowerCase()}`} desc={viewError}
                             action={<><button onClick={() => { setViewError(''); setAttempt(a => a + 1); }} className={btn('primary')}><i className="bi bi-arrow-repeat" />Try again</button><a href={download} className={btn('ghost')}><i className="bi bi-download" />Download instead</a></>} />
             ) : isPdf ? (
-                <PdfPage key={attempt} docId={docId} page={page} zoom={zoom} onPageCount={setPageCount} onError={setViewError} />
+                <PdfPage key={attempt} docId={docId} page={page} zoom={zoom} onPageCount={setPageCount} onFitScale={onFitScale} onError={setViewError} />
             ) : (
                 <TextPage key={attempt} docId={docId} page={page} label={label} onPageCount={setPageCount} onError={setViewError} />
             )}

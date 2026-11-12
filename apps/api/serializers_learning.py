@@ -5,6 +5,11 @@ from __future__ import annotations
 from django.conf import settings
 from rest_framework import serializers
 
+from apps.courses.models import Course
+from apps.quizzes.reviews import CLIENT_REVIEW_ID_PATTERN
+
+from .serializers import FlashcardReviewSerializer
+
 
 class AnswerField(serializers.Field):
     """One submitted answer: an option index, a boolean or typed text."""
@@ -57,3 +62,62 @@ class QuizSubmitSerializer(serializers.Serializer):
         if len(value) > 200:
             raise serializers.ValidationError("Too many answers submitted.")
         return value
+
+
+# -- offline flashcard review ------------------------------------------------
+def _client_review_id(required: bool) -> serializers.RegexField:
+    return serializers.RegexField(
+        CLIENT_REVIEW_ID_PATTERN,
+        max_length=64,
+        required=required,
+        allow_blank=not required,
+        error_messages={"invalid": "Use 8-64 letters, digits, '-', '_', '.' or ':'."},
+    )
+
+
+class OfflineFlashcardReviewSerializer(FlashcardReviewSerializer):
+    """One review; ``client_review_id`` makes a retried or replayed review idempotent."""
+
+    client_review_id = _client_review_id(required=False)
+    reviewed_at = serializers.DateTimeField(required=False)
+
+
+class SyncedReviewSerializer(serializers.Serializer):
+    """One review from the offline queue."""
+
+    client_review_id = _client_review_id(required=True)
+    card = serializers.UUIDField()
+    quality = serializers.IntegerField(min_value=0, max_value=5)
+    reviewed_at = serializers.DateTimeField(required=False)
+
+
+class ReviewSyncSerializer(serializers.Serializer):
+    """The offline queue; each item is validated on its own so one bad entry cannot block the rest."""
+
+    reviews = serializers.ListField(child=serializers.DictField(), allow_empty=True)
+
+    def validate_reviews(self, value):
+        limit = settings.OFFLINE_REVIEW_SYNC_MAX
+        if len(value) > limit:
+            raise serializers.ValidationError(f"Send at most {limit} reviews at a time.")
+        return value
+
+
+# -- practice my mistakes ----------------------------------------------------
+class PracticeMistakesSerializer(serializers.Serializer):
+    course = serializers.UUIDField(required=False, allow_null=True)
+    limit = serializers.IntegerField(min_value=1, required=False)
+
+    def validate_limit(self, value):
+        top = settings.PRACTICE_MISTAKES_MAX
+        if value > top:
+            raise serializers.ValidationError(f"Ask for at most {top} questions.")
+        return value
+
+    def validate_course(self, value):
+        if value is None:
+            return None
+        course = Course.objects.filter(pk=value, owner=self.context["request"].user).first()
+        if course is None:
+            raise serializers.ValidationError("That course does not exist.")
+        return course
