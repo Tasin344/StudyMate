@@ -1,0 +1,48 @@
+{% extends "notifications/email/base.html" %}
+{% block title %}Your week in review{% endblock %}
+{% block content %}
+<p class="muted" style="margin:0 0 8px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#c2410c;font-weight:600;">Weekly progress · {{ data.week_label }}</p>
+<h1 class="ink" style="margin:0 0 12px;font-family:Georgia,'Times New Roman',serif;font-size:24px;line-height:1.25;font-weight:600;">Your week in review</h1>
+<p style="margin:0 0 20px;">Hi {{ first_name }}, here is what you got done this week.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+  <tr>
+    <td class="stat-cell" width="50%" style="padding:0 6px 12px 0;">
+      <div class="stat" style="background:#faf7f2;border:1px solid #ede7de;border-radius:14px;padding:14px 16px;">
+        <div class="ink" style="font-size:24px;font-weight:700;">{{ data.quizzes_taken }}</div>
+        <div class="muted" style="font-size:13px;color:#57534e;">quizzes taken{% if data.average_score is not None %} · {{ data.average_score }}% average{% endif %}</div>
+      </div>
+    </td>
+    <td class="stat-cell" width="50%" style="padding:0 0 12px 6px;">
+      <div class="stat" style="background:#faf7f2;border:1px solid #ede7de;border-radius:14px;padding:14px 16px;">
+        <div class="ink" style="font-size:24px;font-weight:700;">{{ data.study_time }}</div>
+        <div class="muted" style="font-size:13px;color:#57534e;">study time</div>
+      </div>
+    </td>
+  </tr>
+  <tr>
+    <td class="stat-cell" width="50%" style="padding:0 6px 12px 0;">
+      <div class="stat" style="background:#faf7f2;border:1px solid #ede7de;border-radius:14px;padding:14px 16px;">
+        <div class="ink" style="font-size:24px;font-weight:700;">{{ data.cards_reviewed }}</div>
+        <div class="muted" style="font-size:13px;color:#57534e;">flashcards reviewed</div>
+      </div>
+    </td>
+    <td class="stat-cell" width="50%" style="padding:0 0 12px 6px;">
+      <div class="stat" style="background:#faf7f2;border:1px solid #ede7de;border-radius:14px;padding:14px 16px;">
+        <div class="ink" style="font-size:24px;font-weight:700;">{{ data.streak_days }}</div>
+        <div class="muted" style="font-size:13px;color:#57534e;">day streak</div>
+      </div>
+    </td>
+  </tr>
+</table>
+<h2 class="ink" style="margin:16px 0 8px;font-size:16px;font-weight:600;">Coming up in the next 7 days</h2>
+{% if data.upcoming %}
+<ul style="margin:0;padding:0 0 0 18px;">
+  {% for item in data.upcoming %}
+  <li style="margin:0 0 6px;"><strong>{{ item.title }}</strong> <span class="muted" style="color:#57534e;">· {% if item.course %}{{ item.course }} · {% endif %}{{ item.due_local }}</span></li>
+  {% endfor %}
+</ul>
+{% if data.upcoming_total > data.upcoming|length %}<p class="muted" style="margin:6px 0 0;font-size:13px;color:#57534e;">and {{ data.upcoming_total|add:"-5" }} more in your planner.</p>{% endif %}
+{% else %}
+<p class="muted" style="margin:0;color:#57534e;">Nothing due - a good week to get ahead.</p>
+{% endif %}
+{% endblock %}

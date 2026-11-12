@@ -1,0 +1,7 @@
+{% extends "notifications/email/base.html" %}
+{% block content %}
+<p class="muted" style="margin:0 0 8px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#c2410c;font-weight:600;">{{ notification.get_kind_display }}</p>
+<h1 class="ink" style="margin:0 0 12px;font-family:Georgia,'Times New Roman',serif;font-size:24px;line-height:1.25;font-weight:600;">{{ notification.title }}</h1>
+<p style="margin:0 0 8px;">Hi {{ first_name }},</p>
+{% if notification.body %}<p class="muted" style="margin:0;color:#57534e;">{{ notification.body }}</p>{% endif %}
+{% endblock %}

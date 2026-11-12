@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>{% block title %}{{ notification.title }}{% endblock %}</title>
+<style>
+  body { margin: 0; padding: 0; background: #f4f1ec; color: #1c1917; }
+  a { color: #c2410c; }
+  .card { background: #ffffff; border: 1px solid #e7e2da; }
+  .muted { color: #57534e; }
+  .stat { background: #faf7f2; border: 1px solid #ede7de; }
+  @media (prefers-color-scheme: dark) {
+    body, .bg { background: #0b0b0d !important; color: #f4f4f5 !important; }
+    .card { background: #17171a !important; border-color: #2a2a2e !important; }
+    .stat { background: #1f1f23 !important; border-color: #2e2e33 !important; }
+    .muted { color: #a1a1aa !important; }
+    .ink { color: #f4f4f5 !important; }
+    a { color: #fb923c !important; }
+  }
+  @media (max-width: 480px) { .pad { padding: 20px !important; } .stat-cell { display: block !important; width: 100% !important; } }
+</style>
+</head>
+<body class="bg" style="margin:0;padding:0;background:#f4f1ec;color:#1c1917;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;" aria-hidden="true">{% block preheader %}{{ notification.body }}{% endblock %}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="bg" style="background:#f4f1ec;">
+  <tr>
+    <td align="center" style="padding:32px 12px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
+        <tr>
+          <td style="padding:0 4px 16px;font-family:Georgia,'Times New Roman',serif;font-size:20px;font-weight:bold;" class="ink">
+            StudyMate<span style="color:#ea580c;">AI</span>
+          </td>
+        </tr>
+        <tr>
+          <td class="card pad" style="background:#ffffff;border:1px solid #e7e2da;border-radius:20px;padding:32px;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;">
+            {% block content %}{% endblock %}
+            {% if action_url %}
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:28px 0 4px;">
+              <tr>
+                <td style="border-radius:12px;background:#f97316;">
+                  <a href="{{ action_url }}" style="display:inline-block;padding:12px 22px;border-radius:12px;background:#f97316;color:#1c1917 !important;font-weight:600;text-decoration:none;">{{ action_label }}</a>
+                </td>
+              </tr>
+            </table>
+            {% endif %}
+          </td>
+        </tr>
+        <tr>
+          <td class="muted" style="padding:20px 8px;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#57534e;">
+            You get this email because {{ category_label }} are on for your StudyMate account.
+            <a href="{{ unsubscribe_url }}">Unsubscribe from {{ category_label }}</a>{% if unsubscribe_all_url != unsubscribe_url %} ·
+            <a href="{{ unsubscribe_all_url }}">Unsubscribe from all emails</a>{% endif %} ·
+            <a href="{{ preferences_url }}">Notification settings</a>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>

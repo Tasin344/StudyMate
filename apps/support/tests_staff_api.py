@@ -372,6 +372,20 @@ class StaffTicketTests(StaffApiBase):
         self.assertEqual(next(t for t in mine if t["id"] == self.ticket.pk)["staff_reply"],
                          "Fixed in today's release & deployed.")
 
+    def test_reply_creates_in_app_notification_without_a_second_email(self):
+        from apps.notifications.models import Notification
+
+        self.client.patch(f"/api/staff/tickets/{self.ticket.pk}/",
+                          {"staff_reply": "Try clearing the cache."}, format="json")
+        note = Notification.objects.get(user=self.student, kind="support")
+        self.assertEqual(note.url, "#/support")
+        self.assertIn(self.ticket.subject, note.title + note.body)
+        self.assertEqual(len(mail.outbox), 1)  # the reply email only
+        # A second reply is a new notification, not swallowed by de-duplication.
+        self.client.patch(f"/api/staff/tickets/{self.ticket.pk}/",
+                          {"staff_reply": "Also update the app."}, format="json")
+        self.assertEqual(Notification.objects.filter(user=self.student, kind="support").count(), 2)
+
     def test_status_only_change_sends_no_email(self):
         response = self.client.patch(f"/api/staff/tickets/{self.ticket.pk}/", {"status": "in_progress"}, format="json")
         self.assertEqual(response.status_code, 200)

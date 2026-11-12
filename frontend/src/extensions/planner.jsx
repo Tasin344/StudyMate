@@ -6,9 +6,14 @@
 //   globals:     [Component]  rendered once inside the signed-in app (receives { user, setUser })
 //   init():      optional, called once before the first render
 import React from 'react';
+import { ExamPrepPage } from '../planner/ExamPrep';
 
-export const routes = [];
-export const nav = [];
+export const routes = [
+    { path: 'exam-prep', render: ({ seg }) => <ExamPrepPage key={seg[1] || 'list'} planId={seg[1]} /> },
+];
+export const nav = [
+    { path: '#/exam-prep', icon: 'bi-mortarboard', label: 'Exam prep' },
+];
 export const headerItems = [];
 export const globals = [];
 export function init() {}

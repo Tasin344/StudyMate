@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { DueChip, EYEBROW, FIELD, H1, ICON_BTN, ICON_BTN_DANGER, KIND_ICON, LABEL, LoadingSkeleton, Modal, ProgressRing, btn, cap, fmtDate, plural, ui } from '../components/ui';
 import { API, getAll } from '../lib/api';
+import { CalendarSyncCard } from '../planner/CalendarSync';
+import { TodayStudyCard } from '../planner/ExamPrep';
+import { migrateLegacyTodos, reorderColumn, tasksIn } from '../planner/tasks';
 
 // ─── Planner ───────────────────────────────────────────────────────────────────
 export const BOARD_COLUMNS = [
@@ -13,67 +16,133 @@ export const columnOf = (a) => (a.status === 'todo' ? 'todo' : a.status === 'in_
 
 export const STATUS_FOR_COLUMN = { todo: 'todo', in_progress: 'in_progress', done: 'submitted' };
 
-export const TODO_KEY = 'studymate_todos';
+const dueTime = (iso) => (iso ? new Date(iso).getTime() : Number.MAX_SAFE_INTEGER);
+const nextPosition = (tasks, status) => tasksIn(tasks, status).reduce((m, t) => Math.max(m, t.position + 1), 0);
 
-export function loadTodos() {
-    try {
-        const raw = JSON.parse(localStorage.getItem(TODO_KEY) || '[]');
-        // Older builds mirrored assignments into this list; assignments now
-        // live on the board directly, so drop those copies.
-        return Array.isArray(raw) ? raw.filter(t => !t.assignmentId) : [];
-    } catch (e) { return []; }
-}
+// ``datetime-local`` style value (local time) <-> ISO string with offset.
+export const toLocalInput = (iso) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+export const localInputToISO = (value) => (value ? new Date(value).toISOString() : null);
 
 export function PlannerPage() {
     const [deadlines, setDeadlines] = useState([]);
     const [assignments, setAssignments] = useState([]);
+    const [tasks, setTasks] = useState([]);
     const [notes, setNotes] = useState([]);
     const [courses, setCourses] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [modal, setModal] = useState(null);
-    const [todos, setTodos] = useState(loadTodos);
-    const [newTodo, setNewTodo] = useState('');
+    const [modal, setModal] = useState(null); // 'deadline' | 'assignment' | { task }
+    const [newTask, setNewTask] = useState('');
     const [editing, setEditing] = useState(null); // { key, text }
-    const [dragOver, setDragOver] = useState(null);
-
-    const saveTodos = (next) => {
-        setTodos(next);
-        try { localStorage.setItem(TODO_KEY, JSON.stringify(next)); } catch (e) { /* storage full or disabled */ }
-    };
+    const [dragOver, setDragOver] = useState(null); // { col, before }
 
     useEffect(() => {
-        saveTodos(loadTodos());
         let alive = true;
+        // Tasks kept in this browser by older builds move to the account first.
+        const loadTasks = migrateLegacyTodos()
+            .then(n => { if (n && alive) ui.toast(`Moved ${plural(n, 'task')} from this browser to your account.`, 'success'); })
+            .catch(() => { if (alive) ui.toast('Could not move the tasks saved in this browser yet. We will try again next time.', 'error'); })
+            .then(() => getAll('/tasks/'));
         Promise.all([
             getAll('/deadlines/').catch(() => []),
             getAll('/assignments/').catch(() => []),
             getAll('/notes/').catch(() => []),
             getAll('/courses/').catch(() => []),
-        ]).then(([d, a, n, c]) => {
+            loadTasks.catch(() => null),
+        ]).then(([d, a, n, c, t]) => {
             if (!alive) return;
-            setDeadlines(d); setAssignments(a); setNotes(n); setCourses(c); setLoading(false);
+            if (t === null) ui.toast('Could not load your tasks. Reload to try again.', 'error');
+            setDeadlines(d); setAssignments(a); setNotes(n); setCourses(c); setTasks(t || []); setLoading(false);
         });
         return () => { alive = false; };
     }, []);
 
     const codeOf = Object.fromEntries(courses.map(c => [c.id, c.code]));
     const items = [
+        ...tasks.map(t => ({ kind: 'task', key: 't:' + t.id, id: t.id, title: t.title, col: t.status, due: t.due_at, course: t.course_code, position: t.position, pending: !!t.pending })),
         ...assignments.map(a => ({ kind: 'assignment', key: 'a:' + a.id, id: a.id, title: a.title, col: columnOf(a), due: a.due_at, course: codeOf[a.course], graded: a.status === 'graded' })),
-        ...todos.map(t => ({ kind: 'todo', key: 't:' + t.id, id: t.id, title: t.text, col: t.status || 'todo' })),
+    ];
+    // Personal tasks keep their manual order; assignments follow by due date.
+    const columnItems = (col) => [
+        ...items.filter(i => i.kind === 'task' && i.col === col).sort((a, b) => a.position - b.position),
+        ...items.filter(i => i.kind === 'assignment' && i.col === col).sort((a, b) => dueTime(a.due) - dueTime(b.due)),
     ];
 
+    // ── personal tasks (optimistic, rolled back on failure) ──
+    const replaceTask = (id, next) => setTasks(prev => prev.map(t => (t.id === id ? next : t)));
+    const restoreTasks = (originals) => setTasks(prev => {
+        const byId = new Map(originals.map(t => [t.id, t]));
+        const kept = prev.map(t => byId.get(t.id) || t);
+        return kept.concat(originals.filter(t => !prev.some(p => p.id === t.id)));
+    });
+
+    const addTask = async (e) => {
+        e.preventDefault();
+        const title = newTask.trim().replace(/\s+/g, ' ').slice(0, 200);
+        if (!title) return;
+        const tempId = 'tmp-' + Date.now();
+        setTasks(prev => [...prev, { id: tempId, title, status: 'todo', position: nextPosition(prev, 'todo'), due_at: null, course: null, pending: true }]);
+        setNewTask('');
+        try {
+            const saved = await API.post('/tasks/', { title });
+            if (saved) replaceTask(tempId, saved); else setTasks(prev => prev.filter(t => t.id !== tempId));
+        } catch (err) {
+            setTasks(prev => prev.filter(t => t.id !== tempId));
+            setNewTask(title);
+            ui.toast(err.message, 'error');
+        }
+    };
+
+    const patchTask = async (id, changes, local = {}) => {
+        const original = tasks.find(t => t.id === id);
+        if (!original || original.pending) return false;
+        replaceTask(id, { ...original, ...changes, ...local });
+        try {
+            const saved = await API.patch(`/tasks/${id}/`, changes);
+            if (saved) replaceTask(id, saved);
+            return true;
+        } catch (err) { restoreTasks([original]); ui.toast(err.message, 'error'); return false; }
+    };
+
+    const dropTask = async (id, col, beforeId) => {
+        const saved = tasks.filter(t => !t.pending);
+        const task = saved.find(t => t.id === id);
+        if (!task) return;
+        const order = reorderColumn(saved, task, col, beforeId);
+        const originals = saved.filter(t => order.some(o => o.id === t.id));
+        if (order.every(o => { const t = originals.find(x => x.id === o.id); return t.status === o.status && t.position === o.position; })) return;
+        setTasks(prev => prev.map(t => { const o = order.find(x => x.id === t.id); return o ? { ...t, status: o.status, position: o.position } : t; }));
+        try {
+            const res = await API.post('/tasks/reorder/', { items: order });
+            if (res && res.results) setTasks(prev => [...res.results, ...prev.filter(t => t.pending)]);
+        } catch (err) { restoreTasks(originals); ui.toast(err.message, 'error'); }
+    };
+
+    const deleteTask = async (id) => {
+        const original = tasks.find(t => t.id === id);
+        if (!original || original.pending) return;
+        setTasks(prev => prev.filter(t => t.id !== id));
+        try { await API.delete(`/tasks/${id}/`); ui.toast('Task deleted.', 'success'); }
+        catch (err) { restoreTasks([original]); ui.toast(err.message, 'error'); }
+    };
+
+    // ── board items (tasks + assignments) ──
     const moveItem = async (item, col) => {
-        if (!item || item.col === col) return;
-        if (item.kind === 'todo') { saveTodos(todos.map(t => (t.id === item.id ? { ...t, status: col } : t))); return; }
-        const before = assignments;
+        if (!item || item.col === col || item.pending) return;
+        if (item.kind === 'task') { await patchTask(item.id, { status: col }, { position: nextPosition(tasks, col) }); return; }
+        const before = assignments.find(a => a.id === item.id);
         const status = STATUS_FOR_COLUMN[col];
         setAssignments(prev => prev.map(a => (a.id === item.id ? { ...a, status } : a)));
         try { await API.patch(`/assignments/${item.id}/`, { status }); }
-        catch (e) { setAssignments(before); ui.toast(e.message, 'error'); }
+        catch (e) { setAssignments(prev => prev.map(a => (a.id === item.id ? before : a))); ui.toast(e.message, 'error'); }
     };
 
     const removeItem = async (item) => {
-        if (item.kind === 'todo') { saveTodos(todos.filter(t => t.id !== item.id)); return; }
+        if (item.kind === 'task') { deleteTask(item.id); return; }
         const ok = await ui.confirm({ title: 'Delete this assignment?', body: `"${item.title}" will be removed from your plan.`, confirmLabel: 'Delete', danger: true });
         if (!ok) return;
         try { await API.delete(`/assignments/${item.id}/`); setAssignments(prev => prev.filter(a => a.id !== item.id)); ui.toast('Assignment deleted.', 'success'); }
@@ -87,18 +156,36 @@ export function PlannerPage() {
         const title = text.trim();
         if (!title) return;
         const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
-        if (kind === 't') { saveTodos(todos.map(t => (String(t.id) === id ? { ...t, text: title } : t))); return; }
         const target = kind === 'a' ? 'assignments' : 'deadlines';
         const setter = kind === 'a' ? setAssignments : setDeadlines;
+        const list = kind === 'a' ? assignments : deadlines;
+        const before = list.find(x => String(x.id) === id);
         setter(prev => prev.map(x => (String(x.id) === id ? { ...x, title } : x)));
-        try { await API.patch(`/${target}/${id}/`, { title }); } catch (e) { ui.toast(e.message, 'error'); }
+        try { await API.patch(`/${target}/${id}/`, { title }); }
+        catch (e) { setter(prev => prev.map(x => (String(x.id) === id ? before : x))); ui.toast(e.message, 'error'); }
     };
 
-    const addTodo = (e) => {
+    const onCardKey = (e, item, colIndex) => {
+        if (!e.altKey || editing) return;
+        if (e.key === 'ArrowLeft' && colIndex > 0) { e.preventDefault(); moveItem(item, BOARD_COLUMNS[colIndex - 1].id); }
+        else if (e.key === 'ArrowRight' && colIndex < BOARD_COLUMNS.length - 1) { e.preventDefault(); moveItem(item, BOARD_COLUMNS[colIndex + 1].id); }
+        else if (item.kind === 'task' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+            e.preventDefault();
+            const col = tasksIn(tasks.filter(t => !t.pending), item.col);
+            const idx = col.findIndex(t => t.id === item.id);
+            if (e.key === 'ArrowUp' && idx > 0) dropTask(item.id, item.col, col[idx - 1].id);
+            if (e.key === 'ArrowDown' && idx < col.length - 1) dropTask(item.id, item.col, col[idx + 2] ? col[idx + 2].id : null);
+        }
+    };
+
+    const onDrop = (e, col) => {
         e.preventDefault();
-        if (!newTodo.trim()) return;
-        saveTodos([...todos, { id: Date.now(), text: newTodo.trim(), status: 'todo' }]);
-        setNewTodo('');
+        const before = dragOver && dragOver.col === col ? dragOver.before : null;
+        setDragOver(null);
+        const item = items.find(i => i.key === e.dataTransfer.getData('text/plain'));
+        if (!item || item.pending) return;
+        if (item.kind === 'task') dropTask(item.id, col, before && before !== item.id ? before : null);
+        else moveItem(item, col);
     };
 
     const toggleDeadline = async (d) => {
@@ -121,13 +208,6 @@ export function PlannerPage() {
         catch (e) { ui.toast(e.message, 'error'); }
     };
 
-    const onDrop = (e, col) => {
-        e.preventDefault();
-        setDragOver(null);
-        const key = e.dataTransfer.getData('text/plain');
-        moveItem(items.find(i => i.key === key), col);
-    };
-
     if (loading) return <LoadingSkeleton />;
 
     const sortedDeadlines = [...deadlines].sort((a, b) => (a.completed - b.completed) || (new Date(a.due_at) - new Date(b.due_at)));
@@ -137,6 +217,7 @@ export function PlannerPage() {
                onBlur={saveEdit} onKeyDown={e => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') { e.stopPropagation(); setEditing(null); } }}
                className={'w-full px-2 py-1 rounded-lg bg-white/5 border border-accent text-ink text-sm focus:outline-none ' + (cls || '')} />
     );
+    const editingTask = modal && modal.task ? tasks.find(t => t.id === modal.task) : null;
 
     return (
         <div className="space-y-6">
@@ -154,27 +235,32 @@ export function PlannerPage() {
             </header>
 
             <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
-                <section aria-label="Task board" className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <section aria-label="Task board" aria-describedby="board-help" className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <p id="board-help" className="sr-only">Drag cards between columns, or focus a card and press Alt with the arrow keys: left and right change the column, up and down reorder personal tasks.</p>
                     {BOARD_COLUMNS.map((col, ci) => {
-                        const colItems = items.filter(i => i.col === col.id);
+                        const colItems = columnItems(col.id);
                         return (
-                            <div key={col.id} onDragOver={e => { e.preventDefault(); setDragOver(col.id); }} onDragLeave={() => setDragOver(null)} onDrop={e => onDrop(e, col.id)}
-                                 className={`rounded-3xl border p-3 min-h-[220px] transition board-col ${dragOver === col.id ? 'border-accent/50 bg-accent/5' : 'border-white/5'}`}>
+                            <div key={col.id} onDragOver={e => { e.preventDefault(); if (!dragOver || dragOver.col !== col.id || dragOver.before) setDragOver({ col: col.id, before: null }); }}
+                                 onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setDragOver(null); }} onDrop={e => onDrop(e, col.id)}
+                                 className={`rounded-3xl border p-3 min-h-[220px] transition board-col ${dragOver && dragOver.col === col.id ? 'border-accent/50 bg-accent/5' : 'border-white/5'}`}>
                                 <h2 className="flex items-center gap-2 px-2 pt-1 pb-3 text-sm font-semibold">
                                     <i className={`bi ${col.icon} ${col.id === 'done' ? 'text-emerald' : col.id === 'in_progress' ? 'text-accent' : 'text-ink-muted'}`} />
                                     {col.label}<span className="ml-auto text-xs font-normal text-ink-muted">{colItems.length}</span>
                                 </h2>
                                 {col.id === 'todo' && (
-                                    <form onSubmit={addTodo} className="mb-2">
-                                        <input value={newTodo} onChange={e => setNewTodo(e.target.value)} placeholder="+ Add a personal task"
+                                    <form onSubmit={addTask} className="mb-2">
+                                        <input value={newTask} onChange={e => setNewTask(e.target.value)} placeholder="+ Add a personal task" maxLength={200}
                                                aria-label="Add a personal task" className="w-full px-3 py-2 rounded-xl bg-transparent border border-dashed border-white/15 text-sm text-ink placeholder-ink-muted/60 focus:border-accent focus:outline-none transition" />
                                     </form>
                                 )}
                                 <div className="space-y-2 stagger">
                                     {colItems.map((item, i) => (
-                                        <article key={item.key} draggable={!editing}
+                                        <article key={item.key} draggable={!editing && !item.pending} tabIndex={0} aria-label={`${item.title}, ${item.kind === 'task' ? 'personal task' : 'assignment'}`}
+                                                 onKeyDown={e => onCardKey(e, item, ci)}
                                                  onDragStart={e => { e.dataTransfer.setData('text/plain', item.key); e.dataTransfer.effectAllowed = 'move'; }}
-                                                 style={{ '--i': i }} className="board-card group rounded-2xl p-3.5 cursor-grab active:cursor-grabbing">
+                                                 onDragOver={item.kind === 'task' ? (e => { e.preventDefault(); e.stopPropagation(); if (!dragOver || dragOver.before !== item.id) setDragOver({ col: col.id, before: item.id }); }) : undefined}
+                                                 style={{ '--i': i }}
+                                                 className={`board-card group rounded-2xl p-3.5 cursor-grab active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${item.pending ? 'opacity-60' : ''} ${dragOver && dragOver.before === item.id ? 'shadow-[0_-3px_0_0_#f97316]' : ''}`}>
                                             <div className="flex items-start gap-2">
                                                 <div className="flex-1 min-w-0">
                                                     {editing && editing.key === item.key ? editInput() : (
@@ -185,15 +271,19 @@ export function PlannerPage() {
                                             <div className="flex items-center gap-2 mt-2 flex-wrap">
                                                 {item.kind === 'assignment'
                                                     ? <span className="text-[11px] font-mono text-accent">{item.course || 'Assignment'}</span>
-                                                    : <span className="text-[11px] text-ink-muted"><i className="bi bi-person mr-1" />Personal</span>}
+                                                    : <span className="text-[11px] text-ink-muted">{item.course ? <span className="font-mono text-accent">{item.course}</span> : <><i className="bi bi-person mr-1" />Personal</>}</span>}
                                                 {item.due && item.col !== 'done' && <DueChip iso={item.due} />}
                                                 {item.graded && <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-emerald/10 text-emerald">Graded</span>}
-                                                <div className="hover-reveal ml-auto flex items-center -mr-1">
-                                                    {ci > 0 && <button onClick={() => moveItem(item, BOARD_COLUMNS[ci - 1].id)} aria-label={`Move to ${BOARD_COLUMNS[ci - 1].label}`} className={ICON_BTN}><i className="bi bi-arrow-left-short text-lg" /></button>}
-                                                    {ci < BOARD_COLUMNS.length - 1 && <button onClick={() => moveItem(item, BOARD_COLUMNS[ci + 1].id)} aria-label={`Move to ${BOARD_COLUMNS[ci + 1].label}`} className={ICON_BTN}><i className="bi bi-arrow-right-short text-lg" /></button>}
-                                                    <button onClick={() => setEditing({ key: item.key, text: item.title })} aria-label="Rename" className={ICON_BTN}><i className="bi bi-pencil" /></button>
-                                                    <button onClick={() => removeItem(item)} aria-label="Delete" className={ICON_BTN_DANGER}><i className="bi bi-trash3" /></button>
-                                                </div>
+                                                {!item.pending && (
+                                                    <div className="hover-reveal ml-auto flex items-center -mr-1">
+                                                        {ci > 0 && <button onClick={() => moveItem(item, BOARD_COLUMNS[ci - 1].id)} aria-label={`Move to ${BOARD_COLUMNS[ci - 1].label}`} className={ICON_BTN}><i className="bi bi-arrow-left-short text-lg" /></button>}
+                                                        {ci < BOARD_COLUMNS.length - 1 && <button onClick={() => moveItem(item, BOARD_COLUMNS[ci + 1].id)} aria-label={`Move to ${BOARD_COLUMNS[ci + 1].label}`} className={ICON_BTN}><i className="bi bi-arrow-right-short text-lg" /></button>}
+                                                        {item.kind === 'task'
+                                                            ? <button onClick={() => setModal({ task: item.id })} aria-label={`Edit task ${item.title}`} className={ICON_BTN}><i className="bi bi-pencil" /></button>
+                                                            : <button onClick={() => setEditing({ key: item.key, text: item.title })} aria-label="Rename" className={ICON_BTN}><i className="bi bi-pencil" /></button>}
+                                                        <button onClick={() => removeItem(item)} aria-label="Delete" className={ICON_BTN_DANGER}><i className="bi bi-trash3" /></button>
+                                                    </div>
+                                                )}
                                             </div>
                                         </article>
                                     ))}
@@ -234,10 +324,14 @@ export function PlannerPage() {
                         )}
                     </section>
 
+                    <TodayStudyCard />
+
                     <section className="glass rounded-3xl p-5" aria-labelledby="focus-h">
                         <h2 id="focus-h" className="font-display text-lg font-semibold mb-4">Focus timer</h2>
                         <PomodoroTimer />
                     </section>
+
+                    <CalendarSyncCard />
 
                     <section className="glass rounded-3xl p-5" aria-labelledby="notes-h">
                         <div className="flex items-center justify-between mb-3">
@@ -275,7 +369,43 @@ export function PlannerPage() {
                                     onCreated={(a) => { setAssignments(prev => [a, ...prev]); setModal(null); ui.toast('Assignment added to To do.', 'success'); }} />
                 </Modal>
             )}
+            {editingTask && (
+                <Modal title="Edit task" onClose={() => setModal(null)}>
+                    <TaskForm task={editingTask} courses={courses} onCancel={() => setModal(null)}
+                              onSave={async (changes) => { setModal(null); if (await patchTask(editingTask.id, changes, { course_code: codeOf[changes.course] || null })) ui.toast('Task updated.', 'success'); }} />
+                </Modal>
+            )}
         </div>
+    );
+}
+
+export function TaskForm({ task, courses, onSave, onCancel }) {
+    const [title, setTitle] = useState(task.title);
+    const [due, setDue] = useState(toLocalInput(task.due_at));
+    const [course, setCourse] = useState(task.course || '');
+    const submit = (e) => {
+        e.preventDefault();
+        const clean = title.trim();
+        if (!clean) { ui.toast('Give the task a title.', 'error'); return; }
+        onSave({ title: clean, due_at: localInputToISO(due), course: course || null });
+    };
+    return (
+        <form onSubmit={submit} className="space-y-4">
+            <div><label className={LABEL} htmlFor="tk-title">Title</label><input id="tk-title" autoFocus value={title} maxLength={200} onChange={e => setTitle(e.target.value)} className={FIELD} required /></div>
+            <DueFields value={due} onChange={setDue} idPrefix="tk" />
+            {due && <button type="button" onClick={() => setDue('')} className="text-xs text-ink-muted hover:text-ink underline">Clear due date</button>}
+            <div>
+                <label className={LABEL} htmlFor="tk-course">Course</label>
+                <select id="tk-course" value={course} onChange={e => setCourse(e.target.value)} className={FIELD}>
+                    <option value="">No course</option>
+                    {courses.map(c => <option key={c.id} value={c.id}>{c.code} — {c.title}</option>)}
+                </select>
+            </div>
+            <div className="flex gap-3 pt-2">
+                <button type="button" onClick={onCancel} className={btn('ghost') + ' flex-1'}>Cancel</button>
+                <button type="submit" className={btn('primary') + ' flex-1'}>Save</button>
+            </div>
+        </form>
     );
 }
 
@@ -360,7 +490,7 @@ export function DeadlineForm({ courses, onCreated, onCancel }) {
         e.preventDefault();
         setLoading(true); setError('');
         try {
-            const d = await API.post('/deadlines/', { ...form, course: form.course || null });
+            const d = await API.post('/deadlines/', { ...form, due_at: localInputToISO(form.due_at), course: form.course || null });
             if (d) onCreated(d);
         } catch (err) { setError(err.message); }
         finally { setLoading(false); }
@@ -407,7 +537,7 @@ export function AssignmentForm({ courses, onCreated, onCancel }) {
         e.preventDefault();
         setLoading(true); setError('');
         try {
-            const a = await API.post('/assignments/', { ...form, due_at: form.due_at || null });
+            const a = await API.post('/assignments/', { ...form, due_at: localInputToISO(form.due_at) });
             if (a) onCreated(a);
         } catch (err) { setError(err.message); }
         finally { setLoading(false); }

@@ -1,0 +1,13 @@
+{% autoescape off %}Hi {{ first_name }},
+
+{{ notification.title }}
+{% if notification.body %}{{ notification.body }}
+{% endif %}
+{{ action_label }}: {{ action_url }}
+
+--
+You get this email because {{ category_label }} are on for your StudyMate account.
+Unsubscribe from {{ category_label }}: {{ unsubscribe_url }}
+{% if unsubscribe_all_url != unsubscribe_url %}Unsubscribe from all emails: {{ unsubscribe_all_url }}
+{% endif %}Notification settings: {{ preferences_url }}
+{% endautoescape %}

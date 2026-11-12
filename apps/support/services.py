@@ -59,3 +59,29 @@ def send_reply_email(ticket: SupportTicket) -> bool:
         logger.warning("Could not email the reply to support ticket %s: %s", ticket.pk, exc)
         return False
     return True
+
+
+def notify_reply_in_app(ticket: SupportTicket) -> None:
+    """Put the staff reply in the student's notification inbox (and push, if enabled).
+
+    The reply email is sent separately by :func:`send_reply_email`, so the
+    notification never emails. Failures are logged, never raised: the reply
+    itself is already saved.
+    """
+    try:
+        from apps.notifications.delivery import create_notification
+    except ImportError:  # notifications app not installed
+        return
+    try:
+        stamp = ticket.replied_at.isoformat() if ticket.replied_at else "reply"
+        create_notification(
+            ticket.user,
+            kind="support",
+            title="StudyMate support replied",
+            body=f"Re: {ticket.subject}",
+            url="#/support",
+            dedupe_key=f"support:{ticket.pk}:{stamp}",
+            email=False,
+        )
+    except Exception:  # noqa: BLE001 - a notification must never break the reply
+        logger.exception("Could not create the in-app notification for ticket %s", ticket.pk)

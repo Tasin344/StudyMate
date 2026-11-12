@@ -3,7 +3,7 @@
 //   so it must never be served stale); offline falls back to /offline.html.
 // - /static/ is cache-first. The SPA bundle in /static/spa/dist/assets/ has
 //   content-hashed file names, so a new build never collides with a cached one.
-const CACHE = "studymate-v24";
+const CACHE = "studymate-v25";
 
 // Push notifications live in their own file.
 try { importScripts("/static/sw-push.js"); } catch (e) { /* push disabled */ }

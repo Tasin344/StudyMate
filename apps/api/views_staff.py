@@ -59,7 +59,7 @@ from apps.support.serializers import (
     StaffTicketSerializer,
     StaffTicketUpdateSerializer,
 )
-from apps.support.services import record_staff_action, send_reply_email
+from apps.support.services import notify_reply_in_app, record_staff_action, send_reply_email
 
 from .serializers_staff import (
     StaffDocumentSerializer,
@@ -576,6 +576,8 @@ class StaffTicketDetailView(StaffOnly, APIView):
                 record_staff_action(request, "ticket.update", ticket, metadata)
 
         email_sent = send_reply_email(ticket) if replied else False
+        if replied:
+            notify_reply_in_app(ticket)
         ticket = SupportTicket.objects.select_related("user", "replied_by").get(pk=ticket.pk)
         return Response({**StaffTicketSerializer(ticket).data, "email_sent": email_sent})
 

@@ -1,0 +1,21 @@
+{% autoescape off %}Hi {{ first_name }},
+
+Your week in review ({{ data.week_label }})
+
+- Quizzes taken: {{ data.quizzes_taken }}{% if data.average_score is not None %} ({{ data.average_score }}% average){% endif %}
+- Study time: {{ data.study_time }}
+- Flashcards reviewed: {{ data.cards_reviewed }}
+- Streak: {{ data.streak_days }} days
+
+Coming up in the next 7 days:
+{% for item in data.upcoming %}- {{ item.title }}{% if item.course %} ({{ item.course }}){% endif %}, {{ item.due_local }}
+{% empty %}Nothing due - a good week to get ahead.
+{% endfor %}
+{{ action_label }}: {{ action_url }}
+
+--
+You get this email because {{ category_label }} are on for your StudyMate account.
+Unsubscribe from {{ category_label }}: {{ unsubscribe_url }}
+Unsubscribe from all emails: {{ unsubscribe_all_url }}
+Notification settings: {{ preferences_url }}
+{% endautoescape %}
