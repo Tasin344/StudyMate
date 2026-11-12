@@ -295,11 +295,32 @@ def extractive_summary(contexts: list[dict], max_sections: int = 6) -> dict:
     return {"sections": sections, "overview": overview}
 
 
-def extractive_quiz(contexts: list[dict], count: int = 10) -> dict:
-    """Build MCQs by using a material sentence as the stem.
+_QUIZ_MIX_RE = re.compile(
+    r"Question mix: exactly (\d+) mcq, (\d+) true_false and (\d+) short_answer"
+)
 
-    The correct option is the sentence itself; the distractors are sentences
-    from other passages.  This is enough to exercise the whole quiz flow.
+
+def quiz_mix_from_prompt(prompt: str) -> dict | None:
+    """Read the question mix a quiz prompt asks for (``None`` = all MCQ)."""
+    match = _QUIZ_MIX_RE.search(prompt or "")
+    if not match:
+        return None
+    mcq, true_false, short_answer = (int(value) for value in match.groups())
+    return {"mcq": mcq, "true_false": true_false, "short_answer": short_answer}
+
+
+def extractive_quiz(contexts: list[dict], count: int = 10, mix: dict | None = None) -> dict:
+    """Build quiz questions from material sentences, deterministically.
+
+    * multiple choice: a material sentence is the correct option, sentences
+      from other passages are the distractors;
+    * true/false: a material sentence, every second one made false by
+      swapping its most specific word for a word from another sentence;
+    * short answer: asks for the idea of a sentence, which becomes the model
+      answer, its clauses the rubric.
+
+    ``mix`` gives the number of each type (``{"mcq", "true_false",
+    "short_answer"}``); without it every question is multiple choice.
     """
     candidates: list[tuple[str, dict]] = []
     for context in contexts:
@@ -310,10 +331,70 @@ def extractive_quiz(contexts: list[dict], count: int = 10) -> dict:
     if not candidates:
         return {"questions": []}
 
+    # With little material the multiple-choice share shrinks first, so the
+    # requested true/false and short-answer questions are still there.
+    total = min(count, len(candidates))
+    short = min(int((mix or {}).get("short_answer", 0)), total)
+    true_false = min(int((mix or {}).get("true_false", 0)), total - short)
+    plan = ["mcq"] * (total - short - true_false) + ["true_false"] * true_false + ["short_answer"] * short
+
     pool = [sentence for sentence, _ in candidates]
     questions = []
-    for index in range(min(count, len(candidates))):
-        sentence, context = candidates[index]
+    true_false_seen = 0
+    for index, (sentence, context) in enumerate(candidates):
+        if len(questions) >= len(plan):
+            break
+        kind = plan[len(questions)]
+        where = f"{context.get('page_label', 'Page')} {context.get('page_number', 1)}"
+        title = context.get("document_title", "your material")
+        base = {
+            "topic": _topic_from(context, sentence),
+            "difficulty": "medium",
+            "source_page": context.get("page_number", 1),
+        }
+
+        if kind == "true_false":
+            statement, is_true = sentence, True
+            if true_false_seen % 2 == 1:
+                altered = _altered_statement(sentence, pool)
+                if altered:
+                    statement, is_true = altered, False
+            true_false_seen += 1
+            questions.append(
+                {
+                    **base,
+                    "question": statement,
+                    "question_type": "true_false",
+                    "options": ["True", "False"],
+                    "correct_index": 0 if is_true else 1,
+                    "explanation": (
+                        f"{'True' if is_true else 'False'} - {title} ({where}) says: {sentence}"
+                    ),
+                }
+            )
+            continue
+
+        if kind == "short_answer":
+            keywords = _keywords(sentence, limit=3)
+            if not keywords:
+                continue
+            questions.append(
+                {
+                    **base,
+                    "question": (
+                        f"In one or two sentences, what does {title} ({where}) say about "
+                        f"{', '.join(keywords)}?"
+                    ),
+                    "question_type": "short_answer",
+                    "options": [],
+                    "correct_index": 0,
+                    "answer_text": sentence,
+                    "rubric": _clauses(sentence),
+                    "explanation": f"The model answer is quoted from {title} {where}.",
+                }
+            )
+            continue
+
         distractors = []
         for candidate in pool:
             if candidate != sentence and candidate not in distractors:
@@ -327,28 +408,52 @@ def extractive_quiz(contexts: list[dict], count: int = 10) -> dict:
         # Deterministic rotation so the answer is not always index 0.
         shift = index % 4
         options = options[shift:] + options[:shift]
-        correct_index = options.index(sentence)
-
         questions.append(
             {
-                "question": (
-                    "Which of the following statements comes directly from "
-                    f"{context.get('document_title', 'your material')} "
-                    f"({context.get('page_label', 'Page')} {context.get('page_number', 1)})?"
-                ),
+                **base,
+                "question": f"Which of the following statements comes directly from {title} ({where})?",
+                "question_type": "mcq",
                 "options": options,
-                "correct_index": correct_index,
-                "explanation": (
-                    f"The correct statement is quoted from {context.get('document_title', '')} "
-                    f"{context.get('page_label', 'Page')} {context.get('page_number', 1)}."
-                ),
-                "topic": _topic_from(context, sentence),
-                "difficulty": "medium",
-                "source_page": context.get("page_number", 1),
+                "correct_index": options.index(sentence),
+                "explanation": f"The correct statement is quoted from {title} {where}.",
             }
         )
 
     return {"questions": questions}
+
+
+def _keywords(sentence: str, limit: int = 3) -> list[str]:
+    """The most specific words of a sentence (longest first), in sentence order."""
+    tokens = list(dict.fromkeys(tokenize(sentence)))
+    chosen = set(sorted(tokens, key=lambda token: (-len(token), tokens.index(token)))[:limit])
+    return [token for token in tokens if token in chosen]
+
+
+def _altered_statement(sentence: str, pool: list[str]) -> str | None:
+    """Make a sentence false by swapping its most specific word for another one."""
+    own = set(tokenize(sentence))
+    target = next(iter(_keywords(sentence, limit=1)), None)
+    if not target:
+        return None
+    for other in pool:
+        if other == sentence:
+            continue
+        for word in sorted(tokenize(other), key=len, reverse=True):
+            if word not in own and len(word) > 3:
+                altered = re.sub(rf"\b{re.escape(target)}\b", word, sentence, count=1, flags=re.IGNORECASE)
+                if altered != sentence:
+                    return altered
+    return None
+
+
+def _clauses(sentence: str) -> list[str]:
+    """Split a sentence into rubric key points (its clauses)."""
+    parts = [
+        part.strip(" ,;.")
+        for part in re.split(r",|;|\band\b|\bwhich\b|\bbecause\b", sentence)
+    ]
+    points = [part for part in parts if len(tokenize(part)) >= 2]
+    return points[:4] or [sentence.strip()]
 
 
 def extractive_flashcards(contexts: list[dict], count: int = 15) -> dict:

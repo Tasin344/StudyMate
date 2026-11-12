@@ -1,14 +1,14 @@
 from django.contrib import admin
 from django.db.models import Count
 
-from .models import Flashcard, FlashcardDeck, Question, Quiz, QuizAttempt
+from .models import Flashcard, FlashcardDeck, Question, QuestionResponse, Quiz, QuizAttempt
 
 
 class QuestionInline(admin.TabularInline):
     model = Question
     extra = 0
-    fields = ("order", "text", "options", "correct_index", "explanation", "topic", "points")
-    readonly_fields = ("order", "text", "options", "correct_index", "explanation", "topic", "points")
+    fields = ("order", "question_type", "text", "options", "correct_index", "answer_text", "topic", "points")
+    readonly_fields = fields
 
 
 @admin.register(Quiz)
@@ -32,9 +32,9 @@ class QuizAdmin(admin.ModelAdmin):
 
 @admin.register(Question)
 class QuestionAdmin(admin.ModelAdmin):
-    list_display = ("__str__", "quiz", "topic", "correct_index", "points", "order")
-    list_filter = ("topic", "quiz__course")
-    search_fields = ("text", "explanation", "quiz__title")
+    list_display = ("__str__", "quiz", "question_type", "topic", "correct_index", "points", "order")
+    list_filter = ("question_type", "topic", "quiz__course")
+    search_fields = ("text", "explanation", "answer_text", "quiz__title")
     list_select_related = ("quiz",)
     raw_id_fields = ("quiz", "source_document")
     list_per_page = 50
@@ -48,6 +48,18 @@ class QuizAttemptAdmin(admin.ModelAdmin):
     list_select_related = ("user", "quiz")
     raw_id_fields = ("quiz", "user", "course")
     date_hierarchy = "completed_at"
+    list_per_page = 50
+
+
+@admin.register(QuestionResponse)
+class QuestionResponseAdmin(admin.ModelAdmin):
+    list_display = ("user", "question", "question_type", "score", "is_correct", "graded_by", "created_at")
+    list_filter = ("question_type", "is_correct", "graded_by", "created_at")
+    search_fields = ("user__username", "question__text", "feedback")
+    list_select_related = ("user", "question")
+    raw_id_fields = ("attempt", "question", "user", "course")
+    readonly_fields = ("id", "created_at")
+    date_hierarchy = "created_at"
     list_per_page = 50
 
 

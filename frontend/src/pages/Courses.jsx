@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { AnimatedBar, CountUp, DocStatus, EYEBROW, EmptyState, FIELD, H1, ICON_BTN_DANGER, LABEL, LoadingSkeleton, MenuButton, Modal, ProgressRing, Tabs, btn, cap, fmtDate, plural, reducedMotion, ui } from '../components/ui';
+import { AnimatedBar, CountUp, DocStatus, EYEBROW, EmptyState, FIELD, H1, ICON_BTN, ICON_BTN_DANGER, LABEL, LoadingSkeleton, MenuButton, Modal, ProgressRing, Tabs, btn, cap, fmtDate, plural, reducedMotion, ui } from '../components/ui';
 import { API, getAll } from '../lib/api';
 import { useDocPolling, useMediaQuery } from '../lib/hooks';
 import { CourseCard } from './Dashboard';
 import { ClipUrlModal, DocumentUploadModal, YouTubeClipModal } from './Library';
 import { CourseTutor } from './Tutor';
+import { ShortAnswerField, ShortAnswerResult, TYPE_LABEL, TrueFalseChoice, isAnswered, toneStyles } from '../learning/questions';
 
 // ─── Courses ───────────────────────────────────────────────────────────────────
 export function CourseCreateModal({ onClose, onCreated }) {
@@ -56,7 +57,8 @@ export function DocumentRow({ d, showCourse, onRemove, index = 0 }) {
                 {d.status === 'failed' && d.status_message && <p className="text-xs text-rose mt-2">{d.status_message}</p>}
             </div>
             <div className="flex items-center gap-1 shrink-0">
-                {d.status === 'ready' && <a href={`/api/documents/${d.id}/download/`} target="_blank" rel="noopener" className={btn('subtle', 'sm')}><i className="bi bi-book" />Read</a>}
+                {d.status === 'ready' && <a href={`#/read/${d.id}`} className={btn('subtle', 'sm')}><i className="bi bi-book" />Read</a>}
+                {d.status === 'ready' && <a href={`/api/documents/${d.id}/download/`} aria-label={`Download ${d.title}`} title="Download" className={ICON_BTN}><i className="bi bi-download" /></a>}
                 {onRemove && <button onClick={() => onRemove(d)} aria-label={`Remove ${d.title}`} className={ICON_BTN_DANGER}><i className="bi bi-trash3" /></button>}
             </div>
         </div>
@@ -107,12 +109,13 @@ export function QuizRunner({ quizId, onExit, exitLabel = 'Back' }) {
     useEffect(() => { mountedRef.current = true; load(); return () => { mountedRef.current = false; }; }, [load]);
 
     const questions = (quiz && quiz.questions) || [];
-    const answered = questions.filter(q => answers[q.id] !== undefined).length;
+    const answered = questions.filter(q => isAnswered(q, answers[q.id])).length;
+    const setAnswer = (id, value) => setAnswers(a => ({ ...a, [id]: value }));
 
     const submit = async () => {
         const missing = questions.length - answered;
         if (missing > 0) {
-            const ok = await ui.confirm({ title: `Submit with ${plural(missing, 'unanswered question')}?`, body: 'Unanswered questions count as wrong.', confirmLabel: 'Submit anyway' });
+            const ok = await ui.confirm({ title: `Submit with ${plural(missing, 'unanswered question')}?`, body: 'Unanswered questions score zero.', confirmLabel: 'Submit anyway' });
             if (!ok) return;
         }
         setSubmitting(true);
@@ -146,6 +149,7 @@ export function QuizRunner({ quizId, onExit, exitLabel = 'Back' }) {
                         <h2 id="result-h" className="font-display text-3xl font-semibold mb-2">{verdict}</h2>
                         <p className="text-ink-muted">{a.correct_count} of {a.question_count} correct · {a.score} / {a.total_points} points</p>
                         {(result.incorrect_topics || []).length > 0 && <p className="text-sm text-ink-muted mt-2"><i className="bi bi-bookmark text-accent mr-1" />Revisit: {result.incorrect_topics.join(', ')}</p>}
+                        {result.grading && result.grading.note && <p className="text-xs text-ink-muted mt-2"><i className="bi bi-info-circle mr-1" />{result.grading.note}</p>}
                         <div className="flex gap-3 mt-5 justify-center md:justify-start">
                             <button onClick={load} className={btn('primary')}><i className="bi bi-arrow-repeat" />Retake</button>
                             <button onClick={onExit} className={btn('ghost')}>{exitLabel}</button>
@@ -154,14 +158,17 @@ export function QuizRunner({ quizId, onExit, exitLabel = 'Back' }) {
                 </section>
                 <h3 className="font-display text-xl font-semibold">Review your answers</h3>
                 <ol className="space-y-4 stagger">
-                    {(result.results || []).map((r, i) => (
-                        <li key={r.question_id} style={{ '--i': i }} className={`glass rounded-3xl p-5 border ${r.is_correct ? 'border-emerald/25' : 'border-rose/25'}`}>
+                    {(result.results || []).map((r, i) => { const tone = toneStyles(r); return (
+                        <li key={r.question_id} style={{ '--i': i }} className={`glass rounded-3xl p-5 border ${tone.ring}`}>
                             <div className="flex items-start gap-3 mb-3">
-                                <span className={`w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-sm pop-in ${r.is_correct ? 'bg-emerald/15 text-emerald' : 'bg-rose/15 text-rose'}`}
-                                      aria-label={r.is_correct ? 'Correct' : 'Incorrect'}><i className={`bi ${r.is_correct ? 'bi-check-lg' : 'bi-x-lg'}`} /></span>
-                                <p className="font-medium">{r.question}</p>
+                                <span className={`w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-sm pop-in ${tone.chip}`}
+                                      role="img" aria-label={tone.label}><i className={`bi ${tone.icon}`} /></span>
+                                <div className="min-w-0">
+                                    {r.question_type && r.question_type !== 'mcq' && <p className="text-[11px] uppercase tracking-widest text-ink-muted mb-0.5">{TYPE_LABEL[r.question_type]}</p>}
+                                    <p className="font-medium">{r.question}</p>
+                                </div>
                             </div>
-                            <div className="space-y-2 sm:ml-10">
+                            {r.question_type === 'short_answer' ? <ShortAnswerResult r={r} /> : <div className="space-y-2 sm:ml-10">
                                 {(r.options || []).map((opt, oi) => {
                                     const isCorrect = oi === r.correct_index;
                                     const isChosen = r.chosen_index != null && Number(r.chosen_index) === oi;
@@ -175,11 +182,13 @@ export function QuizRunner({ quizId, onExit, exitLabel = 'Back' }) {
                                     );
                                 })}
                                 {r.chosen_index == null && <p className="text-xs text-ink-muted">Not answered.</p>}
-                            </div>
+                            </div>}
                             {r.explanation && <p className="sm:ml-10 mt-3 text-sm text-ink-muted"><i className="bi bi-lightbulb text-accent mr-1.5" />{r.explanation}</p>}
-                            {r.source_citation && <p className="sm:ml-10 mt-1 text-xs text-ink-muted/80"><i className="bi bi-file-earmark-text mr-1" />{r.source_citation}</p>}
+                            {r.source_citation && (r.source_document
+                                ? <a href={`#/read/${r.source_document}?page=${r.source_page || 1}`} className="sm:ml-10 mt-1 inline-flex items-center text-xs text-ink-muted/80 hover:text-accent transition"><i className="bi bi-file-earmark-text mr-1" />{r.source_citation}</a>
+                                : <p className="sm:ml-10 mt-1 text-xs text-ink-muted/80"><i className="bi bi-file-earmark-text mr-1" />{r.source_citation}</p>)}
                         </li>
-                    ))}
+                    ); })}
                 </ol>
             </div>
         );
@@ -201,19 +210,22 @@ export function QuizRunner({ quizId, onExit, exitLabel = 'Back' }) {
                 {questions.map((q, qi) => (
                     <fieldset key={q.id} style={{ '--i': qi }} className="glass rounded-3xl p-5 md:p-6">
                         <legend className="sr-only">Question {qi + 1}</legend>
+                        {q.question_type && q.question_type !== 'mcq' && <p className="text-[11px] uppercase tracking-widest text-ink-muted mb-1">{TYPE_LABEL[q.question_type]}</p>}
                         <p className="font-medium mb-4"><span className="text-accent font-mono text-sm mr-2">{String(qi + 1).padStart(2, '0')}</span>{q.text}</p>
-                        <div className="grid gap-2">
+                        {q.question_type === 'true_false' ? <TrueFalseChoice q={q} value={answers[q.id]} onChange={v => setAnswer(q.id, v)} />
+                            : q.question_type === 'short_answer' ? <ShortAnswerField q={q} value={answers[q.id]} onChange={v => setAnswer(q.id, v)} />
+                            : <div className="grid gap-2">
                             {(q.options || []).map((opt, oi) => {
                                 const chosen = answers[q.id] === oi;
                                 return (
                                     <label key={oi} className={`quiz-option flex items-center gap-3 p-3 rounded-xl cursor-pointer border transition ${chosen ? 'bg-accent/10 border-accent/40' : 'bg-white/5 border-transparent hover:bg-white/10'}`}>
-                                        <input type="radio" name={'q-' + q.id} checked={chosen} onChange={() => setAnswers(a => ({ ...a, [q.id]: oi }))} className="sr-only" />
+                                        <input type="radio" name={'q-' + q.id} checked={chosen} onChange={() => setAnswer(q.id, oi)} className="sr-only" />
                                         <span className={`w-7 h-7 shrink-0 rounded-lg flex items-center justify-center text-xs font-semibold transition ${chosen ? 'bg-accent text-zinc-950 pop-in' : 'bg-white/10 text-ink-muted'}`}>{String.fromCharCode(65 + oi)}</span>
                                         <span className="text-sm">{opt}</span>
                                     </label>
                                 );
                             })}
-                        </div>
+                        </div>}
                     </fieldset>
                 ))}
             </div>

@@ -164,6 +164,7 @@ class GenerationViewSet(QuotaGuardMixin, viewsets.ViewSet):
                 difficulty=serializer.validated_data["difficulty"],
                 document_ids=document_ids or None,
                 topic_hint=serializer.validated_data.get("topic_hint", ""),
+                mixed_types=True,
             )
         except AIEngineError as exc:
             return self._fail(exc)
@@ -195,9 +196,12 @@ class GenerationViewSet(QuotaGuardMixin, viewsets.ViewSet):
                 questions.append(
                     Question(
                         quiz=quiz,
+                        question_type=generated.question_type,
                         text=generated.question,
                         options=generated.options,
                         correct_index=generated.correct_index,
+                        answer_text=generated.answer_text,
+                        rubric="\n".join(generated.rubric),
                         explanation=generated.explanation,
                         topic=generated.topic,
                         source_page=generated.source_page,

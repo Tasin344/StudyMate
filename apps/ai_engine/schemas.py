@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 # --------------------------------------------------------------------------
@@ -42,14 +42,65 @@ class SummaryOutput(BaseModel):
 # --------------------------------------------------------------------------
 # Quiz
 # --------------------------------------------------------------------------
+#: Options of every true/false question, in this order.
+TRUE_FALSE_OPTIONS = ["True", "False"]
+
+_QUESTION_TYPE_ALIASES = {
+    "mcq": "mcq",
+    "multiple_choice": "mcq",
+    "multiple choice": "mcq",
+    "true_false": "true_false",
+    "true/false": "true_false",
+    "true false": "true_false",
+    "truefalse": "true_false",
+    "tf": "true_false",
+    "boolean": "true_false",
+    "short_answer": "short_answer",
+    "short answer": "short_answer",
+    "short": "short_answer",
+    "open": "short_answer",
+}
+
+
+def _true_false_option_index(text: str) -> int | None:
+    word = str(text or "").strip().lower().rstrip(".")
+    if word in {"true", "t", "yes"}:
+        return 0
+    if word in {"false", "f", "no"}:
+        return 1
+    return None
+
+
 class GeneratedQuestion(BaseModel):
     question: str = Field(description="The question text.")
-    options: list[str] = Field(description="Exactly four answer options.")
-    correct_index: int = Field(ge=0, le=3, description="Index of the correct option.")
+    question_type: Literal["mcq", "true_false", "short_answer"] = Field(
+        default="mcq",
+        description="mcq (four options), true_false (options True/False) or short_answer (no options).",
+    )
+    options: list[str] = Field(
+        default_factory=list,
+        description='Four options for mcq, ["True", "False"] for true_false, empty for short_answer.',
+    )
+    correct_index: int = Field(
+        default=0, ge=0, le=3, description="Index of the correct option (0 for short_answer)."
+    )
+    answer_text: str = Field(
+        default="", description="short_answer only: a concise model answer."
+    )
+    rubric: list[str] = Field(
+        default_factory=list,
+        description="short_answer only: two to four key points a full-credit answer contains.",
+    )
     explanation: str = Field(default="", description="Why the answer is correct.")
     topic: str = Field(default="", description="Short topic tag, at most five words.")
     difficulty: Literal["easy", "medium", "hard"] = Field(default="medium")
     source_page: int | None = Field(default=None, description="Page in the source document.")
+
+    @field_validator("question_type", mode="before")
+    @classmethod
+    def _coerce_type(cls, value):
+        key = " ".join(str(value or "mcq").strip().lower().replace("-", " ").split())
+        return _QUESTION_TYPE_ALIASES.get(key, _QUESTION_TYPE_ALIASES.get(key.replace(" ", "_"), "mcq"))
 
     @field_validator("options", mode="before")
     @classmethod
@@ -60,22 +111,47 @@ class GeneratedQuestion(BaseModel):
             return [value]
         return [str(item) for item in value]
 
-    @field_validator("options")
+    @field_validator("rubric", mode="before")
     @classmethod
-    def _check_options(cls, value):
-        if len(value) < 2:
-            raise ValueError("A question needs at least two options.")
-        return value
+    def _coerce_rubric(cls, value):
+        if value is None:
+            return []
+        if isinstance(value, str):
+            value = value.splitlines()
+        return [" ".join(str(item).split()) for item in value if str(item).strip()][:8]
 
-    @field_validator("correct_index")
+    @field_validator("answer_text", mode="before")
     @classmethod
-    def _check_index(cls, value, info):
-        options = info.data.get("options") or []
-        if options and value >= len(options):
-            raise ValueError(
-                f"correct_index {value} is out of range for {len(options)} options."
-            )
-        return value
+    def _coerce_answer_text(cls, value):
+        return " ".join(str(value or "").split())
+
+    @model_validator(mode="after")
+    def _check_answer_key(self):
+        if self.question_type == "short_answer":
+            if not self.answer_text:
+                raise ValueError("A short_answer question needs an answer_text.")
+            self.options = []
+            self.correct_index = 0
+        elif self.question_type == "true_false":
+            if self.options:
+                if self.correct_index >= len(self.options):
+                    raise ValueError("correct_index is out of range for the options.")
+                index = _true_false_option_index(self.options[self.correct_index])
+                if index is None:
+                    raise ValueError('A true_false question needs the options ["True", "False"].')
+                self.correct_index = index
+            elif self.correct_index > 1:
+                raise ValueError("correct_index of a true_false question must be 0 or 1.")
+            self.options = list(TRUE_FALSE_OPTIONS)
+        else:
+            if len(self.options) < 2:
+                raise ValueError("A question needs at least two options.")
+            if self.correct_index >= len(self.options):
+                raise ValueError(
+                    f"correct_index {self.correct_index} is out of range for "
+                    f"{len(self.options)} options."
+                )
+        return self
 
     @field_validator("question")
     @classmethod
@@ -94,7 +170,9 @@ class GeneratedQuestion(BaseModel):
 
     @property
     def correct_answer(self) -> str:
-        """The text of the correct option."""
+        """The text of the correct option (the model answer of a short answer)."""
+        if self.question_type == "short_answer":
+            return self.answer_text
         if 0 <= self.correct_index < len(self.options):
             return self.options[self.correct_index]
         return ""

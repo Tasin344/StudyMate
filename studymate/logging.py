@@ -45,15 +45,43 @@ _RESERVED = {
 
 
 class RequestIdFilter(logging.Filter):
-    """Add the current request id to every record."""
+    """Add the request id, the user id and the path to every record.
+
+    The user id and the path come from ``studymate.log_context`` and are
+    ``None`` outside a request (Celery, management commands).
+    """
 
     def filter(self, record: logging.LogRecord) -> bool:
-        record.request_id = get_request_id()
+        from .log_context import (
+            current_path,
+            current_request_id,
+            current_user_id,
+            request_user_id,
+        )
+
+        # ``django.request`` logs 4xx/5xx after the middleware chain has
+        # returned, but passes the request along as ``extra``.
+        request = getattr(record, "request", None)
+        if request is not None and hasattr(request, "path"):
+            record.request_id = getattr(request, "request_id", "") or get_request_id()
+            record.user_id = request_user_id(request)
+            record.path = request.path
+            return True
+        record.request_id = get_request_id() or current_request_id()
+        if not hasattr(record, "user_id"):
+            record.user_id = current_user_id()
+        if not hasattr(record, "path"):
+            record.path = current_path()
         return True
 
 
 class JsonFormatter(logging.Formatter):
-    """One JSON object per log line."""
+    """One JSON object per log line.
+
+    Always: ``timestamp``, ``level``, ``logger``, ``message``.  When known:
+    ``request_id``, ``user_id``, ``path``, plus anything passed as
+    ``extra=`` (empty values are left out).
+    """
 
     def format(self, record: logging.LogRecord) -> str:
         payload = {
@@ -74,10 +102,12 @@ class JsonFormatter(logging.Formatter):
         if record.stack_info:
             payload["stack"] = self.formatStack(record.stack_info)
 
-        # Anything the caller attached, e.g. ``extra={"user_id": 3}``.
+        # Anything the caller attached, e.g. ``extra={"user_id": 3}``.  The
+        # request object itself (``django.request``) is summarised by the
+        # request_id/user_id/path fields instead of its repr.
         for key, value in record.__dict__.items():
-            if key not in _RESERVED and not key.startswith("_"):
-                if key not in payload:
+            if key not in _RESERVED and key != "request" and not key.startswith("_"):
+                if key not in payload and value is not None and value != "":
                     payload[key] = value
 
         return json.dumps(payload, default=str)

@@ -556,7 +556,9 @@ class GeminiClient:
             data = dev_provider.extractive_summary(contexts)
         elif pydantic_model is QuizOutput:
             count = _extract_int(prompt, "write ", default=10)
-            data = dev_provider.extractive_quiz(contexts, count=count)
+            data = dev_provider.extractive_quiz(
+                contexts, count=count, mix=dev_provider.quiz_mix_from_prompt(prompt)
+            )
         elif pydantic_model is FlashcardOutput:
             count = _extract_int(prompt, "create ", default=15)
             data = dev_provider.extractive_flashcards(contexts, count=count)

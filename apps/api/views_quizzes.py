@@ -15,7 +15,9 @@ from rest_framework.response import Response
 from apps.ai_engine.exceptions import AIEngineError
 from apps.ai_engine.generation import GenerationService
 from apps.core.models import UsageEvent
-from apps.quizzes.models import Flashcard, FlashcardDeck, Question, Quiz, QuizAttempt
+from apps.quizzes.grading import grade_answers
+from apps.quizzes.models import Flashcard, FlashcardDeck, Question, QuestionResponse, Quiz, QuizAttempt
+from apps.quizzes.throttles import QuizSubmitThrottle
 
 from .permissions import IsOwnerOrAdmin
 from .serializers import (
@@ -25,9 +27,9 @@ from .serializers import (
     QuizAttemptSerializer,
     QuizDetailSerializer,
     QuizSerializer,
-    QuizSubmissionSerializer,
     QuizTakeSerializer,
 )
+from .serializers_learning import QuizSubmitSerializer
 from .throttling import GenerationRateThrottle
 
 
@@ -100,15 +102,15 @@ class QuizViewSet(viewsets.ModelViewSet):
         """
         serializer.save(user=self.request.user)
 
-    @action(detail=True, methods=["post"])
+    @action(detail=True, methods=["post"], throttle_classes=[QuizSubmitThrottle])
     def submit(self, request, pk=None):
         """Submit an attempt and score it."""
         quiz = self.get_object()
-        serializer = QuizSubmissionSerializer(data=request.data)
+        serializer = QuizSubmitSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         answers = serializer.validated_data["answers"]
-        questions = list(quiz.questions.all())
+        questions = list(quiz.questions.select_related("source_document"))
 
         if not questions:
             return Response(
@@ -137,40 +139,65 @@ class QuizViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_409_CONFLICT,
             )
 
+        summary = grade_answers(request.user, quiz.course, questions, answers)
+
         correct_count = 0
         earned = 0.0
         total = 0.0
         incorrect_topics: list[str] = []
         results = []
+        responses = []
 
         for question in questions:
+            grade = summary.grades[question.id]
             total += question.points
-            key = str(question.id)
-            chosen = answers.get(key)
-            is_correct = chosen is not None and int(chosen) == question.correct_index
-
-            if is_correct:
+            points_earned = round(question.points * grade.score, 2)
+            earned += points_earned
+            if grade.is_correct:
                 correct_count += 1
-                earned += question.points
             elif question.topic:
                 incorrect_topics.append(question.topic)
 
+            is_choice = question.is_choice
             results.append(
                 {
                     "question_id": str(question.id),
                     "question": question.text,
+                    "question_type": question.question_type,
                     "options": question.options,
-                    "correct_index": question.correct_index,
+                    "correct_index": question.correct_index if is_choice else None,
                     "correct_answer": question.correct_answer,
-                    "chosen_index": chosen,
-                    "is_correct": is_correct,
+                    "answer_text": question.correct_answer,
+                    "chosen_index": grade.answer if is_choice else None,
+                    "your_answer": grade.your_answer,
+                    "is_correct": grade.is_correct,
+                    "score": grade.score,
+                    "points": question.points,
+                    "points_earned": points_earned,
+                    "feedback": grade.feedback,
+                    "graded_by": grade.graded_by,
                     "explanation": question.explanation,
                     "topic": question.topic,
                     "source_citation": question.source_citation,
-                    "points": question.points,
+                    "source_document": str(question.source_document_id) if question.source_document_id else None,
+                    "source_page": question.source_page,
                 }
             )
+            responses.append(
+                QuestionResponse(
+                    question=question,
+                    user=request.user,
+                    course=quiz.course,
+                    question_type=question.question_type,
+                    answer=grade.answer,
+                    score=grade.score,
+                    is_correct=grade.is_correct,
+                    feedback=grade.feedback[:2000],
+                    graded_by=grade.graded_by,
+                )
+            )
 
+        earned = round(earned, 2)
         percentage = round((earned / total * 100) if total else 0.0, 2)
 
         from django.db import transaction
@@ -180,7 +207,11 @@ class QuizViewSet(viewsets.ModelViewSet):
                 quiz=quiz,
                 user=request.user,
                 course=quiz.course,
-                answers={str(k): v for k, v in answers.items()},
+                answers={
+                    str(question.id): summary.grades[question.id].answer
+                    for question in questions
+                    if str(question.id) in answers
+                },
                 score=earned,
                 total_points=total,
                 correct_count=correct_count,
@@ -189,6 +220,9 @@ class QuizViewSet(viewsets.ModelViewSet):
                 time_taken_seconds=elapsed,
                 incorrect_topics=sorted(set(incorrect_topics)),
             )
+            for response in responses:
+                response.attempt = attempt
+            QuestionResponse.objects.bulk_create(responses)
 
             UsageEvent.objects.create(
                 user=request.user,
@@ -207,6 +241,11 @@ class QuizViewSet(viewsets.ModelViewSet):
                 "attempt": QuizAttemptSerializer(attempt).data,
                 "results": results,
                 "incorrect_topics": sorted(set(incorrect_topics)),
+                "grading": {
+                    "short_answers": summary.short_answers,
+                    "graded_by": summary.graded_by,
+                    "note": summary.note,
+                },
             },
             status=status.HTTP_201_CREATED,
         )
@@ -361,9 +400,12 @@ class QuizViewSet(viewsets.ModelViewSet):
                 [
                     Question(
                         quiz=quiz,
+                        question_type=generated.question_type,
                         text=generated.question,
                         options=generated.options,
                         correct_index=generated.correct_index,
+                        answer_text=generated.answer_text,
+                        rubric="\n".join(generated.rubric),
                         explanation=generated.explanation,
                         topic=generated.topic,
                         source_page=generated.source_page,

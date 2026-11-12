@@ -19,6 +19,7 @@ from .prompts import (
     ANSWER_EVALUATION_PROMPT,
     FLASHCARD_PROMPT,
     GLOSSARY_PROMPT,
+    QUIZ_MIX_INSTRUCTIONS,
     QUIZ_PROMPT,
     SUMMARY_PROMPT,
     VIVA_PROMPT,
@@ -134,8 +135,14 @@ class GenerationService:
         difficulty: str = "medium",
         document_ids: list[str] | None = None,
         topic_hint: str = "",
+        mixed_types: bool = False,
     ) -> QuizOutput:
-        """Generate an MCQ quiz from the course material."""
+        """Generate a quiz from the course material.
+
+        Multiple choice only by default; ``mixed_types`` asks for the
+        configured mix of multiple-choice, true/false and short-answer
+        questions (see ``apps.quizzes.question_types.question_mix``).
+        """
         context = self.build_context(
             user_id=user_id,
             course_id=course_id,
@@ -161,6 +168,14 @@ class GenerationService:
                 "\n\nFocus the questions on this topic: "
                 f"{sanitize_untrusted_text(topic_hint, max_length=200)}."
             )
+        if mixed_types:
+            from apps.quizzes.question_types import question_mix
+
+            mix = question_mix(count)
+            if mix.is_mixed:
+                prompt += "\n" + QUIZ_MIX_INSTRUCTIONS.format(
+                    mcq=mix.mcq, true_false=mix.true_false, short_answer=mix.short_answer
+                )
 
         return self._generate(prompt, QuizOutput, temperature=0.5)
 

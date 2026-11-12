@@ -327,8 +327,14 @@ class DocumentViewSet(viewsets.ReadOnlyModelViewSet):
 
     @action(detail=True, methods=["get"])
     def pages(self, request, pk=None):
-        """The extracted text of every page, for citation preview."""
+        """The extracted text of every page, for citation preview.
+
+        ``?page=N`` returns that one page (used by the in-app reader for
+        documents that are not PDFs), 404 when the document has no page N.
+        """
         document = self.get_object()
+        if "page" in request.query_params:
+            return _single_page_response(document, request.query_params.get("page"))
         queryset = DocumentPage.objects.filter(document=document)
         page = self.paginate_queryset(queryset)
         if page is not None:
@@ -392,7 +398,7 @@ class DocumentViewSet(viewsets.ReadOnlyModelViewSet):
 
     @action(detail=True, methods=["get"], url_path="download")
     def download(self, request, pk=None):
-        """Download the original file."""
+        """Download the original file; ``?inline=1`` shows it in the browser (the reader)."""
         document = self.get_object()
         if not document.file:
             return Response(
@@ -408,10 +414,58 @@ class DocumentViewSet(viewsets.ReadOnlyModelViewSet):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
+        inline = request.query_params.get("inline") in {"1", "true", "yes"}
         response = FileResponse(
-            handle, as_attachment=True, filename=_sanitize_filename(document.original_filename)
+            handle,
+            as_attachment=not inline,
+            filename=_sanitize_filename(document.original_filename),
+            content_type=_DOWNLOAD_CONTENT_TYPES.get(document.file_type),
         )
+        if inline:
+            # Private to the owner: never stored by a shared cache.
+            response["Cache-Control"] = "private, max-age=300"
+        response["X-Content-Type-Options"] = "nosniff"
         return response
+
+
+#: Content type of each stored file type (the guess from the file name is not trusted).
+_DOWNLOAD_CONTENT_TYPES = {
+    "pdf": "application/pdf",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "txt": "text/plain; charset=utf-8",
+    "md": "text/markdown; charset=utf-8",
+}
+
+
+def _single_page_response(document, raw_number) -> Response:
+    """One page of extracted text, with the document's page count."""
+    try:
+        number = int(raw_number)
+    except (TypeError, ValueError):
+        number = 0
+    if number < 1:
+        return Response(
+            {"error": {"code": "invalid_page", "message": "The page must be a positive number."}},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    page = DocumentPage.objects.filter(document=document, page_number=number).first()
+    if page is None:
+        return Response(
+            {"error": {"code": "not_found", "message": f"This document has no page {number}."}},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+    page_count = document.page_count or DocumentPage.objects.filter(document=document).count()
+    return Response(
+        {
+            "document": str(document.id),
+            "page_number": page.page_number,
+            "page_count": page_count,
+            "label": "Slide" if document.file_type == Document.FileType.PPTX else "Page",
+            "text": page.text,
+            "char_count": page.char_count,
+        }
+    )
 
 
 def _enqueue_processing(document) -> None:

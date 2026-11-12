@@ -449,6 +449,7 @@ class QuestionSerializer(serializers.ModelSerializer):
         model = Question
         fields = (
             "id",
+            "question_type",
             "text",
             "options",
             "correct_index",

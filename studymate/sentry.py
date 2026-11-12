@@ -51,6 +51,7 @@ def setup_sentry() -> bool:
     sentry_sdk.init(
         dsn=dsn,
         environment=getattr(settings, "SENTRY_ENVIRONMENT", "production"),
+        release=getattr(settings, "SENTRY_RELEASE", None) or None,
         traces_sample_rate=getattr(settings, "SENTRY_TRACES_SAMPLE_RATE", 0.0),
         profiles_sample_rate=getattr(settings, "SENTRY_PROFILES_SAMPLE_RATE", 0.0),
         integrations=[DjangoIntegration(), CeleryIntegration()],

@@ -1,0 +1,11 @@
+{% extends "drf_spectacular/redoc.html" %}
+{% comment %}
+  Same page as drf-spectacular's, minus the Google Fonts links: the docs are
+  served under the site CSP and must not depend on a third-party origin.
+{% endcomment %}
+{% block head %}
+    <title>{{ title|default:"Redoc" }}</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>body { margin: 0; padding: 0; }</style>
+{% endblock head %}
