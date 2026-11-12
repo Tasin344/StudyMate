@@ -1,0 +1,109 @@
+How to study with StudyMate
+===========================
+
+This is a sample document. StudyMate created it so you can try every
+feature before you upload your own course material. Ask the tutor about it,
+generate a quiz from it, or turn it into flashcards. Delete the SAMPLE 101
+course whenever you like; you can add it again from the dashboard.
+
+
+1. Active recall beats rereading
+--------------------------------
+
+Rereading notes feels productive because the material looks familiar, but
+familiarity is not the same as memory. Active recall means closing the book
+and trying to bring the idea back from memory: answering a question,
+explaining a concept out loud, or writing down everything you remember about
+a topic. Each successful retrieval strengthens the memory, and each failed
+retrieval shows you exactly what to review.
+
+In StudyMate, active recall happens in quizzes and flashcards. A quiz built
+from your own lecture notes asks you to retrieve the ideas your instructor
+actually taught, and the explanation after every answer tells you why the
+right option is right.
+
+
+2. Spaced repetition: review just before you forget
+---------------------------------------------------
+
+Memories fade along a forgetting curve. Reviewing an idea right before you
+would have forgotten it resets the curve and makes it flatter, so the next
+review can wait longer. Short, spaced sessions over several days beat one
+long session the night before an exam, even when the total time is the same.
+
+StudyMate schedules flashcards with the SM-2 algorithm. When you rate a card
+as easy, its next review moves further into the future; when you rate it as
+hard, it comes back sooner. The dashboard shows how many cards are due today,
+and a daily review usually takes only a few minutes.
+
+
+3. Interleaving and elaboration
+-------------------------------
+
+Interleaving means mixing related topics in one session instead of studying
+one topic in a long block. It feels harder, but it trains you to recognise
+which idea a problem needs, which is exactly what an exam asks of you.
+
+Elaboration means asking "why?" and "how?" about what you learn and
+connecting new ideas to things you already know. Asking the tutor follow-up
+questions such as "Why does this work?" or "How is this different from the
+previous chapter?" is a quick way to elaborate.
+
+
+4. The Feynman technique
+------------------------
+
+To check whether you really understand a concept, explain it in plain
+language as if teaching a younger student. Wherever your explanation becomes
+vague or you fall back on jargon, you have found a gap. Go back to the
+source, fill the gap, and explain it again. The tutor can play the student:
+paste your explanation and ask what is missing or wrong.
+
+
+5. How StudyMate answers your questions
+---------------------------------------
+
+When you ask the tutor a question, StudyMate searches the documents of the
+course for the passages that are most relevant, and the answer is written
+from those passages. Every answer lists its sources, so you can open the
+original page and check the context. If your material does not cover a
+question, the tutor says so instead of inventing an answer.
+
+This approach is called retrieval-augmented generation. It keeps answers
+grounded in the material your course actually uses, which matters because
+lecturers often define terms in a particular way.
+
+
+6. A weekly routine that works
+------------------------------
+
+Monday: upload the slides and notes from last week's lectures into the right
+course. StudyMate reads them and indexes them for the tutor.
+
+Tuesday to Thursday: after each lecture, ask the tutor three questions about
+anything that was unclear, and save the useful answers as notes.
+
+Friday: generate a short quiz for the week's material and take it without
+looking at your notes. Review the explanations for every question you missed.
+
+Every day: spend five to ten minutes on the flashcards that are due.
+
+Before a deadline: add it to the planner, so the dashboard reminds you and
+you can split the work into sessions instead of one late night.
+
+
+7. Sleep, breaks and focus
+--------------------------
+
+Memory consolidation happens largely during sleep, so a good night's sleep
+after studying is part of studying. Work in focused blocks of about 25 to 50
+minutes with short breaks in between, keep your phone in another room, and
+stop when your attention drifts rather than forcing another hour.
+
+
+Try it now
+----------
+
+Ask the tutor: "What is the difference between active recall and
+rereading?" or "How does spaced repetition decide when I see a card again?"
+Then generate a quiz from this document and see how much you remember.

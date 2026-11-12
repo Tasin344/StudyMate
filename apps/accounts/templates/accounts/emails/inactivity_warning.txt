@@ -1,0 +1,17 @@
+{% autoescape off %}Hello {{ user.display_name }},
+
+Your StudyMate account ({{ user.username }}) has not been used for a long time. We keep study data only while it is useful to you, so accounts without any activity for {{ inactive_days }} days are deleted together with their courses, uploaded files, notes, chats, quizzes and flashcards.
+
+Your account will be deleted on or after {{ deletion_date }}.
+
+To keep it, simply sign in before then{% if sign_in_url %}:
+
+{{ sign_in_url }}{% else %}.{% endif %}
+
+If you would like a copy of your data first, sign in and use "Export my data" on the Settings page{% if settings_url %} ({{ settings_url }}){% endif %}.
+
+If you no longer need the account, you do not have to do anything.
+
+Thanks,
+The StudyMate AI team
+{% endautoescape %}

@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import logging
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import signing
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.template.loader import render_to_string
-from django.urls import reverse
 
 from apps.core.models import UsageEvent
 
@@ -32,6 +32,19 @@ TOKEN_MAX_AGE = 3 * 24 * 60 * 60
 
 #: The ``UsageEvent`` type that records a verified address.
 EMAIL_VERIFIED_EVENT = UsageEvent.EventType.EMAIL_VERIFIED
+
+
+def spa_url(request, route: str) -> str:
+    """Absolute URL of a hash route of the single-page app.
+
+    ``SITE_URL`` wins, so a deployment behind a proxy can pin its public
+    address; otherwise the URL is built from the request.  Without either
+    the link is relative, which is only useful in a test.
+    """
+    base = getattr(settings, "SITE_URL", "") or ""
+    if not base and request is not None:
+        base = request.build_absolute_uri("/")
+    return f"{base.rstrip('/')}/#/{route.lstrip('/')}"
 
 
 def issue_verification_token(user) -> str:
@@ -115,9 +128,7 @@ def send_verification_email(user, request=None) -> bool:
         server that is down must not stop a student from signing up, so a
         failure is logged instead of raised.
     """
-    token = issue_verification_token(user)
-    path = reverse("accounts:verify_email", kwargs={"token": token})
-    url = request.build_absolute_uri(path) if request is not None else path
+    url = spa_url(request, f"verify/{issue_verification_token(user)}")
 
     try:
         body = render_to_string(

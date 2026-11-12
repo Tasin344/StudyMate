@@ -1,0 +1,12 @@
+{% autoescape off %}Hi {{ user.full_name|default:user.username }},
+
+The StudyMate team replied to your request "{{ ticket.subject }}" (#{{ ticket.pk }}):
+
+{{ ticket.staff_reply }}
+
+Status: {{ ticket.get_status_display }}
+
+You can also read this reply in the app under "Help & feedback".
+
+- The StudyMate team
+{% endautoescape %}

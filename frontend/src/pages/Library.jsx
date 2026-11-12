@@ -3,6 +3,7 @@ import { EYEBROW, EmptyState, FIELD, FilterChips, H1, LABEL, LoadingSkeleton, Mo
 import { API, getAll } from '../lib/api';
 import { useDocPolling } from '../lib/hooks';
 import { DocumentRow } from './Courses';
+import { UploadLimitsNote, uploadLimitError, useUploadLimits } from '../components/AiLimits';
 
 // ─── Adding material ──────────────────────────────────────────────────────────
 export function CourseSelect({ courses, value, onChange, id }) {
@@ -24,10 +25,13 @@ export function DocumentUploadModal({ courses, onClose, onUploaded }) {
     const [over, setOver] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const limits = useUploadLimits(courseId);
 
     const submit = async (e) => {
         e.preventDefault();
         if (!file) { setError('Choose a file to upload.'); return; }
+        const tooBig = uploadLimitError(limits, file);
+        if (tooBig) { setError(tooBig); return; }
         setLoading(true); setError('');
         try {
             const fd = new FormData();
@@ -61,6 +65,7 @@ export function DocumentUploadModal({ courses, onClose, onUploaded }) {
                     <label className={LABEL} htmlFor="up-title">Title (optional)</label>
                     <input id="up-title" value={title} onChange={e => setTitle(e.target.value)} className={FIELD} placeholder="Defaults to the file name" />
                 </div>
+                <UploadLimitsNote limits={limits} />
                 <div className="flex gap-3 pt-2">
                     <button type="button" onClick={onClose} className={btn('ghost') + ' flex-1'}>Cancel</button>
                     <button type="submit" disabled={loading || !file} className={btn('primary') + ' flex-1'}>{loading ? 'Uploading…' : 'Upload'}</button>
@@ -76,6 +81,7 @@ export function UrlMaterialModal({ courses, onClose, onUploaded, title, endpoint
     const [docTitle, setDocTitle] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const limits = useUploadLimits(courseId);
 
     const submit = async (e) => {
         e.preventDefault();
@@ -105,6 +111,7 @@ export function UrlMaterialModal({ courses, onClose, onUploaded, title, endpoint
                         <input id="url-title" value={docTitle} onChange={e => setDocTitle(e.target.value)} className={FIELD} placeholder="e.g. Lecture 4 — Indexing" />
                     </div>
                 )}
+                <UploadLimitsNote limits={limits} />
                 <div className="flex gap-3 pt-2">
                     <button type="button" onClick={onClose} className={btn('ghost') + ' flex-1'}>Cancel</button>
                     <button type="submit" disabled={loading || !url.trim()} className={btn('primary') + ' flex-1'}>{loading ? 'Fetching…' : 'Add to course'}</button>

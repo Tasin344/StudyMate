@@ -7,6 +7,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import PasswordResetForm as BasePasswordResetForm
 from django.contrib.auth.forms import UserCreationForm
 from django.urls import reverse
+from django.utils import timezone
 
 User = get_user_model()
 
@@ -33,6 +34,14 @@ class StudentRegistrationForm(UserCreationForm):
         initial="en",
         required=False,
         widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    accept_terms = forms.BooleanField(
+        required=True,
+        label="I accept the Terms of Service and the Privacy Policy",
+        error_messages={
+            "required": "Accept the Terms of Service and the Privacy Policy to create an account."
+        },
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
     )
 
     class Meta:
@@ -68,6 +77,7 @@ class StudentRegistrationForm(UserCreationForm):
         user.institution = self.cleaned_data.get("institution", "")
         user.preferred_language = self.cleaned_data.get("preferred_language", "en")
         user.role = User.Role.STUDENT
+        user.terms_accepted_at = timezone.now()
         if commit:
             user.save()
         return user
@@ -174,3 +184,18 @@ class PasswordResetForm(BasePasswordResetForm):
         if self.request is None:
             return path
         return self.request.build_absolute_uri(path)
+
+
+class SpaPasswordResetForm(PasswordResetForm):
+    """The reset form of the single-page app.
+
+    The mail links to the app's ``#/reset/<uidb64>/<token>`` route instead
+    of the server-rendered confirmation page.
+    """
+
+    def build_reset_url(self, context) -> str:
+        from .services import spa_url
+
+        return spa_url(
+            self.request, f"reset/{context.get('uid', '')}/{context.get('token', '')}"
+        )

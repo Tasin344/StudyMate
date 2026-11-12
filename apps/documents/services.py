@@ -361,6 +361,13 @@ class DocumentIndexer:
         if not pages:
             raise ExtractionError("No readable text was found in this document.")
 
+        max_pages = settings.MAX_DOCUMENT_PAGES
+        if len(extracted) > max_pages:
+            raise ExtractionError(
+                f"This document has {len(extracted)} pages; the limit is {max_pages} pages "
+                "per document. Split it into smaller files and upload them separately."
+            )
+
         document.page_count = len(extracted)
         document.status_message = "Splitting into chunks..."
         document.progress = 35

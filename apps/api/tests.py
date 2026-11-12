@@ -109,6 +109,7 @@ class AuthenticationTests(APITestCase):
                 "password": "AnotherStrongPass1!",
                 "password_confirm": "AnotherStrongPass1!",
                 "full_name": "New Bie",
+                "accept_terms": True,
             },
         )
         self.assertEqual(response.status_code, 201, response.data)

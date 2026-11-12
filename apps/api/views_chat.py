@@ -17,16 +17,26 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.ai_engine.exceptions import AIEngineError
+from apps.ai_engine.prompts import contains_injection
 from apps.ai_engine.rag import (
     NOT_FOUND_MARKER,
     PROMPT_VERSION,
     RAGService,
     _build_trace,
     _looks_like_refusal,
+    safety_report,
 )
 from apps.ai_engine.web_search import search_web
 from apps.chat.models import ChatSession, Citation, Message, MessageFeedback
 from apps.core.models import UsageEvent
+from apps.core.usage import (
+    QUESTION,
+    UsageCollector,
+    current_collector,
+    enforce_quota,
+    record_ai_usage,
+    record_unattributed_usage,
+)
 
 from .permissions import IsOwnerOrAdmin
 from .serializers import (
@@ -38,11 +48,33 @@ from .serializers import (
     WebSearchRequestSerializer,
 )
 from .throttling import AIRateLimitThrottle, ChatRateThrottle
+from .views_ai import QuotaGuardMixin
 
 logger = logging.getLogger("studymate.api")
 
+_ANSWER_STYLES = tuple(ChatSession.AnswerStyle.values)
 
-class ChatSessionViewSet(viewsets.ModelViewSet):
+
+def _message_metadata(safety: dict) -> dict:
+    """The per-answer flags exposed to the client in ``Message.metadata``."""
+    return {
+        "injection_detected": bool(safety.get("injection_detected")),
+        "injection_signals": list(safety.get("injection_signals") or []),
+        "flagged_passages": list(safety.get("flagged_passages") or []),
+    }
+
+
+def _event_metadata(status_value: str, similarity: float, safety: dict) -> dict:
+    return {
+        "status": status_value,
+        "similarity": similarity,
+        "injection_detected": bool(safety.get("injection_detected")),
+        "injection_score": safety.get("injection_score", 0.0),
+        "injection_signals": list(safety.get("injection_signals") or []),
+    }
+
+
+class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
     """Manage chat sessions and ask the tutor questions."""
 
     serializer_class = ChatSessionSerializer
@@ -110,12 +142,12 @@ class ChatSessionViewSet(viewsets.ModelViewSet):
 
         raw_style = request.data.get("answer_style")
         raw_language = request.data.get("language")
-        if raw_style is not None and raw_style not in {"simple", "detailed", "exam"}:
+        if raw_style is not None and raw_style not in _ANSWER_STYLES:
             return Response(
                 {
                     "error": {
                         "code": "invalid_style",
-                        "message": "answer_style must be one of: simple, detailed, exam.",
+                        "message": f"answer_style must be one of: {', '.join(_ANSWER_STYLES)}.",
                     }
                 },
                 status=status.HTTP_400_BAD_REQUEST,
@@ -132,6 +164,9 @@ class ChatSessionViewSet(viewsets.ModelViewSet):
             )
         style = raw_style or session.answer_style
         language = raw_language or session.language
+
+        # The quota is checked before anything is stored or any model runs.
+        enforce_quota(request.user, QUESTION)
 
         # Persist the student's question in a short transaction so the DB
         # lock is released before the (slow) model call below.
@@ -213,6 +248,7 @@ class ChatSessionViewSet(viewsets.ModelViewSet):
                 prompt_version=answer.prompt_version,
                 prompt_tokens=answer.prompt_tokens,
                 response_tokens=answer.response_tokens,
+                metadata=_message_metadata(answer.safety),
             )
 
             self._store_citations(assistant_message, answer.chunks)
@@ -234,16 +270,17 @@ class ChatSessionViewSet(viewsets.ModelViewSet):
                 logger.warning("Could not record web-search usage event", exc_info=True)
 
         try:
-            UsageEvent.objects.create(
-                user=request.user,
+            # Bills every model call of this request (query embedding,
+            # answer, web summary) to the question.
+            record_ai_usage(
+                request.user,
+                UsageEvent.EventType.CHAT_QUESTION,
                 course=course,
-                event_type=UsageEvent.EventType.CHAT_QUESTION,
                 description=question[:200],
-                metadata={
-                    "status": assistant_message.answer_status,
-                    "similarity": answer.top_similarity,
-                    "injection_detected": answer.injection_detected,
-                },
+                metadata=_event_metadata(
+                    assistant_message.answer_status, answer.top_similarity, answer.safety
+                ),
+                collector=current_collector(),
             )
         except Exception:  # noqa: BLE001
             logger.warning("Could not record chat usage event", exc_info=True)
@@ -285,12 +322,12 @@ class ChatSessionViewSet(viewsets.ModelViewSet):
 
         raw_style = request.data.get("answer_style")
         raw_language = request.data.get("language")
-        if raw_style is not None and raw_style not in {"simple", "detailed", "exam"}:
+        if raw_style is not None and raw_style not in _ANSWER_STYLES:
             return Response(
                 {
                     "error": {
                         "code": "invalid_style",
-                        "message": "answer_style must be one of: simple, detailed, exam.",
+                        "message": f"answer_style must be one of: {', '.join(_ANSWER_STYLES)}.",
                     }
                 },
                 status=status.HTTP_400_BAD_REQUEST,
@@ -308,6 +345,10 @@ class ChatSessionViewSet(viewsets.ModelViewSet):
         style = raw_style or session.answer_style
         language = raw_language or session.language
 
+        # Checked here, before streaming starts, so the client gets a plain
+        # 429 response rather than an error event mid-stream.
+        enforce_quota(request.user, QUESTION)
+
         with transaction.atomic():
             user_message = Message.objects.create(
                 session=session,
@@ -316,13 +357,17 @@ class ChatSessionViewSet(viewsets.ModelViewSet):
                 language=language,
             )
 
+        # The response is streamed after this view (and the request's usage
+        # middleware) returned, so the turn collects its own model calls.
+        collector = UsageCollector()
         service = RAGService()
         try:
-            search = service.search(
-                question,
-                user_id=str(request.user.id),
-                course_id=str(course.id),
-            )
+            with collector.activate():
+                search = service.search(
+                    question,
+                    user_id=str(request.user.id),
+                    course_id=str(course.id),
+                )
         except AIEngineError as exc:
             user_message.delete()
             logger.exception("Tutor failed")
@@ -341,7 +386,9 @@ class ChatSessionViewSet(viewsets.ModelViewSet):
         def _sse(payload: dict) -> str:
             return f"data: {json.dumps(payload, cls=DjangoJSONEncoder, ensure_ascii=False)}\n\n"
 
-        def stream():
+        safety = safety_report(contains_injection(question), search.contexts)
+
+        def _stream():
             accumulated: list[str] = []
             final_content = ""
             final_status = Message.AnswerStatus.GROUNDED
@@ -438,6 +485,7 @@ class ChatSessionViewSet(viewsets.ModelViewSet):
                         web_results=final_web_results,
                         retrieval_trace=_build_trace(search, started),
                         prompt_version=PROMPT_VERSION,
+                        metadata=_message_metadata(safety),
                     )
                     self._store_citations(assistant_message, chunks)
 
@@ -456,16 +504,15 @@ class ChatSessionViewSet(viewsets.ModelViewSet):
                         logger.warning("Could not record web-search usage event", exc_info=True)
 
                 try:
-                    UsageEvent.objects.create(
-                        user=request.user,
+                    record_ai_usage(
+                        request.user,
+                        UsageEvent.EventType.CHAT_QUESTION,
                         course=course,
-                        event_type=UsageEvent.EventType.CHAT_QUESTION,
                         description=question[:200],
-                        metadata={
-                            "status": assistant_message.answer_status,
-                            "similarity": search.top_similarity,
-                            "injection_detected": False,
-                        },
+                        metadata=_event_metadata(
+                            assistant_message.answer_status, search.top_similarity, safety
+                        ),
+                        collector=collector,
                     )
                 except Exception:  # noqa: BLE001
                     logger.warning("Could not record chat usage event", exc_info=True)
@@ -489,6 +536,21 @@ class ChatSessionViewSet(viewsets.ModelViewSet):
                     pass
                 logger.exception("Tutor streaming failed")
                 yield _sse({"error": {"code": "ai_error", "message": str(exc)}})
+
+        def stream():
+            try:
+                with collector.activate():
+                    yield from _stream()
+            finally:
+                # A failed or abandoned turn still used the model; bill it.
+                if collector.calls:
+                    try:
+                        record_unattributed_usage(
+                            request.user, collector.claim(),
+                            description="Unfinished tutor answer", course=course,
+                        )
+                    except Exception:  # noqa: BLE001
+                        logger.warning("Could not record unfinished tutor usage", exc_info=True)
 
         response = StreamingHttpResponse(stream(), content_type="text/event-stream")
         response["Cache-Control"] = "no-cache"
@@ -599,6 +661,7 @@ class ChatSessionViewSet(viewsets.ModelViewSet):
 
         question = serializer.validated_data["question"]
         course = serializer.validated_data["course"]
+        enforce_quota(request.user, QUESTION)
 
         try:
             results = search_web(question, max_results=5)
@@ -630,11 +693,12 @@ class ChatSessionViewSet(viewsets.ModelViewSet):
             )
 
         try:
-            UsageEvent.objects.create(
-                user=request.user,
+            record_ai_usage(
+                request.user,
+                UsageEvent.EventType.WEB_SEARCH,
                 course=course,
-                event_type=UsageEvent.EventType.WEB_SEARCH,
                 description="Used the web-search fallback",
+                collector=current_collector(),
             )
         except Exception:  # noqa: BLE001
             logger.warning("Could not record web-search usage event", exc_info=True)

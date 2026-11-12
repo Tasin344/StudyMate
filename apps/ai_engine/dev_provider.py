@@ -224,6 +224,53 @@ def extractive_answer(question: str, contexts: list[dict], max_sentences: int = 
     return "[Local fallback mode] The relevant passages in your material are:\n\n" + "\n".join(lines)
 
 
+def extractive_hint(question: str, contexts: list[dict], max_hints: int = 3) -> str:
+    """Socratic hints: point at the right passages and ask guiding questions.
+
+    The tutor's hint mode must not hand over the answer, so only the opening
+    words of each relevant passage are shown, with its citation, followed by
+    questions the student should answer themselves.
+    """
+    if not contexts:
+        return "No relevant passages were found."
+
+    query_tokens = set(tokenize(question))
+    best_per_passage: dict[int, tuple[int, str]] = {}
+    for index, context in enumerate(contexts, start=1):
+        for sentence in _sentences(context.get("text", "")):
+            score = _score_sentence(sentence, query_tokens)
+            if index not in best_per_passage or score > best_per_passage[index][0]:
+                best_per_passage[index] = (score, sentence)
+    if not best_per_passage:
+        return "No relevant passages were found."
+
+    ranked = sorted(best_per_passage.items(), key=lambda item: (-item[1][0], item[0]))[:max_hints]
+    hints = []
+    for index, (_score, sentence) in ranked:
+        context = contexts[index - 1]
+        words = sentence.split()
+        teaser = " ".join(words[:6]) + (" …" if len(words) > 6 else "")
+        where = (
+            f"{context.get('document_title', 'your material')} · "
+            f"{context.get('page_label', 'Page')} {context.get('page_number', 1)}"
+        )
+        hints.append(f"- Re-read {where}, the part that begins “{teaser}” [{index}]")
+
+    topic_words = [token for token in tokenize(question) if len(token) > 3][:3]
+    topic = " ".join(topic_words) or "this idea"
+    first = ranked[0][0]
+    questions = [
+        f"1. In your own words, what does the material say about “{topic}”? [{first}]",
+        f"2. Which detail or example in [{first}] would you use to support your answer?",
+    ]
+    return (
+        "[Local fallback mode] Hint mode — here is where to look, not the answer:\n\n"
+        + "\n".join(hints)
+        + "\n\nTry answering these yourself:\n"
+        + "\n".join(questions)
+    )
+
+
 def extractive_summary(contexts: list[dict], max_sections: int = 6) -> dict:
     """Build a section-by-section summary by taking each passage's lead."""
     sections = []

@@ -31,13 +31,14 @@ from .prompts import (
     sanitize_injected_text,
     strip_delimiters,
 )
+from .safety import scan_contexts
 from .vector_store import RetrievedChunk, VectorStore
 
 logger = logging.getLogger("studymate.ai")
 
 #: Version of the tutor prompt template.  Bump when the prompt changes so
 #: regressions can be attributed to a specific prompt.
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"
 
 #: Marker the model is asked to emit when the material does not answer.
 NOT_FOUND_MARKER = "NOT_FOUND_IN_MATERIAL"
@@ -86,6 +87,8 @@ class TutorAnswer:
     response_tokens: int = 0
     web_results: list[dict] = field(default_factory=list)
     injection_detected: bool = False
+    #: The prompt-injection report (see :func:`safety_report`).
+    safety: dict = field(default_factory=dict)
     prompt_version: str = "v1"
     retrieval_trace: dict = field(default_factory=dict)
 
@@ -225,7 +228,7 @@ class RAGService:
                 status="error",
             )
 
-        injection_detected = contains_injection(question)
+        question_flagged = contains_injection(question)
 
         try:
             search = self.search(
@@ -246,6 +249,9 @@ class RAGService:
                 latency_ms=int((time.perf_counter() - started) * 1000),
             )
 
+        safety = safety_report(question_flagged, search.contexts)
+        injection_detected = safety["injection_detected"]
+
         # --- below-threshold: refuse rather than hallucinate -----------
         if not search.is_confident or not search.chunks:
             logger.info(
@@ -259,6 +265,7 @@ class RAGService:
                 top_similarity=search.top_similarity,
                 latency_ms=int((time.perf_counter() - started) * 1000),
                 injection_detected=injection_detected,
+                safety=safety,
                 prompt_version=PROMPT_VERSION,
                 retrieval_trace=_build_trace(search, started),
             )
@@ -309,6 +316,7 @@ class RAGService:
                 top_similarity=search.top_similarity,
                 latency_ms=int((time.perf_counter() - started) * 1000),
                 injection_detected=injection_detected,
+                safety=safety,
                 prompt_version=PROMPT_VERSION,
                 retrieval_trace=_build_trace(search, started),
             )
@@ -323,6 +331,7 @@ class RAGService:
             prompt_tokens=prompt_tokens,
             response_tokens=response_tokens,
             injection_detected=injection_detected,
+            safety=safety,
             prompt_version=PROMPT_VERSION,
             retrieval_trace=_build_trace(search, started),
         )
@@ -415,6 +424,24 @@ class RAGService:
             "search — those results will be shown separately and clearly marked "
             "as external sources."
         )
+
+
+def safety_report(question_flagged: bool, contexts: list[dict]) -> dict:
+    """The prompt-injection report stored with a tutor turn.
+
+    Retrieved passages are scored with the weighted heuristic; the question
+    is checked with the stricter pattern list, since anything a student
+    types straight into the prompt is suspicious on its own.
+    """
+    report = scan_contexts(contexts)
+    report["question_flagged"] = bool(question_flagged)
+    report["injection_detected"] = report["injection_detected"] or report["question_flagged"]
+    if report["injection_detected"]:
+        logger.warning(
+            "Possible prompt injection: question=%s passages=%s signals=%s",
+            report["question_flagged"], report["flagged_passages"], report["injection_signals"],
+        )
+    return report
 
 
 def _build_trace(search: "SearchResult", started: float) -> dict:

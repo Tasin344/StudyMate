@@ -84,6 +84,18 @@
                 {% endif %}
             </div>
 
+            <div class="form-check mb-4">
+                <input type="checkbox" name="accept_terms" id="id_accept_terms" class="form-check-input" required
+                       {% if form.accept_terms.value %}checked{% endif %}>
+                <label for="id_accept_terms" class="form-check-label small">
+                    I accept the <a href="/#/terms" target="_blank" rel="noopener">Terms of Service</a>
+                    and the <a href="/#/privacy" target="_blank" rel="noopener">Privacy Policy</a>
+                </label>
+                {% if form.accept_terms.errors %}
+                <div class="text-danger small mt-1">{{ form.accept_terms.errors|join:", " }}</div>
+                {% endif %}
+            </div>
+
             <button type="submit" class="btn btn-primary w-100 btn-lg">
                 <i class="bi bi-person-plus me-1"></i> Create account
             </button>

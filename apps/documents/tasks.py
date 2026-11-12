@@ -72,6 +72,7 @@ def process_document_task(self, document_id: str) -> dict:
     from apps.ai_engine.exceptions import AIEngineError
     from apps.ai_engine.extractors import ExtractionError
     from apps.core.models import UsageEvent
+    from apps.core.usage import UsageCollector, record_ai_usage
     from apps.documents.models import Document
     from apps.documents.services import DocumentIndexer
 
@@ -81,14 +82,17 @@ def process_document_task(self, document_id: str) -> dict:
         logger.warning("Document %s no longer exists; nothing to process.", document_id)
         return {"status": "missing", "document_id": document_id}
 
+    # The embeddings (and the auto-summary) are billed to the owner.
+    collector = UsageCollector()
     try:
         indexer = DocumentIndexer()
-        result = indexer.index_document(document)
+        with collector.activate():
+            result = indexer.index_document(document)
     except ExtractionError as exc:
         # A file that cannot be read will not read any better on a second
         # attempt, so this one fails immediately.
         logger.warning("Document %s could not be extracted: %s", document_id, exc)
-        return _mark_failed(document, str(exc))
+        return _mark_failed(document, str(exc), collector)
     except AIEngineError as exc:
         if _is_transient(exc) and _can_retry(self):
             delay = RETRY_BASE_DELAY * (2**self.request.retries)
@@ -99,16 +103,17 @@ def process_document_task(self, document_id: str) -> dict:
             )
             raise self.retry(exc=exc, countdown=delay)
         logger.warning("Document %s failed: %s", document_id, exc)
-        return _mark_failed(document, str(exc))
+        return _mark_failed(document, str(exc), collector)
     except Exception as exc:  # noqa: BLE001
         logger.exception("Unexpected error processing document %s", document_id)
-        return _mark_failed(document, f"Unexpected error: {exc}")
+        return _mark_failed(document, f"Unexpected error: {exc}", collector)
 
     try:
-        UsageEvent.objects.create(
-            user=document.owner,
+        record_ai_usage(
+            document.owner,
+            UsageEvent.EventType.DOCUMENT_PROCESSED,
+            collector=collector,
             course=document.course,
-            event_type=UsageEvent.EventType.DOCUMENT_PROCESSED,
             description=f"Indexed '{document.title}'",
             metadata={
                 "pages": result.page_count,
@@ -129,18 +134,24 @@ def process_document_task(self, document_id: str) -> dict:
     }
 
 
-def _mark_failed(document, message: str) -> dict:
-    """Record a failed document and report it."""
+def _mark_failed(document, message: str, collector=None) -> dict:
+    """Record a failed document and report it.
+
+    Model calls made before the failure (``collector``) are billed on the
+    failure event.
+    """
     from apps.core.models import UsageEvent
+    from apps.core.usage import record_ai_usage
     from django.db import transaction
 
     try:
         with transaction.atomic():
             document.mark_failed(message)
-            UsageEvent.objects.create(
-                user=document.owner,
+            record_ai_usage(
+                document.owner,
+                UsageEvent.EventType.DOCUMENT_FAILED,
+                collector=collector,
                 course=document.course,
-                event_type=UsageEvent.EventType.DOCUMENT_FAILED,
                 description=f"Processing failed for '{document.title}'",
             )
         return {

@@ -11,14 +11,30 @@ from rest_framework.decorators import api_view, permission_classes, throttle_cla
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
-from .models import ApiToken
-from .throttling import AuthIpRateThrottle, CredentialRateThrottle
-from .serializers import (
-    ChangePasswordSerializer,
-    ProfileUpdateSerializer,
-    RegistrationSerializer,
-    UserSerializer,
+from apps.accounts.lifecycle import complete_password_reset, request_password_reset
+from apps.accounts.serializers import (
+    AccountRegistrationSerializer,
+    AccountUserSerializer,
+    PasswordResetConfirmSerializer,
+    PasswordResetLinkSerializer,
+    PasswordResetRequestSerializer,
+    VerifyEmailSerializer,
 )
+from apps.accounts.services import (
+    is_email_verified,
+    record_email_verification,
+    send_verification_email,
+    verify_email_token,
+)
+from apps.accounts.throttling import (
+    PasswordResetAccountThrottle,
+    PasswordResetIpThrottle,
+    VerifyEmailResendThrottle,
+)
+
+from .models import ApiToken
+from .serializers import ChangePasswordSerializer, ProfileUpdateSerializer
+from .throttling import AuthIpRateThrottle, CredentialRateThrottle
 
 User = get_user_model()
 
@@ -47,13 +63,51 @@ def _issue(request, user) -> dict:
     }
 
 
+#: How fields are named in messages that the sign-up form shows as-is.
+_FIELD_LABELS = {
+    "username": "Username",
+    "email": "Email",
+    "full_name": "Full name",
+    "institution": "Institution",
+    "password": "Password",
+    "password_confirm": "Confirm password",
+}
+
+
+def _validation_failed(errors) -> Response:
+    """The standard error envelope, with the first problem as the message.
+
+    The app's sign-up form shows only ``error.message``, so the message names
+    the field and the problem instead of a generic sentence.  The field
+    errors are also copied to the top level, like the exception handler does.
+    """
+    first_field, problems = next(iter(errors.items()))
+    problem = str(problems[0] if isinstance(problems, (list, tuple)) and problems else problems)
+    label = _FIELD_LABELS.get(first_field)
+    body = {
+        "error": {
+            "code": "invalid",
+            "message": f"{label}: {problem}" if label else problem,
+            "details": errors,
+        }
+    }
+    for key, value in errors.items():
+        body.setdefault(key, [str(v) for v in value] if isinstance(value, (list, tuple)) else value)
+    return Response(body, status=status.HTTP_400_BAD_REQUEST)
+
+
 @api_view(["POST"])
 @permission_classes([AllowAny])
 @throttle_classes([CredentialRateThrottle, AuthIpRateThrottle])
 def register_view(request):
-    """Create a student account and return an auth token."""
-    serializer = RegistrationSerializer(data=request.data)
-    serializer.is_valid(raise_exception=True)
+    """Create a student account and return an auth token.
+
+    The Terms of Service and the Privacy Policy have to be accepted
+    (``accept_terms: true``); the moment is stored on the account.
+    """
+    serializer = AccountRegistrationSerializer(data=request.data)
+    if not serializer.is_valid():
+        return _validation_failed(serializer.errors)
     from django.db import IntegrityError
 
     try:
@@ -72,8 +126,6 @@ def register_view(request):
     # The verification link goes out the same way as it does for the web
     # form.  A mail server that is down must not stop the sign-up, so the
     # service logs the failure instead of raising.
-    from apps.accounts.services import send_verification_email
-
     try:
         send_verification_email(user, request)
     except Exception:  # noqa: BLE001
@@ -85,7 +137,7 @@ def register_view(request):
 
     return Response(
         {
-            "user": UserSerializer(user).data,
+            "user": AccountUserSerializer(user).data,
             **_issue(request, user),
         },
         status=status.HTTP_201_CREATED,
@@ -176,7 +228,7 @@ def login_view(request):
     user.refresh_from_db()
     django_login(request, user)
     user.touch_activity()
-    return Response({"user": UserSerializer(user).data, **_issue(request, user)})
+    return Response({"user": AccountUserSerializer(user).data, **_issue(request, user)})
 
 
 @api_view(["POST"])
@@ -208,9 +260,7 @@ def profile_view(request):
         )
         serializer.is_valid(raise_exception=True)
         serializer.save()
-        return Response(UserSerializer(request.user).data)
-
-    return Response(UserSerializer(request.user).data)
+    return Response(AccountUserSerializer(request.user).data)
 
 
 @api_view(["POST"])
@@ -265,3 +315,101 @@ def revoke_tokens_view(request):
     """Revoke every API session of the signed-in user."""
     revoked = ApiToken.revoke_all(request.user)
     return Response({"revoked": revoked})
+
+
+# -- password reset ---------------------------------------------------------
+#: The one answer to a reset request, whether or not the account exists.
+PASSWORD_RESET_SENT = (
+    "If an account matches what you entered, a link to choose a new password "
+    "is on its way. Check your inbox and spam folder."
+)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([PasswordResetIpThrottle, PasswordResetAccountThrottle])
+def password_reset_view(request):
+    """Mail a password-reset link to a username or an email address.
+
+    The answer is identical whether or not the account exists, so the
+    endpoint cannot be used to find out who studies here.  It is limited
+    per client address and per account name.
+    """
+    serializer = PasswordResetRequestSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    request_password_reset(serializer.validated_data["email"], request)
+    return Response({"message": PASSWORD_RESET_SENT}, status=status.HTTP_200_OK)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([AuthIpRateThrottle])
+def password_reset_validate_view(request):
+    """Tell the app whether a reset link still works, before a password is typed."""
+    serializer = PasswordResetLinkSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    return Response({"valid": True, "username": serializer.validated_data["user"].get_username()})
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([AuthIpRateThrottle])
+def password_reset_confirm_view(request):
+    """Choose a new password with the uid and token out of a reset link.
+
+    The project's password validators apply.  Afterwards every API token
+    and every browser session of the account has stopped working.
+    """
+    serializer = PasswordResetConfirmSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    complete_password_reset(
+        serializer.validated_data["user"], serializer.validated_data["new_password"]
+    )
+    return Response(
+        {"message": "Your password has been changed. Sign in with the new one."},
+        status=status.HTTP_200_OK,
+    )
+
+
+# -- email verification ------------------------------------------------------
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([AuthIpRateThrottle])
+def verify_email_view(request):
+    """Verify an email address with the token out of the verification mail."""
+    serializer = VerifyEmailSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    user = verify_email_token(serializer.validated_data["token"])
+    if user is None:
+        return Response(
+            {
+                "error": {
+                    "code": "invalid_token",
+                    "message": "This verification link is invalid or has expired.",
+                }
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    newly_verified = record_email_verification(user)
+    return Response({"verified": True, "already_verified": not newly_verified})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@throttle_classes([VerifyEmailResendThrottle])
+def resend_verification_view(request):
+    """Send the signed-in user another verification mail."""
+    if is_email_verified(request.user):
+        return Response({"sent": False, "already_verified": True})
+    sent = send_verification_email(request.user, request)
+    if not sent:
+        return Response(
+            {
+                "error": {
+                    "code": "mail_failed",
+                    "message": "The email could not be sent right now. Try again later.",
+                }
+            },
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+    return Response({"sent": True, "email": request.user.email})

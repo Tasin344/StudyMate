@@ -80,6 +80,7 @@ class StudentJourneyTests(TestCase):
                 "preferred_language": "en",
                 "password1": "AnotherStrongPass1!",
                 "password2": "AnotherStrongPass1!",
+                "accept_terms": "on",
             },
         )
         self.assertEqual(response.status_code, 302)

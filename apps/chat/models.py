@@ -15,6 +15,7 @@ class ChatSession(models.Model):
         SIMPLE = "simple", "Simple"
         DETAILED = "detailed", "Detailed"
         EXAM = "exam", "Exam-oriented"
+        HINT = "hint", "Hints (Socratic)"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(
@@ -103,6 +104,11 @@ class Message(models.Model):
     prompt_tokens = models.PositiveIntegerField(default=0)
     response_tokens = models.PositiveIntegerField(default=0)
     web_results = models.JSONField(default=list, blank=True)
+    metadata = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Per-answer flags, e.g. injection_detected for suspicious source material.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

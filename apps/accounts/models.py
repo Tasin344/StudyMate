@@ -8,6 +8,7 @@ from datetime import timedelta
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 
 class User(AbstractUser):
@@ -38,6 +39,28 @@ class User(AbstractUser):
     last_active_date = models.DateField(null=True, blank=True)
     failed_login_attempts = models.PositiveIntegerField(default=0)
     locked_until = models.DateTimeField(null=True, blank=True)
+    terms_accepted_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When the Terms of Service and Privacy Policy were accepted. "
+        "Empty for accounts created before acceptance was recorded.",
+    )
+    onboarding_dismissed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When the getting-started checklist was dismissed.",
+    )
+    session_epoch = models.PositiveIntegerField(
+        default=0,
+        help_text="Raised by 'sign out of all devices'; every browser session "
+        "signed in under an older value stops working.",
+    )
+    inactivity_warning_sent_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When the retention job last warned that this inactive "
+        "account is about to be deleted.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -57,6 +80,26 @@ class User(AbstractUser):
     @property
     def display_name(self) -> str:
         return self.full_name or self.get_full_name() or self.username
+
+    # -- sessions -------------------------------------------------------
+    def _get_session_auth_hash(self, secret=None):
+        """Bind browser sessions to the password *and* the session epoch.
+
+        Django already invalidates every session when the password hash
+        changes.  Raising ``session_epoch`` does the same without a password
+        change, which is how "sign out of all devices" reaches sessions on
+        other machines.  At epoch 0 the hash is Django's own, so existing
+        sessions survive the deployment of this field.
+        """
+        digest = super()._get_session_auth_hash(secret=secret)
+        if not self.session_epoch:
+            return digest
+        return salted_hmac(
+            "apps.accounts.models.User.session_epoch",
+            f"{digest}:{self.session_epoch}",
+            secret=secret,
+            algorithm="sha256",
+        ).hexdigest()
 
     # -- activity -------------------------------------------------------
     def touch_activity(self) -> bool:

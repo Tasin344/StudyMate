@@ -131,3 +131,50 @@ class RequestContextMiddleware:
             except Exception:  # noqa: BLE001
                 pass
         return response
+
+
+class AIUsageMiddleware:
+    """Bill model calls that no view recorded to the signed-in user.
+
+    Views record their own usage through ``apps.core.usage.record_ai_usage``,
+    which claims the calls they made.  Anything left over when the response
+    is returned (an endpoint that calls the model but records no usage) is
+    billed by ``record_unattributed_usage``, so the cost still counts towards
+    the user's quota and the platform totals.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        from apps.core import usage
+
+        collector = usage.UsageCollector()
+        with collector.activate():
+            response = self.get_response(request)
+
+        calls = collector.claim()
+        if calls:
+            self._record(request, calls)
+        return response
+
+    @staticmethod
+    def _record(request, calls) -> None:
+        import logging
+
+        from apps.core import usage
+
+        logger = logging.getLogger("studymate.ai.usage")
+        user = getattr(request, "user", None)
+        if user is None or not user.is_authenticated:
+            logger.info(
+                "%d AI call(s) on %s %s had no signed-in user to bill",
+                len(calls), request.method, request.path,
+            )
+            return
+        try:
+            usage.record_unattributed_usage(
+                user, calls, description=f"AI usage: {request.method} {request.path}"
+            )
+        except Exception:  # noqa: BLE001 - accounting must not break the response
+            logger.warning("Could not record AI usage for %s", request.path, exc_info=True)

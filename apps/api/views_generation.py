@@ -16,6 +16,7 @@ from apps.ai_engine.exceptions import AIEngineError
 from apps.ai_engine.generation import GenerationService
 from apps.ai_engine.models import GeneratedArtifact
 from apps.core.models import UsageEvent
+from apps.core.usage import GENERATION, current_collector, enforce_quota, record_ai_usage
 from apps.documents.models import Document
 from apps.quizzes.models import Flashcard, FlashcardDeck, Question, Quiz
 
@@ -31,6 +32,7 @@ from .serializers import (
     VivaRequestSerializer,
 )
 from .throttling import AIRateLimitThrottle, GenerationRateThrottle
+from .views_ai import QuotaGuardMixin
 
 
 MAX_ARTIFACT_PAYLOAD_BYTES = 1_000_000
@@ -50,7 +52,9 @@ def _cap_payload(payload):
         "truncated": True,
         "original_size": len(serialized.encode("utf-8")),
     }
-class GenerationViewSet(viewsets.ViewSet):
+
+
+class GenerationViewSet(QuotaGuardMixin, viewsets.ViewSet):
     """The automated study tools.
 
     All of these read the signed-in user's own course material and store the
@@ -59,6 +63,16 @@ class GenerationViewSet(viewsets.ViewSet):
 
     permission_classes = [IsAuthenticated, IsOwnerOrAdmin]
     throttle_classes = [GenerationRateThrottle, AIRateLimitThrottle]
+
+    def initial(self, request, *args, **kwargs):
+        """Check the daily generation quota before any action runs the model.
+
+        Runs after authentication, permissions and throttling, so an
+        anonymous or throttled request is still answered with 401/403/429
+        rate_limited first.
+        """
+        super().initial(request, *args, **kwargs)
+        enforce_quota(request.user, GENERATION)
 
     def _service(self) -> GenerationService:
         return GenerationService()
@@ -120,9 +134,10 @@ class GenerationViewSet(viewsets.ViewSet):
                 else Document.objects.filter(course=course)
             )
 
-            UsageEvent.objects.create(
-                user=request.user,
+            record_ai_usage(
+                request.user,
                 course=course,
+                collector=current_collector(),
                 event_type=UsageEvent.EventType.SUMMARY,
                 description=f"Generated a summary of {course.code}",
             )
@@ -193,9 +208,10 @@ class GenerationViewSet(viewsets.ViewSet):
             Question.objects.bulk_create(questions)
 
             try:
-                UsageEvent.objects.create(
-                    user=request.user,
+                record_ai_usage(
+                    request.user,
                     course=course,
+                    collector=current_collector(),
                     event_type=UsageEvent.EventType.QUIZ_GENERATED,
                     description=f"Generated a {len(questions)}-question quiz",
                 )
@@ -265,9 +281,10 @@ class GenerationViewSet(viewsets.ViewSet):
             )
 
             try:
-                UsageEvent.objects.create(
-                    user=request.user,
+                record_ai_usage(
+                    request.user,
                     course=course,
+                    collector=current_collector(),
                     event_type=UsageEvent.EventType.FLASHCARDS_GENERATED,
                     description=f"Generated {len(output.cards)} flashcards",
                 )
@@ -323,9 +340,10 @@ class GenerationViewSet(viewsets.ViewSet):
                 else Document.objects.filter(course=course)
             )
 
-            UsageEvent.objects.create(
-                user=request.user,
+            record_ai_usage(
+                request.user,
                 course=course,
+                collector=current_collector(),
                 event_type=UsageEvent.EventType.VIVA_GENERATED,
                 description=f"Generated {len(questions)} viva questions",
             )
@@ -369,9 +387,10 @@ class GenerationViewSet(viewsets.ViewSet):
                 else Document.objects.filter(course=course)
             )
 
-            UsageEvent.objects.create(
-                user=request.user,
+            record_ai_usage(
+                request.user,
                 course=course,
+                collector=current_collector(),
                 event_type=UsageEvent.EventType.GLOSSARY_GENERATED,
                 description=f"Generated {len(output.terms)} glossary terms",
             )
@@ -419,9 +438,10 @@ class GenerationViewSet(viewsets.ViewSet):
                 else Document.objects.filter(course=course)
             )
 
-            UsageEvent.objects.create(
-                user=request.user,
+            record_ai_usage(
+                request.user,
                 course=course,
+                collector=current_collector(),
                 event_type=UsageEvent.EventType.ANSWER_FEEDBACK,
                 description="Evaluated a written answer",
                 metadata={"score": evaluation.score},

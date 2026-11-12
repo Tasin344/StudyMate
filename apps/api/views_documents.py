@@ -34,6 +34,7 @@ from .serializers import (
     DocumentUploadSerializer,
 )
 from .throttling import AIRateLimitThrottle, UploadRateThrottle
+from .views_ai import document_cap_response
 
 from apps.documents.youtube import extract_video_id, fetch_youtube_transcript
 
@@ -88,6 +89,10 @@ class DocumentViewSet(viewsets.ReadOnlyModelViewSet):
             )
         except Exception:
             raise
+
+        cap_error = document_cap_response(request.user, course, uploaded.size)
+        if cap_error is not None:
+            return cap_error
 
         uploaded.seek(0)
 
@@ -182,6 +187,9 @@ class DocumentViewSet(viewsets.ReadOnlyModelViewSet):
 
         safe_name = f"youtube-{video_id}.txt"
         content = f"Source: {url}\nTitle: {title or video_id}\n\n{transcript}"
+        cap_error = document_cap_response(request.user, course, len(content.encode("utf-8")))
+        if cap_error is not None:
+            return cap_error
         rel_path = default_storage.save(
             f"documents/{request.user.id}/{safe_name}",
             ContentFile(content.encode("utf-8")),
@@ -263,6 +271,9 @@ class DocumentViewSet(viewsets.ReadOnlyModelViewSet):
 
         safe_name = f"clip-{uuid.uuid4().hex[:8]}.txt"
         content = f"Source: {url}\nTitle: {title}\n\n{body}"
+        cap_error = document_cap_response(request.user, course, len(content.encode("utf-8")))
+        if cap_error is not None:
+            return cap_error
         rel_path = default_storage.save(
             f"documents/{request.user.id}/{safe_name}",
             ContentFile(content.encode("utf-8")),

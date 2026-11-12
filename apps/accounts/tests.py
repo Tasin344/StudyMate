@@ -203,11 +203,13 @@ class EmailVerificationTests(TestCase):
                 "preferred_language": "en",
                 "password1": NEW_PASSWORD,
                 "password2": NEW_PASSWORD,
+                "accept_terms": "on",
             },
         )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(len(mail.outbox), 1)
-        self.assertIn("/accounts/verify-email/", mail.outbox[0].body)
+        # The link opens the app's verification route.
+        self.assertIn("http://testserver/#/verify/", mail.outbox[0].body)
 
 
 class AccountUrlTests(TestCase):

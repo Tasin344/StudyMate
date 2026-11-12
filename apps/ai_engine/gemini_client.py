@@ -19,9 +19,12 @@ import random
 import re
 import threading
 import time
+from types import SimpleNamespace
 from typing import Any, Iterable, Sequence
 
 from django.conf import settings
+
+from apps.core import usage as ai_usage
 
 from .exceptions import (
     APIKeyMissingError,
@@ -198,7 +201,8 @@ class GeminiClient:
         from google.genai import types
 
         if self.use_fallback:
-            text = self._fallback_generate(prompt)
+            text = self._fallback_generate(prompt, system_instruction)
+            self._note_fallback("generate", prompt, system_instruction, text)
             return text, 0, 0
 
         config_kwargs = {
@@ -218,9 +222,10 @@ class GeminiClient:
                 config=types.GenerateContentConfig(**config_kwargs),
             )
             text = self._extract_text(response)
-            usage = getattr(response, "usage_metadata", None)
-            prompt_tokens = getattr(usage, "prompt_token_count", 0) or 0
-            response_tokens = getattr(usage, "candidates_token_count", 0) or 0
+            prompt_tokens, response_tokens = self._note_response(
+                "generate", model or self.text_model, response,
+                prompt, system_instruction, text,
+            )
             return text, prompt_tokens, response_tokens
 
         return self._call_with_retries(_call, description="Gemini text generation")
@@ -253,7 +258,9 @@ class GeminiClient:
         from google.genai import types
 
         if self.use_fallback:
-            return self._fallback_generate(prompt)
+            text = self._fallback_generate(prompt, system_instruction)
+            self._note_fallback("generate", prompt, system_instruction, text)
+            return text
 
         config_kwargs: dict[str, Any] = {
             "temperature": temperature,
@@ -271,7 +278,12 @@ class GeminiClient:
                 contents=prompt,
                 config=types.GenerateContentConfig(**config_kwargs),
             )
-            return self._extract_text(response)
+            text = self._extract_text(response)
+            self._note_response(
+                "generate", model or self.text_model, response,
+                prompt, system_instruction, text,
+            )
+            return text
 
         return self._call_with_retries(_call, description="Gemini text generation")
 
@@ -289,7 +301,8 @@ class GeminiClient:
         from google.genai import types
 
         if self.use_fallback:
-            text = self._fallback_generate(prompt)
+            text = self._fallback_generate(prompt, system_instruction)
+            self._note_fallback("generate_stream", prompt, system_instruction, text)
             for part in re.findall(r"\S+\s*", text or ""):
                 yield part
             return
@@ -309,29 +322,77 @@ class GeminiClient:
             contents=prompt,
             config=types.GenerateContentConfig(**config_kwargs),
         )
-        for chunk in stream:
-            text = getattr(chunk, "text", None)
-            if not text:
-                candidates = getattr(chunk, "candidates", None) or []
-                for candidate in candidates:
-                    parts = getattr(getattr(candidate, "content", None), "parts", None) or []
-                    text = "".join(getattr(part, "text", "") or "" for part in parts)
-                    if text:
-                        break
-            if text:
-                yield text
+        produced: list[str] = []
+        usage_metadata = None
+        try:
+            for chunk in stream:
+                # The usage arrives with the final chunk(s); keep the latest.
+                usage_metadata = getattr(chunk, "usage_metadata", None) or usage_metadata
+                text = getattr(chunk, "text", None)
+                if not text:
+                    candidates = getattr(chunk, "candidates", None) or []
+                    for candidate in candidates:
+                        parts = getattr(getattr(candidate, "content", None), "parts", None) or []
+                        text = "".join(getattr(part, "text", "") or "" for part in parts)
+                        if text:
+                            break
+                if text:
+                    produced.append(text)
+                    yield text
+        finally:
+            # Recorded even when the client disconnects mid-stream: the
+            # tokens generated so far are billed all the same.
+            self._note_response(
+                "generate_stream", model or self.text_model,
+                SimpleNamespace(usage_metadata=usage_metadata),
+                prompt, system_instruction, "".join(produced),
+            )
 
-    def _fallback_generate(self, prompt: str) -> str:
+    def _fallback_generate(self, prompt: str, system_instruction: str | None = None) -> str:
         """Produce an extractive answer using the local fallback provider.
 
         The prompt is parsed back into its context block and question so the
-        fallback can quote the retrieved passages with their citations.
+        fallback can quote the retrieved passages with their citations.  A
+        tutor in hint mode gets hints and guiding questions instead.
         """
-        from .dev_provider import extractive_answer
+        from .dev_provider import extractive_answer, extractive_hint
+        from .prompts import HINT_MODE_MARKER
 
         contexts = _extract_contexts_from_prompt(prompt)
         question = _extract_question_from_prompt(prompt)
+        if system_instruction and HINT_MODE_MARKER in system_instruction:
+            return extractive_hint(question, contexts)
         return extractive_answer(question, contexts)
+
+    # -- usage accounting -----------------------------------------------
+    @staticmethod
+    def _note_response(operation, model, response, prompt, system_instruction, text):
+        """Report a model call, from the API's usage metadata when present.
+
+        Returns:
+            ``(tokens_in, tokens_out)`` as recorded.
+        """
+        reported = _reported_tokens(getattr(response, "usage_metadata", None))
+        if reported is not None:
+            tokens_in, tokens_out = reported
+        else:
+            tokens_in = ai_usage.estimate_tokens([prompt or "", system_instruction or ""])
+            tokens_out = ai_usage.estimate_tokens(text or "")
+        ai_usage.note_model_call(
+            operation, model, tokens_in, tokens_out, estimated=reported is None
+        )
+        return tokens_in, tokens_out
+
+    @staticmethod
+    def _note_fallback(operation, prompt, system_instruction, text) -> None:
+        """Report a call answered by the local fallback (which costs nothing)."""
+        ai_usage.note_model_call(
+            operation,
+            FALLBACK_MODEL_NAME,
+            ai_usage.estimate_tokens([prompt or "", system_instruction or ""]),
+            ai_usage.estimate_tokens(text or ""),
+            estimated=True,
+        )
 
     @staticmethod
     def _extract_text(response) -> str:
@@ -390,7 +451,9 @@ class GeminiClient:
         from google.genai import types
 
         if self.use_fallback:
-            return self._fallback_generate_structured(prompt, pydantic_model)
+            result = self._fallback_generate_structured(prompt, pydantic_model)
+            self._note_fallback("generate_structured", prompt, system_instruction, str(result))
+            return result
 
         response_schema = schema
         if response_schema is None and pydantic_model is not None:
@@ -417,7 +480,12 @@ class GeminiClient:
                     contents=current_prompt,
                     config=types.GenerateContentConfig(**config_kwargs),
                 )
-                return self._extract_text(response)
+                text = self._extract_text(response)
+                self._note_response(
+                    "generate_structured", model or self.text_model, response,
+                    current_prompt, system_instruction, text,
+                )
+                return text
 
             raw = self._call_with_retries(
                 _call, description="Gemini structured generation"
@@ -530,6 +598,10 @@ class GeminiClient:
         if self.use_fallback:
             from .dev_provider import hash_embedding
 
+            ai_usage.note_model_call(
+                "embed", FALLBACK_MODEL_NAME, ai_usage.estimate_tokens(list(texts)), 0,
+                estimated=True,
+            )
             return [hash_embedding(text) for text in texts]
 
         def _call() -> list[list[float]]:
@@ -543,6 +615,11 @@ class GeminiClient:
                 ),
             )
             embeddings = response.embeddings or []
+            # The embedding API reports no token counts, so they are estimated.
+            ai_usage.note_model_call(
+                "embed", self.embed_model, ai_usage.estimate_tokens(list(texts)), 0,
+                estimated=True,
+            )
             return [list(item.values) for item in embeddings]
 
         return self._call_with_retries(_call, description="Gemini embedding")
@@ -557,6 +634,10 @@ class GeminiClient:
         if self.use_fallback:
             from .dev_provider import hash_embedding
 
+            ai_usage.note_model_call(
+                "embed_query", FALLBACK_MODEL_NAME, ai_usage.estimate_tokens(text), 0,
+                estimated=True,
+            )
             return hash_embedding(text)
 
         def _call() -> list[float]:
@@ -572,6 +653,10 @@ class GeminiClient:
             embeddings = response.embeddings or []
             if not embeddings:
                 raise GeminiError("The embedding response contained no vectors.")
+            ai_usage.note_model_call(
+                "embed_query", self.embed_model, ai_usage.estimate_tokens(text), 0,
+                estimated=True,
+            )
             return list(embeddings[0].values)
 
         return self._call_with_retries(_call, description="Gemini query embedding")
@@ -589,6 +674,25 @@ class GeminiClient:
 # --------------------------------------------------------------------------
 # JSON helpers
 # --------------------------------------------------------------------------
+
+def _reported_tokens(metadata) -> tuple[int, int] | None:
+    """``(input, output)`` tokens from Gemini usage metadata, if reported.
+
+    Thinking tokens are billed as output tokens, so they are added in.
+    """
+    if metadata is None:
+        return None
+
+    def _count(name: str) -> int:
+        value = getattr(metadata, name, None)
+        return value if isinstance(value, int) and value > 0 else 0
+
+    tokens_in = _count("prompt_token_count")
+    tokens_out = _count("candidates_token_count") + _count("thoughts_token_count")
+    if not tokens_in and not tokens_out:
+        return None
+    return tokens_in, tokens_out
+
 
 _FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.DOTALL)
 
@@ -662,10 +766,10 @@ def _inline_refs(schema: dict, defs: dict | None = None) -> dict:
 # --------------------------------------------------------------------------
 
 _CONTEXT_SOURCE_RE = re.compile(
-    r"\[(\d+)\]\s*Source:\s*(?P<title>.*?)\s*[·•]\s*(?P<label>Page|Slide|Section|Source)\s*"
+    r"^\[(\d+)\]\s*Source:\s*(?P<title>.*?)\s*[·•]\s*(?P<label>Page|Slide|Section|Source)\s*"
     r"(?P<page>\d+)\s*\n(?P<text>.*?)"
     r"(?=\n\n\[\d+\]\s*Source:|<<<END_STUDYMATE_MATERIAL(?:_[0-9a-f]+)?>>>|\Z)",
-    re.DOTALL,
+    re.DOTALL | re.MULTILINE,
 )
 
 #: Instructions that follow the student question in the tutor prompt.
@@ -693,9 +797,11 @@ def _is_document_summary_model(pydantic_model) -> bool:
 
 def _extract_contexts_from_prompt(prompt: str) -> list[dict]:
     """Recover the retrieved passages from a rendered prompt."""
+    from .prompts import unquote_block
+
     contexts: list[dict] = []
     for match in _CONTEXT_SOURCE_RE.finditer(prompt or ""):
-        text = match.group("text").strip()
+        text = unquote_block(match.group("text").strip()).strip()
         # A context must actually contain content.
         if not text:
             continue

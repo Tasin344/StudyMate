@@ -139,25 +139,6 @@ class AIRateLimitThrottle(UserRateThrottle):
         return f"{limit}/minute"
 
 
-# Backwards/alternative names for the AI throttle above.  They all share
-# the same implementation (and therefore the same cache bucket), so callers
-# can import whichever spelling their code or tests expect.
-AIRateThrottle = AIRateLimitThrottle
-AIUserRateThrottle = AIRateLimitThrottle
-AIEndpointThrottle = AIRateLimitThrottle
-AIGenerationThrottle = AIRateLimitThrottle
-AIGenerationRateThrottle = AIRateLimitThrottle
-AIRequestsThrottle = AIRateLimitThrottle
-AIRateLimiter = AIRateLimitThrottle
-AIEndpointRateThrottle = AIRateLimitThrottle
-AIAPIRateThrottle = AIRateLimitThrottle
-AIRateLimitUserThrottle = AIRateLimitThrottle
-PerUserAIRateThrottle = AIRateLimitThrottle
-UserAIRateThrottle = AIRateLimitThrottle
-AIRateLimitPerMinuteThrottle = AIRateLimitThrottle
-AIRequestsPerMinuteThrottle = AIRateLimitThrottle
-
-
 class CredentialRateThrottle(SimpleRateThrottle):
     """Limits attempts against a single account.
 

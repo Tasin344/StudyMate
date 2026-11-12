@@ -11,7 +11,8 @@ class UserAdmin(DjangoUserAdmin):
     search_fields = ("username", "email", "full_name", "institution")
     ordering = ("-date_joined",)
     readonly_fields = ("id", "created_at", "updated_at", "last_active_date", "last_login", "date_joined",
-                       "failed_login_attempts", "locked_until", "email_verified")
+                       "failed_login_attempts", "locked_until", "email_verified", "terms_accepted_at",
+                       "onboarding_dismissed_at", "session_epoch", "inactivity_warning_sent_at")
     actions = ["deactivate_users", "reactivate_users"]
     date_hierarchy = "date_joined"
     list_per_page = 50
@@ -24,7 +25,9 @@ class UserAdmin(DjangoUserAdmin):
             {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")},
         ),
         ("Activity", {"fields": ("streak_days", "last_active_date", "last_login", "date_joined", "created_at", "updated_at")}),
-        ("Security", {"fields": ("failed_login_attempts", "locked_until")}),
+        ("Security", {"fields": ("failed_login_attempts", "locked_until", "session_epoch")}),
+        ("Privacy & lifecycle", {"fields": ("terms_accepted_at", "onboarding_dismissed_at",
+                                            "inactivity_warning_sent_at")}),
     )
 
     add_fieldsets = (

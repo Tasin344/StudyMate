@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { AnimatedBar, CountUp, DueChip, EYEBROW, EmptyState, H1, KIND_ICON, LoadingSkeleton, ProgressRing, btn, cap, firstName, plural } from '../components/ui';
 import { API, getAll } from '../lib/api';
+import { OnboardingCard } from '../account/Onboarding';
 
 export function DashboardPage({ user }) {
     const [state, setState] = useState({ loading: true });
@@ -51,6 +52,8 @@ export function DashboardPage({ user }) {
                     <a href="#/courses" className={btn('ghost')}><i className="bi bi-plus-lg" />New course</a>
                 </div>
             </header>
+
+            <OnboardingCard />
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <section className="lg:col-span-2 glass rounded-3xl p-5 md:p-6" aria-labelledby="today-h">

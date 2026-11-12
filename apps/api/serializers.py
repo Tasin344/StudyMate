@@ -38,8 +38,9 @@ class UserSerializer(serializers.ModelSerializer):
             "course_count",
             "date_joined",
             "avatar",
+            "is_staff",
         )
-        read_only_fields = ("id", "role", "streak_days", "date_joined")
+        read_only_fields = ("id", "role", "streak_days", "date_joined", "is_staff")
 
     def get_course_count(self, obj) -> int:
         """How many courses the user owns.
@@ -328,6 +329,7 @@ class MessageSerializer(serializers.ModelSerializer):
             "top_similarity",
             "latency_ms",
             "web_results",
+            "metadata",
             "citations",
             "feedback",
             "model_used",
@@ -395,7 +397,7 @@ class AskQuestionSerializer(serializers.Serializer):
     course = serializers.UUIDField()
     session = serializers.UUIDField(required=False, allow_null=True)
     answer_style = serializers.ChoiceField(
-        choices=["simple", "detailed", "exam"], default="simple"
+        choices=["simple", "detailed", "exam", "hint"], default="simple"
     )
     language = serializers.ChoiceField(choices=["en", "bn"], default="en")
     allow_web_search = serializers.BooleanField(default=False)

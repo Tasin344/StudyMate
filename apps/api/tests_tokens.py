@@ -204,6 +204,7 @@ class AuthEndpointTests(TestCase):
                 "email": f"{username}@test.com",
                 "password": "StrongPass123!",
                 "password_confirm": "StrongPass123!",
+                "accept_terms": True,
             },
             format="json",
         )

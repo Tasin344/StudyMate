@@ -192,6 +192,13 @@ def clip_create_view(request):
 
     safe_name = f"clip-{uuid.uuid4().hex[:8]}.txt"
     content = f"Source: {url}\nTitle: {title}\n\n{body}"
+    from apps.documents.validators import UploadValidationError, check_document_caps
+
+    try:
+        check_document_caps(request.user, course, len(content.encode("utf-8")))
+    except UploadValidationError as exc:
+        messages.error(request, str(exc))
+        return redirect("documents:clip")
     rel_path = default_storage.save(
         f"documents/{request.user.id}/{safe_name}",
         ContentFile(content.encode("utf-8")),

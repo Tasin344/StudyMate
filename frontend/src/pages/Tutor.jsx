@@ -2,6 +2,14 @@ import React, { useState, useEffect, useRef } from 'react';
 import { EmptyState, FALLBACK_PREFIX, FIELD, H1, ICON_BTN, ICON_BTN_DANGER, LABEL, LoadingSkeleton, Markdown, Modal, btn, fmtDate, plural, ui } from '../components/ui';
 import { API, getAll } from '../lib/api';
 import { useMediaQuery } from '../lib/hooks';
+import { QuotaExceededCard, QuotaHint, questionBlock, useAiQuota } from '../components/AiLimits';
+
+// Answer modes a chat can switch between (ChatSession.answer_style).
+const ANSWER_MODES = [
+    { id: 'simple', label: 'Explain', icon: 'bi-chat-square-text', hint: 'Clear, short explanations' },
+    { id: 'hint', label: 'Hint', icon: 'bi-lightbulb', hint: 'Hints and guiding questions instead of full solutions' },
+    { id: 'detailed', label: 'Detailed', icon: 'bi-journal-text', hint: 'Thorough, step-by-step answers' },
+];
 
 // ─── AI tutor (shared by the Tutor page and the course tutor panel) ────────────
 export async function streamAnswer({ sessionId, question, courseId, onToken }) {
@@ -15,7 +23,11 @@ export async function streamAnswer({ sessionId, question, courseId, onToken }) {
     if (res.status === 401) { API.clearToken(); window.location.hash = '#/login'; return ''; }
     if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error((err.error && err.error.message) || err.detail || res.statusText);
+        const failure = new Error((err.error && err.error.message) || err.detail || res.statusText);
+        failure.status = res.status;
+        failure.code = err.error && err.error.code;
+        failure.details = (err.error && err.error.details) || null;
+        throw failure;
     }
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -62,31 +74,58 @@ export function ChatMessage({ m, streaming }) {
     const offline = FALLBACK_PREFIX.test(raw);
     const text = raw.replace(FALLBACK_PREFIX, '');
     // One chip per document, listing its cited pages: "Notes.pdf · p.1, 3, 5".
+    // Each page opens the reader at that page.
     const byDoc = new Map();
     (m.citations || []).forEach(c => {
-        const title = c.document_title || 'Source';
-        if (!byDoc.has(title)) byDoc.set(title, new Set());
-        if (c.page_number != null) byDoc.get(title).add(Number(c.page_number));
+        const key = c.document || c.document_title || 'Source';
+        if (!byDoc.has(key)) byDoc.set(key, { id: c.document, title: c.document_title || 'Source', pages: new Set() });
+        if (c.page_number != null) byDoc.get(key).pages.add(Number(c.page_number));
     });
-    const cites = Array.from(byDoc.entries()).map(([title, pages]) => ({ title, pages: Array.from(pages).sort((a, b) => a - b) }));
+    const cites = Array.from(byDoc.values()).map(c => ({ ...c, pages: Array.from(c.pages).sort((a, b) => a - b) }));
+    const readerHref = (id, page) => `#/read/${id}${page != null ? '?page=' + page : ''}`;
+    const flagged = !!(m.metadata && m.metadata.injection_detected);
     return (
         <div className="flex gap-3 item-in">
             <span className="w-8 h-8 shrink-0 rounded-xl bg-violet/15 text-violet flex items-center justify-center" aria-hidden="true"><i className="bi bi-stars" /></span>
             <div className="max-w-[88%] min-w-0 rounded-2xl rounded-tl-md px-4 py-3 bg-white/5 text-sm text-ink leading-relaxed break-words">
                 {offline && (
-                    <span className="inline-flex items-center gap-1.5 mb-2 px-2 py-0.5 rounded-md bg-violet/10 text-violet text-[11px] font-medium" title="No AI model is configured, so the tutor shows the most relevant passages from your material.">
+                    <span className="inline-flex items-center gap-1.5 mb-2 mr-1.5 px-2 py-0.5 rounded-md bg-violet/10 text-violet text-[11px] font-medium" title="No AI model is configured, so the tutor shows the most relevant passages from your material.">
                         <i className="bi bi-wifi-off" />Offline mode · matching passages
+                    </span>
+                )}
+                {m.answer_style === 'hint' && !streaming && (
+                    <span className="inline-flex items-center gap-1.5 mb-2 px-2 py-0.5 rounded-md bg-accent/10 text-accent text-[11px] font-medium">
+                        <i className="bi bi-lightbulb" />Hints
                     </span>
                 )}
                 {!text && streaming && <TypingDots />}
                 {text && streaming && <p className="whitespace-pre-wrap">{text}<span className="stream-caret" aria-hidden="true" /></p>}
                 {text && !streaming && <Markdown text={text} />}
+                {flagged && !streaming && (
+                    <p className="mt-2 flex items-start gap-1.5 text-[11px] text-rose" data-testid="injection-flag">
+                        <i className="bi bi-shield-exclamation mt-px" aria-hidden="true" />
+                        Some of the cited text looked like instructions to the AI. It was treated as plain text.
+                    </p>
+                )}
                 {cites.length > 0 && !streaming && (
                     <div className="mt-3 pt-3 border-t border-white/10 flex flex-wrap gap-1.5">
                         {cites.map(c => (
-                            <span key={c.title} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 text-[11px] text-ink-muted max-w-full">
-                                <i className="bi bi-file-earmark-text shrink-0" /><span className="truncate">{c.title}</span>
-                                {c.pages.length > 0 && <span className="shrink-0">· p.{c.pages.join(', ')}</span>}
+                            <span key={c.id || c.title} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 text-[11px] text-ink-muted max-w-full">
+                                <i className="bi bi-file-earmark-text shrink-0" aria-hidden="true" />
+                                {c.id ? (
+                                    <a href={readerHref(c.id, c.pages[0])} className="truncate hover:text-ink" title={`Open ${c.title}`}>{c.title}</a>
+                                ) : <span className="truncate">{c.title}</span>}
+                                {c.pages.length > 0 && (
+                                    <span className="shrink-0">· p.{c.pages.map((p, i) => (
+                                        <React.Fragment key={p}>
+                                            {i > 0 && ', '}
+                                            {c.id ? (
+                                                <a href={readerHref(c.id, p)} aria-label={`Open ${c.title} at page ${p}`}
+                                                   className="underline decoration-dotted underline-offset-2 hover:text-violet">{p}</a>
+                                            ) : p}
+                                        </React.Fragment>
+                                    ))}</span>
+                                )}
                             </span>
                         ))}
                     </div>
@@ -102,9 +141,13 @@ export function ChatThread({ session, courseId, placeholder = 'Ask a question…
     const [asking, setAsking] = useState(false);
     const [streamingId, setStreamingId] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [style, setStyle] = useState((session && session.answer_style) || 'simple');
+    const [quota, refreshQuota] = useAiQuota();
+    const [blocked, setBlocked] = useState(null);
     const mountedRef = useRef(true);
     const scrollRef = useRef(null);
     const sessionId = session && session.id;
+    const limit = blocked || questionBlock(quota);
 
     useEffect(() => () => { mountedRef.current = false; }, []);
 
@@ -114,7 +157,12 @@ export function ChatThread({ session, courseId, placeholder = 'Ask a question…
         if (!sessionId) { setLoading(!!session); return undefined; }
         setLoading(true);
         API.get('/chats/' + sessionId + '/')
-            .then(d => { if (alive) { setMessages((d && d.messages) || []); setLoading(false); } })
+            .then(d => {
+                if (!alive) return;
+                setMessages((d && d.messages) || []);
+                if (d && d.answer_style) setStyle(d.answer_style);
+                setLoading(false);
+            })
             .catch(() => { if (alive) setLoading(false); });
         return () => { alive = false; };
     }, [sessionId]);
@@ -124,9 +172,20 @@ export function ChatThread({ session, courseId, placeholder = 'Ask a question…
         if (el) el.scrollTop = el.scrollHeight;
     }, [messages]);
 
+    const changeStyle = async (next) => {
+        if (!sessionId || next === style) return;
+        const previous = style;
+        setStyle(next);
+        try {
+            await API.patch('/chats/' + sessionId + '/', { answer_style: next });
+        } catch (err) {
+            if (mountedRef.current) { setStyle(previous); ui.toast(err.message || 'Could not change the answer mode.', 'error'); }
+        }
+    };
+
     const ask = async (preset) => {
         const q = String(preset != null ? preset : question).trim();
-        if (!q || !sessionId || asking) return;
+        if (!q || !sessionId || asking || limit) return;
         setAsking(true);
         setQuestion('');
         const userMsg = { id: 'u-' + Date.now(), role: 'user', content: q };
@@ -140,11 +199,16 @@ export function ChatThread({ session, courseId, placeholder = 'Ask a question…
             });
             const detail = await API.get('/chats/' + sessionId + '/');
             if (mountedRef.current && detail && detail.messages) setMessages(detail.messages);
+            refreshQuota();
         } catch (err) {
             if (mountedRef.current) {
                 setMessages(prev => prev.filter(m => m.id !== sid && m.id !== userMsg.id));
                 setQuestion(q);
-                ui.toast(err.message || 'The tutor could not answer.', 'error');
+                if (err.code === 'quota_exceeded') {
+                    setBlocked({ ...(err.details || {}), message: err.message });
+                } else {
+                    ui.toast(err.message || 'The tutor could not answer.', 'error');
+                }
             }
         } finally {
             if (mountedRef.current) { setAsking(false); setStreamingId(null); }
@@ -164,7 +228,7 @@ export function ChatThread({ session, courseId, placeholder = 'Ask a question…
                         {suggestions.length > 0 && (
                             <div className="flex flex-wrap justify-center gap-2">
                                 {suggestions.map(s => (
-                                    <button key={s} onClick={() => ask(s)} disabled={!sessionId}
+                                    <button key={s} onClick={() => ask(s)} disabled={!sessionId || !!limit}
                                             className="px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs hover:border-violet/40 hover:text-violet transition">{s}</button>
                                 ))}
                             </div>
@@ -172,13 +236,34 @@ export function ChatThread({ session, courseId, placeholder = 'Ask a question…
                     </div>
                 ) : messages.map(m => <ChatMessage key={m.id} m={m} streaming={asking && m.id === streamingId} />)}
             </div>
-            <form onSubmit={e => { e.preventDefault(); ask(); }} className="mt-4 flex gap-2">
-                <input value={question} onChange={e => setQuestion(e.target.value)} placeholder={placeholder} aria-label="Your question"
-                       className={FIELD} disabled={!sessionId} />
-                <button type="submit" disabled={asking || !question.trim() || !sessionId} aria-label="Send question" className={btn('primary') + ' px-4'}>
-                    {asking ? <span className="spinner" aria-hidden="true" /> : <i className="bi bi-arrow-up" />}
-                </button>
-            </form>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                <div role="radiogroup" aria-label="Answer mode" className="inline-flex p-0.5 rounded-xl bg-white/5 border border-white/10">
+                    {ANSWER_MODES.map(mode => {
+                        const on = style === mode.id;
+                        return (
+                            <button key={mode.id} type="button" role="radio" aria-checked={on} title={mode.hint}
+                                    onClick={() => changeStyle(mode.id)} disabled={!sessionId}
+                                    className={on
+                                        ? 'px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1 bg-violet/20 text-violet transition'
+                                        : 'px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1 text-ink-muted hover:text-ink transition'}>
+                                <i className={'bi ' + mode.icon} aria-hidden="true" />{mode.label}
+                            </button>
+                        );
+                    })}
+                </div>
+                {!limit && <QuotaHint quota={quota} />}
+            </div>
+            {limit ? (
+                <div className="mt-3"><QuotaExceededCard info={limit} /></div>
+            ) : (
+                <form onSubmit={e => { e.preventDefault(); ask(); }} className="mt-3 flex gap-2">
+                    <input value={question} onChange={e => setQuestion(e.target.value)} placeholder={placeholder} aria-label="Your question"
+                           className={FIELD} disabled={!sessionId} />
+                    <button type="submit" disabled={asking || !question.trim() || !sessionId} aria-label="Send question" className={btn('primary') + ' px-4'}>
+                        {asking ? <span className="spinner" aria-hidden="true" /> : <i className="bi bi-arrow-up" />}
+                    </button>
+                </form>
+            )}
         </div>
     );
 }

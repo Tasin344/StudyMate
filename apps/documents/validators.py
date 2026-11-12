@@ -14,7 +14,14 @@ from django.conf import settings
 
 
 class UploadValidationError(Exception):
-    """Raised when an uploaded file is not acceptable."""
+    """Raised when an uploaded file is not acceptable.
+
+    ``code`` is the machine-readable error code the API returns.
+    """
+
+    def __init__(self, message: str = "", code: str = "invalid_upload"):
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass
@@ -227,3 +234,46 @@ def validate_upload(path: str, filename: str, size: int) -> ValidatedUpload:
         size=size,
         safe_name=sanitize_filename(filename),
     )
+
+
+# --------------------------------------------------------------------------
+# Account and course caps
+# --------------------------------------------------------------------------
+def storage_used_bytes(user) -> int:
+    """Total size of the files ``user`` has uploaded, in bytes."""
+    from django.db.models import Sum
+
+    from .models import Document
+
+    total = Document.objects.filter(owner=user).aggregate(total=Sum("file_size"))["total"]
+    return int(total or 0)
+
+
+def check_document_caps(user, course, incoming_bytes: int = 0) -> None:
+    """Refuse a new document that would break a course or storage cap.
+
+    Checked when a document is created (upload, web clip, YouTube transcript).
+
+    Raises:
+        UploadValidationError: with code ``course_document_limit`` or
+            ``storage_limit``.
+    """
+    from .models import Document
+
+    max_documents = settings.MAX_DOCUMENTS_PER_COURSE
+    if Document.objects.filter(course=course).count() >= max_documents:
+        raise UploadValidationError(
+            f"This course already has the maximum of {max_documents} documents. "
+            "Delete one you no longer need, or create another course.",
+            code="course_document_limit",
+        )
+
+    cap_mb = settings.MAX_STORAGE_MB_PER_USER
+    used = storage_used_bytes(user)
+    if used + max(0, int(incoming_bytes or 0)) > cap_mb * 1024 * 1024:
+        used_mb = used / (1024 * 1024)
+        raise UploadValidationError(
+            f"This upload would go over your {cap_mb} MB storage limit "
+            f"({used_mb:.1f} MB used). Delete documents you no longer need to free up space.",
+            code="storage_limit",
+        )
