@@ -144,7 +144,8 @@ class ExportTests(AccountTestCase):
         owned = {
             m for m in _project_models()
             if m is not user_model and m._meta.label_lower not in EXCLUDED_MODELS
-            and any(f.many_to_one and f.name in OWNER_FIELDS and f.related_model is user_model
+            and any((f.many_to_one or f.one_to_one) and f.name in OWNER_FIELDS
+                    and f.related_model is user_model
                     for f in m._meta.concrete_fields)
         }
         tables = {t.model: t for t in export_tables()}
@@ -153,6 +154,9 @@ class ExportTests(AccountTestCase):
         self.assertEqual(tables[Message].lookup, "session__user")
         self.assertEqual(tables[Question].lookup, "quiz__user")
         self.assertIn(Citation, tables)
+        # One-to-one settings rows (e.g. notification preferences) are the user's data too.
+        labels = {m._meta.label_lower for m in tables}
+        self.assertIn("notifications.notificationpreference", labels)
 
     def test_a_browser_session_can_download_it(self):
         # Session auth hands the view a lazy user object; the export must cope.

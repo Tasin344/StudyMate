@@ -98,7 +98,7 @@ def export_tables() -> list[ExportTable]:
         for field in model._meta.concrete_fields:
             if (
                 field.is_relation
-                and field.many_to_one
+                and (field.many_to_one or field.one_to_one)  # one-to-one: per-user settings rows
                 and field.name in OWNER_FIELDS
                 and field.related_model is user_model
             ):
