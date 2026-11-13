@@ -1,18 +1,40 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { fmtNum, locale, t } from '../lib/i18n';
+
+const DOCK_ID = 'bottom-dock';
+
+/**
+ * Bottom-of-screen banners (install, email verification, ...) render into one
+ * shared stack above the mobile bottom nav, so they never cover each other or
+ * the nav. It sits under sheets and dialogs (z-60+) and toasts (z-70).
+ */
+export function BottomDock({ children }) {
+    const [host, setHost] = useState(null);
+    useEffect(() => {
+        let el = document.getElementById(DOCK_ID);
+        if (!el) {
+            el = document.createElement('div');
+            el.id = DOCK_ID;
+            el.className = 'fixed inset-x-0 bottom-24 lg:bottom-6 z-[55] px-4 flex flex-col items-center gap-3 pointer-events-none';
+            document.body.appendChild(el);
+        }
+        setHost(el);
+    }, []);
+    return host ? createPortal(children, host) : null;
+}
 
 export function InstallBanner({ installable, onInstall, onDismiss }) {
     if (!installable) return null;
     return (
-        // The outer layer centres the banner; the inner one animates (toast-in sets transform).
-        <div className="fixed bottom-24 lg:bottom-6 inset-x-0 z-[65] flex justify-center px-4 pointer-events-none">
-            <div className="toast-in pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl glass border border-white/10 shadow-xl w-full max-w-md">
+        <BottomDock>
+            <aside aria-label={t('ui.installStudymateForOneTap')} className="toast-in pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl glass border border-white/10 shadow-xl w-full max-w-md">
                 <Logo size={28} />
                 <span className="text-sm flex-1 min-w-0">{t('ui.installStudymateForOneTap')}</span>
                 <button onClick={onInstall} className={btn('primary', 'sm')}>{t('ui.install')}</button>
                 <button onClick={onDismiss} aria-label={t('ui.dismiss')} className={ICON_BTN}><i className="bi bi-x-lg" /></button>
-            </div>
-        </div>
+            </aside>
+        </BottomDock>
     );
 }
 

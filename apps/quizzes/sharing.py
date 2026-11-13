@@ -10,6 +10,7 @@ from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
+from .groups import given_name
 from .models import Flashcard, FlashcardDeck, Question, Quiz, ShareLink
 
 PREVIEW_TOPICS = 8
@@ -65,7 +66,7 @@ def _items(kind: str, target):
 
 def owner_first_name(user) -> str:
     first = (user.first_name or "").strip().split()
-    return first[0] if first else "A classmate"
+    return first[0] if first else (given_name(user) or "A classmate")
 
 
 def preview(link: ShareLink) -> dict:

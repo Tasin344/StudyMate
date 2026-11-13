@@ -33,7 +33,7 @@ export const saveSessionDone = (session, done) => API.patch(`/study-sessions/${s
 export function SessionRow({ session, onToggle, showPlan }) {
     const meta = SESSION_KIND[session.kind] || SESSION_KIND.read;
     return (
-        <li className={`group flex items-start gap-3 p-2.5 rounded-2xl transition hover:bg-white/5 ${session.done ? 'opacity-70' : ''}`}>
+        <li className="group flex items-start gap-3 p-2.5 rounded-2xl transition hover:bg-white/5">
             <input type="checkbox" checked={!!session.done} onChange={() => onToggle(session)} id={'ses-' + session.id}
                    className="mt-1 w-4 h-4 rounded shrink-0 cursor-pointer" />
             <label htmlFor={'ses-' + session.id} className="flex-1 min-w-0 cursor-pointer">
@@ -45,7 +45,7 @@ export function SessionRow({ session, onToggle, showPlan }) {
                     {session.done && <i className="bi bi-check-circle-fill text-emerald pop-in" aria-hidden="true" />}
                 </span>
             </label>
-            <a href={session.link} className="hover-reveal shrink-0 text-xs text-accent hover:underline mt-1 inline-flex items-center gap-1" aria-label={t('examPrep.startLabelTopic', { label: meta.label, topic: session.topic })}>
+            <a href={session.link} className="shrink-0 text-xs text-accent hover:underline mt-1 inline-flex items-center gap-1" aria-label={t('examPrep.startLabelTopic', { label: meta.label, topic: session.topic })}>
                 {t('common.start')}<i className="bi bi-arrow-right-short" aria-hidden="true" />
             </a>
         </li>
@@ -135,7 +135,7 @@ function PlanList() {
                 <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
                     <section aria-label={t('examPrep.yourPlans')} className="space-y-3 stagger">
                         {[...active, ...past].map((p, i) => (
-                            <a key={p.id} href={`#/exam-prep/${p.id}`} style={{ '--i': i }} className={`glass rounded-3xl p-5 flex items-center gap-4 lift ${p.exam_date < todayIso ? 'opacity-60' : ''}`}>
+                            <a key={p.id} href={`#/exam-prep/${p.id}`} style={{ '--i': i }} className="glass rounded-3xl p-5 flex items-center gap-4 lift">
                                 <ProgressRing value={p.progress.percent} size={56} stroke={6} tone="emerald" label={t('examPrep.percentDone', { percent: p.progress.percent })}>
                                     <span className="text-xs font-semibold tabular-nums">{p.progress.percent}%</span>
                                 </ProgressRing>

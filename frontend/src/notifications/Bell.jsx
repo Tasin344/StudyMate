@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { listOf } from '../lib/api';
 import { CHANGED_EVENT, announceChange, kindMeta, notificationsApi, relTime, safeRoute } from './shared';
-import { locale, t } from '../lib/i18n';
+import { fmtNum, locale, t } from '../lib/i18n';
 
 const POLL_MS = 60000;
 const TZ_SYNC_KEY = 'studymate-notifications-tz';
@@ -125,17 +125,18 @@ export function NotificationBell() {
         } catch (e) { /* the button stays available */ }
     };
 
-    const badge = count > 9 ? '9+' : String(count);
+    const badge = count > 9 ? `${fmtNum(9)}+` : fmtNum(count);
     return (
         <div className="relative" ref={wrapRef}>
             <button ref={buttonRef} type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open}
                     aria-label={count ? t('bell.notificationsCountUnread', { count }) : t('common.notifications')}
                     className="relative w-9 h-9 rounded-lg flex items-center justify-center text-ink-muted hover:text-ink hover:bg-white/5 transition">
                 <i className={`bi ${count ? 'bi-bell-fill text-ink' : 'bi-bell'}`} />
-                {count > 0 && (
-                    <span aria-hidden="true" className="pop-in absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose text-white text-[10px] font-bold leading-[18px] text-center">{badge}</span>
-                )}
             </button>
+            {/* Outside the button: "9+" is not part of its name ("Notifications, 12 unread"). */}
+            {count > 0 && (
+                <span aria-hidden="true" className="pop-in pointer-events-none absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose text-white text-[10px] font-bold leading-[18px] text-center">{badge}</span>
+            )}
             {open && (
                 <div role="dialog" aria-label={t('common.notifications')}
                      className="zoom-in origin-top-right fixed left-3 right-3 top-16 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 menu-surface rounded-2xl shadow-2xl z-[60] overflow-hidden">

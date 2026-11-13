@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { EYEBROW, ICON_BTN, btn, ui } from '../components/ui';
+import { BottomDock, EYEBROW, ICON_BTN, btn, ui } from '../components/ui';
 import { call } from './http';
 import { LegalLinks, PublicFrame } from './PublicFrame';
 import { t } from '../lib/i18n';
@@ -88,20 +88,22 @@ export function VerifyEmailBanner({ user }) {
     };
 
     return (
-        <aside aria-label={t('verifyEmail.verifyYourEmailAddress')}
-               className="toast-in fixed z-[60] left-4 right-4 bottom-24 lg:bottom-6 sm:right-auto sm:w-[25rem] glass rounded-2xl border border-accent/30 shadow-2xl p-4 flex gap-3">
-            <span className="w-10 h-10 shrink-0 rounded-xl bg-accent/15 text-accent flex items-center justify-center"><i className="bi bi-envelope-exclamation text-lg" /></span>
-            <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium">{t('verifyEmail.verifyYourEmailAddress')}</p>
-                <p className="text-xs text-ink-muted mt-0.5 break-words">{t('verifyEmail.weSentALinkTo', { email: user.email })}</p>
-                <div className="flex gap-2 mt-3">
-                    <button type="button" onClick={resend} disabled={busy} className={btn('primary', 'sm')}>{busy ? t('common.sending') : t('verifyEmail.resendEmail')}</button>
-                    <a href="#/profile" className={btn('ghost', 'sm')}>{t('verifyEmail.wrongAddress')}</a>
+        <BottomDock>
+            <aside aria-label={t('verifyEmail.verifyYourEmailAddress')}
+                   className="toast-in pointer-events-auto w-full max-w-md glass rounded-2xl border border-accent/30 shadow-2xl p-4 flex gap-3">
+                <span className="w-10 h-10 shrink-0 rounded-xl bg-accent/15 text-accent flex items-center justify-center"><i className="bi bi-envelope-exclamation text-lg" /></span>
+                <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium">{t('verifyEmail.verifyYourEmailAddress')}</p>
+                    <p className="text-xs text-ink-muted mt-0.5 break-words">{t('verifyEmail.weSentALinkTo', { email: user.email })}</p>
+                    <div className="flex gap-2 mt-3">
+                        <button type="button" onClick={resend} disabled={busy} className={btn('primary', 'sm')}>{busy ? t('common.sending') : t('verifyEmail.resendEmail')}</button>
+                        <a href="#/profile" className={btn('ghost', 'sm')}>{t('verifyEmail.wrongAddress')}</a>
+                    </div>
                 </div>
-            </div>
-            <button type="button" onClick={dismiss} aria-label={t('verifyEmail.dismissEmailVerificationReminder')} className={ICON_BTN + ' shrink-0 -mr-1 -mt-1'}>
-                <i className="bi bi-x-lg" />
-            </button>
-        </aside>
+                <button type="button" onClick={dismiss} aria-label={t('verifyEmail.dismissEmailVerificationReminder')} className={ICON_BTN + ' shrink-0 -mr-1 -mt-1'}>
+                    <i className="bi bi-x-lg" />
+                </button>
+            </aside>
+        </BottomDock>
     );
 }

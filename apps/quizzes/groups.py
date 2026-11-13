@@ -27,9 +27,19 @@ class GroupError(Exception):
 
 
 def display_name(user) -> str:
-    """First name, else username: what other members see (never the email)."""
-    first = (user.first_name or "").strip()
+    """First name, else username: what other members see (never the email).
+
+    The app keeps the name people give in ``full_name``; its first word is
+    the first name when Django's ``first_name`` is empty.
+    """
+    first = (user.first_name or "").strip() or given_name(user)
     return first or user.get_username()
+
+
+def given_name(user) -> str:
+    """The first word of the account's ``full_name`` ('' when unset)."""
+    words = (getattr(user, "full_name", "") or "").split()
+    return words[0] if words else ""
 
 
 def _check_group_quota(user) -> None:

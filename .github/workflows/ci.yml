@@ -231,6 +231,10 @@ jobs:
       RATE_LIMIT_UPLOAD: "1000"
       AI_DAILY_QUESTION_LIMIT: "1000"
       AI_DAILY_GENERATION_LIMIT: "1000"
+      # The account journeys export data, file tickets and send test notifications.
+      RATE_LIMIT_ACCOUNT_EXPORT: "1000"
+      RATE_LIMIT_SUPPORT: "1000"
+      RATE_LIMIT_NOTIFICATIONS_TEST: "1000"
       # playwright.config reads its baseURL from here.
       E2E_BASE_URL: http://127.0.0.1:8000
     steps:

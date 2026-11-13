@@ -38,11 +38,12 @@ from apps.courses.models import Course
 from apps.documents.models import Document
 from apps.documents.queue import enqueue_processing
 
-#: username -> (full name, is_staff)
+#: username -> (full name, is_staff).  Distinct first names: study groups
+#: and share links show other students by first name only.
 ACCOUNTS = {
-    "e2e_student": ("E2E Student", False),
-    "e2e_staff": ("E2E Staff", True),
-    "e2e_friend": ("E2E Friend", False),
+    "e2e_student": ("Stella Student", False),
+    "e2e_staff": ("Stan Staff", True),
+    "e2e_friend": ("Frida Friend", False),
 }
 
 COURSE_CODE = "E2E101"
@@ -129,6 +130,7 @@ class Command(BaseCommand):
                 defaults={"email": f"{username}@e2e.studymate.test", "full_name": full_name},
             )
             user.set_password(password)
+            user.full_name = full_name
             user.is_staff = is_staff
             user.is_superuser = False
             user.is_active = True

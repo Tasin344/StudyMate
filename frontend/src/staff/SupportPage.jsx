@@ -120,14 +120,14 @@ export function SupportPage() {
                 <p className="text-ink-muted mt-2">{t('support.reportAProblemSuggestAn')}</p>
             </header>
             <div className="grid lg:grid-cols-5 gap-6 items-start">
-                <div className="lg:col-span-2"><TicketForm onCreated={(t) => setTickets(list => [t, ...(list || [])])} /></div>
+                <div className="lg:col-span-2"><TicketForm onCreated={(ticket) => setTickets(list => [ticket, ...(list || [])])} /></div>
                 <section className="lg:col-span-3 space-y-3" aria-labelledby="my-tickets">
                     <h2 id="my-tickets" className="font-display text-2xl font-semibold">{t('support.yourMessages')}</h2>
                     <ErrorNote error={error} onRetry={load} />
                     {tickets === null ? <LoadingSkeleton /> : tickets.length === 0 ? (
                         <EmptyState icon="bi-life-preserver" title={t('support.noMessagesYet')} desc={t('support.anythingYouSendAppearsHere')} />
                     ) : (
-                        <div className="space-y-3 stagger">{tickets.map((t, i) => <TicketCard key={t.id} t={t} index={i} />)}</div>
+                        <div className="space-y-3 stagger">{tickets.map((ticket, i) => <TicketCard key={ticket.id} ticket={ticket} index={i} />)}</div>
                     )}
                 </section>
             </div>

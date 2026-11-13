@@ -3,7 +3,7 @@ import { EmptyState, FALLBACK_PREFIX, FIELD, H1, ICON_BTN, ICON_BTN_DANGER, LABE
 import { API, getAll } from '../lib/api';
 import { useMediaQuery } from '../lib/hooks';
 import { QuotaExceededCard, QuotaHint, questionBlock, useAiQuota } from '../components/AiLimits';
-import { getLanguage, t } from '../lib/i18n';
+import { fmtNum, getLanguage, t } from '../lib/i18n';
 
 // Answer modes a chat can switch between (ChatSession.answer_style).
 const ANSWER_MODES = [
@@ -123,8 +123,8 @@ export function ChatMessage({ m, streaming }) {
                                             {i > 0 && ', '}
                                             {c.id ? (
                                                 <a href={readerHref(c.id, p)} aria-label={t('tutor.openTitleAtPageP', { title: c.title, p })}
-                                                   className="underline decoration-dotted underline-offset-2 hover:text-violet">{p}</a>
-                                            ) : p}
+                                                   className="underline decoration-dotted underline-offset-2 hover:text-violet">{fmtNum(p)}</a>
+                                            ) : fmtNum(p)}
                                         </React.Fragment>
                                     ))}</span>
                                 )}

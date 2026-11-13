@@ -114,13 +114,9 @@ class ApiToken(models.Model):
         from django.db import transaction
 
         with transaction.atomic():
-            # Lock the user's existing tokens so concurrent issuances cannot
-            # both pass the limit check before either revoke runs.
-            list(
-                cls.objects.select_for_update().filter(
-                    user=user, revoked_at__isnull=True
-                )
-            )
+            # Serialise the issuances of one account so two concurrent
+            # sign-ins cannot both pass the limit check before either revoke.
+            cls._lock_account(user)
             token = cls.objects.create(
                 user=user,
                 key_hash=hash_token(raw),
@@ -158,6 +154,17 @@ class ApiToken(models.Model):
             revoked_at=timezone.now()
         )
 
+    @staticmethod
+    def _lock_account(user) -> None:
+        """Row-lock the account (inside a transaction) for token bookkeeping.
+
+        A primary-key lock, never a range lock on the token table: InnoDB's
+        locking scans of the ``(user, created_at)`` index also lock the
+        neighbouring entries of *other* accounts, so two accounts signing in
+        at the same moment deadlocked (MySQL error 1213, a 500 on sign-in).
+        """
+        type(user)._default_manager.select_for_update().filter(pk=user.pk).values_list("pk", flat=True).first()
+
     @classmethod
     def enforce_limit(cls, user) -> int:
         """Keep the number of live sessions of an account within the limit.
@@ -173,8 +180,9 @@ class ApiToken(models.Model):
             return 0
         now = timezone.now()
         with transaction.atomic():
+            cls._lock_account(user)
             live = list(
-                cls.objects.select_for_update().filter(user=user, revoked_at__isnull=True)
+                cls.objects.filter(user=user, revoked_at__isnull=True)
                 .filter(models.Q(expires_at__isnull=True) | models.Q(expires_at__gt=now))
                 .order_by("-created_at")
             )

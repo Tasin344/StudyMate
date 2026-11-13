@@ -95,6 +95,14 @@ class SeedE2eTests(TestCase):
         run(E2E_PASSWORD="Other-pass-456")
         self.enqueue.assert_not_called()
 
+    def test_accounts_have_distinct_first_names(self):
+        """Groups and share links show first names only: the journeys tell the accounts apart by them."""
+        User = get_user_model()
+        User.objects.create_user("e2e_friend", "old@e2e.test", full_name="E2E Friend")
+        run(E2E_PASSWORD="Secret-pass-123")
+        names = dict(User.objects.filter(username__in=USERNAMES).values_list("username", "full_name"))
+        self.assertEqual(names, {"e2e_student": "Stella Student", "e2e_staff": "Stan Staff", "e2e_friend": "Frida Friend"})
+
     def test_skip_documents_flag(self):
         out = StringIO()
         with mock.patch.dict(os.environ, {"E2E_PASSWORD": "Secret-pass-123"}):

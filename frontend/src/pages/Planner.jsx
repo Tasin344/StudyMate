@@ -39,6 +39,24 @@ export function PlannerPage() {
     const [modal, setModal] = useState(null); // 'deadline' | 'assignment' | { task }
     const [newTask, setNewTask] = useState('');
     const [editing, setEditing] = useState(null); // { key, text }
+    // A card moved with Alt+arrow re-mounts in its new column (or moves within it when the
+    // server's order arrives), which drops keyboard focus: keep focus on it until the user
+    // focuses something else or uses the pointer.
+    const refocusCard = React.useRef(null);
+    useEffect(() => {
+        const key = refocusCard.current;
+        if (!key) return;
+        const el = Array.from(document.querySelectorAll('[data-card-key]')).find(n => n.dataset.cardKey === key);
+        if (!el) return;
+        const active = document.activeElement;
+        if (active && active !== document.body && active !== el) { refocusCard.current = null; return; }
+        if (active !== el) el.focus();
+    });
+    useEffect(() => {
+        const forget = () => { refocusCard.current = null; };
+        document.addEventListener('pointerdown', forget);
+        return () => document.removeEventListener('pointerdown', forget);
+    }, []);
     const [dragOver, setDragOver] = useState(null); // { col, before }
 
     useEffect(() => {
@@ -98,15 +116,28 @@ export function PlannerPage() {
         }
     };
 
+    // Quick successive changes of one task (Alt+arrow twice) reach the server in order,
+    // and only the newest one applies its answer, so an older response never pulls the card back.
+    const patchSeq = React.useRef({});
+    const patchQueue = React.useRef({});
     const patchTask = async (id, changes, local = {}) => {
         const original = tasks.find(t => t.id === id);
         if (!original || original.pending) return false;
+        const seq = (patchSeq.current[id] || 0) + 1;
+        patchSeq.current[id] = seq;
+        const latest = () => patchSeq.current[id] === seq;
         replaceTask(id, { ...original, ...changes, ...local });
+        const request = (patchQueue.current[id] || Promise.resolve()).catch(() => {}).then(() => API.patch(`/tasks/${id}/`, changes));
+        patchQueue.current[id] = request;
         try {
-            const saved = await API.patch(`/tasks/${id}/`, changes);
-            if (saved) replaceTask(id, saved);
+            const saved = await request;
+            if (saved && latest()) replaceTask(id, saved);
             return true;
-        } catch (err) { restoreTasks([original]); ui.toast(err.message, 'error'); return false; }
+        } catch (err) {
+            if (latest()) restoreTasks([original]);
+            ui.toast(err.message, 'error');
+            return false;
+        }
     };
 
     const dropTask = async (id, col, beforeId) => {
@@ -168,6 +199,7 @@ export function PlannerPage() {
 
     const onCardKey = (e, item, colIndex) => {
         if (!e.altKey || editing) return;
+        if (e.key.startsWith('Arrow')) refocusCard.current = item.key;
         if (e.key === 'ArrowLeft' && colIndex > 0) { e.preventDefault(); moveItem(item, BOARD_COLUMNS[colIndex - 1].id); }
         else if (e.key === 'ArrowRight' && colIndex < BOARD_COLUMNS.length - 1) { e.preventDefault(); moveItem(item, BOARD_COLUMNS[colIndex + 1].id); }
         else if (item.kind === 'task' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
@@ -256,7 +288,7 @@ export function PlannerPage() {
                                 )}
                                 <div className="space-y-2 stagger">
                                     {colItems.map((item, i) => (
-                                        <article key={item.key} draggable={!editing && !item.pending} tabIndex={0} aria-label={t('planner.cardAria', { title: item.title, kind: item.kind === 'task' ? t('planner.personalTask') : t('planner.assignmentLower') })}
+                                        <article key={item.key} data-card-key={item.key} draggable={!editing && !item.pending} tabIndex={0} aria-label={t('planner.cardAria', { title: item.title, kind: item.kind === 'task' ? t('planner.personalTask') : t('planner.assignmentLower') })}
                                                  onKeyDown={e => onCardKey(e, item, ci)}
                                                  onDragStart={e => { e.dataTransfer.setData('text/plain', item.key); e.dataTransfer.effectAllowed = 'move'; }}
                                                  onDragOver={item.kind === 'task' ? (e => { e.preventDefault(); e.stopPropagation(); if (!dragOver || dragOver.before !== item.id) setDragOver({ col: col.id, before: item.id }); }) : undefined}
@@ -304,7 +336,7 @@ export function PlannerPage() {
                         {sortedDeadlines.length === 0 ? <p className="text-sm text-ink-muted py-2">{t('planner.noDeadlinesYet')}</p> : (
                             <ul className="space-y-1">
                                 {sortedDeadlines.map(d => (
-                                    <li key={d.id} className={`group flex items-start gap-3 p-2 rounded-xl hover:bg-white/5 transition ${d.completed ? 'opacity-60' : ''}`}>
+                                    <li key={d.id} className="group flex items-start gap-3 p-2 rounded-xl hover:bg-white/5 transition">
                                         <input type="checkbox" checked={!!d.completed} onChange={() => toggleDeadline(d)} aria-label={d.completed ? t('planner.markNotDone', { title: d.title }) : t('planner.markDone', { title: d.title })} className="mt-1 w-4 h-4 rounded shrink-0 cursor-pointer" />
                                         <div className="flex-1 min-w-0">
                                             {editing && editing.key === 'd:' + d.id ? editInput() : (

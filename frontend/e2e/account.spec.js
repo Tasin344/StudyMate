@@ -1,0 +1,89 @@
+// 6. Account: the notification bell, Help & feedback with a staff reply,
+// the data export and the staff-only console.
+import { readFile } from 'node:fs/promises';
+import { STATE, api, desktopOnly, expect, pageAs, test, unique } from './fixtures.js';
+
+test.use({ storageState: STATE.student });
+
+test.describe('account', () => {
+    desktopOnly();
+
+    test('the bell lists a new notification and "Mark all read" clears the badge', async ({ browser }, testInfo) => {
+        // The friend account: no other journey sends it notifications.
+        const friend = await pageAs(browser, 'friend', testInfo);
+        const { page } = friend;
+        await page.goto('/#/');
+        await api(page, 'POST', 'notifications/test/');
+        await page.reload();
+
+        const bell = page.getByRole('banner').getByRole('button', { name: /^Notifications, \d+ unread$/ });
+        await expect(bell).toBeVisible();
+        await bell.click();
+        const panel = page.getByRole('dialog', { name: 'Notifications' });
+        await expect(panel.getByText('Test notification').first()).toBeVisible();
+        await panel.getByRole('button', { name: 'Mark all read' }).click();
+        await expect(panel.getByRole('button', { name: 'Mark all read' })).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await expect(panel).toHaveCount(0);
+        await expect(page.getByRole('banner').getByRole('button', { name: 'Notifications', exact: true })).toBeFocused();
+
+        await page.reload();
+        await expect(page.getByRole('banner').getByRole('button', { name: 'Notifications', exact: true })).toBeVisible();
+        expect((await api(page, 'GET', 'notifications/unread-count/')).count).toBe(0);
+        await friend.done();
+    });
+
+    test('a support message gets a staff reply that the student sees', async ({ page, browser }, testInfo) => {
+        const subject = unique('Export question', testInfo);
+        await page.goto('/#/support');
+        await expect(page.getByRole('heading', { level: 1, name: 'How can we help?' })).toBeVisible();
+        const form = page.getByRole('form', { name: 'Send us a message' });
+        await form.getByLabel('Subject').fill(subject);
+        await form.getByLabel('Message').fill('How do I download everything I uploaded? I need it for my portfolio.');
+        await form.getByRole('button', { name: 'Send' }).click();
+        await expect(page.getByText('Thanks! Your message reached the StudyMate team.')).toBeVisible();
+        const mine = page.getByRole('region', { name: 'Your messages' }).locator('article').filter({ hasText: subject });
+        await expect(mine).toBeVisible();
+
+        const staff = await pageAs(browser, 'staff', testInfo);
+        await staff.page.goto('/#/admin/support');
+        await expect(staff.page.getByRole('tab', { name: /Support/ })).toHaveAttribute('aria-selected', 'true');
+        await staff.page.getByLabel('Search tickets').fill(subject);
+        await staff.page.getByRole('button', { name: `Open ticket ${subject}` }).click();
+        const ticket = staff.page.getByRole('dialog', { name: subject });
+        await ticket.getByLabel('Reply to the user').fill('Settings, Your data, Export my data gives you a ZIP with every file.');
+        await ticket.getByRole('button', { name: 'Send reply' }).click();
+        await staff.page.getByRole('alertdialog', { name: 'Send this reply?' }).getByRole('button', { name: 'Send reply' }).click();
+        await expect(staff.page.getByText(/^Reply saved/)).toBeVisible();
+        await expect(ticket).toHaveCount(0);
+        await staff.done();
+
+        await page.reload();
+        await expect(mine.getByText(/^Reply from the StudyMate team/)).toBeVisible();
+        await expect(mine.getByText('Settings, Your data, Export my data gives you a ZIP with every file.')).toBeVisible();
+    });
+
+    test('the data export downloads a ZIP archive', async ({ browser }, testInfo) => {
+        // The staff account owns almost nothing, so its export stays small and fast.
+        const staff = await pageAs(browser, 'staff', testInfo);
+        const { page } = staff;
+        await page.goto('/#/settings');
+        const downloading = page.waitForEvent('download');
+        await page.getByRole('button', { name: 'Export my data' }).click();
+        const download = await downloading;
+        expect(download.suggestedFilename()).toMatch(/\.zip$/);
+        const bytes = await readFile(await download.path());
+        expect(bytes.subarray(0, 2).toString()).toBe('PK');
+        await staff.done();
+    });
+
+    test('the staff console is not available to students', async ({ page }) => {
+        await page.goto('/#/admin');
+        await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+        await page.getByRole('button', { name: 'Account menu' }).click();
+        await expect(page.getByRole('menuitem', { name: 'Help & feedback' })).toBeVisible();
+        await expect(page.getByRole('menuitem', { name: 'Admin console' })).toHaveCount(0);
+        const res = await page.request.get('/api/staff/overview/');
+        expect(res.status()).toBe(403);
+    });
+});
