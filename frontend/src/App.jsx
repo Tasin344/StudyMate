@@ -48,6 +48,12 @@ export function App() {
     // Re-render the whole tree when the language changes; the profile's language wins once signed in.
     useLanguage();
     React.useEffect(() => { bindProfile(user, setUser); }, [user && user.id, user && user.preferred_language]); // eslint-disable-line react-hooks/exhaustive-deps
+    // The sign-in screens have no signed-in page: signing in or registering there
+    // (also after a 401 bounced the visitor to #/login) lands on the dashboard.
+    // Reads the live hash, so a redirect made by a global (PendingShareRedirect) wins.
+    React.useEffect(() => {
+        if (user && /^#\/(login|register)\/?$/.test(window.location.hash)) window.location.replace('#/');
+    }, [user, route]);
 
     if (loading) {
         return (
@@ -80,7 +86,7 @@ export function App() {
     }
 
     let page;
-    if (seg.length === 0) page = <DashboardPage user={user} />;
+    if (seg.length === 0 || seg[0] === 'login' || seg[0] === 'register') page = <DashboardPage user={user} />;
     else if (seg[0] === 'planner') page = <PlannerPage />;
     else if (seg[0] === 'courses') page = seg[1] ? <CourseDetailPage key={seg[1]} courseId={seg[1]} /> : <CoursesPage />;
     else if (seg[0] === 'documents') page = <DocumentsPage key={r} initialModal={seg[1] === 'clip' ? 'clip' : seg[1] === 'upload' ? 'upload' : null} />;

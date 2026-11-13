@@ -91,3 +91,28 @@ export async function generateQuiz(page, courseId, count = 6) {
 
 /** True for the phone project. */
 export const isMobile = testInfo => testInfo.project.name === 'mobile';
+
+/** Skip the tests of the enclosing describe block on the phone project. */
+export const desktopOnly = () => test.skip(({ isMobile: phone }) => phone, 'desktop-only journey');
+
+/** A username-safe unique token (letters, digits, underscore). */
+export const uniqueSlug = (prefix, testInfo) => `${prefix}_${testInfo.project.name[0]}${Date.now().toString(36)}${Math.floor(Math.random() * 1e5)}`;
+
+/** Sign out through the account menu (desktop) or the More sheet (phone). */
+export async function signOut(page, testInfo) {
+    if (isMobile(testInfo)) {
+        const sheet = await openMoreSheet(page);
+        await sheet.getByRole('button', { name: 'Sign out' }).click();
+    } else {
+        await page.getByRole('button', { name: 'Account menu' }).click();
+        await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    }
+}
+
+/** Open the mobile More sheet and return it. */
+export async function openMoreSheet(page) {
+    await page.locator('nav.bottom-nav').getByRole('button', { name: 'More' }).click();
+    const sheet = page.getByRole('dialog', { name: 'More' });
+    await expect(sheet).toBeVisible();
+    return sheet;
+}

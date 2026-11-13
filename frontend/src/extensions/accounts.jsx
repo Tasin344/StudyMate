@@ -24,7 +24,8 @@ export const nav = [{ path: '#/settings', icon: 'bi-gear', get label() { return 
 export const headerItems = [];
 export const globals = [VerifyEmailBanner];
 
-const PUBLIC_PATHS = routes.filter(r => r.public).map(r => r.path);
+// ``register`` is a core signed-out screen (App.jsx), linked from outside the app too.
+const PUBLIC_PATHS = routes.filter(r => r.public).map(r => r.path).concat('register');
 
 // lib/api.js answers every 401 by sending the app to #/login, and the first
 // thing the app does for a signed-out visitor is an auth probe that answers
