@@ -331,7 +331,16 @@ jobs:
       - name: pip-audit (blocking - known vulnerabilities in runtime dependencies)
         # Accept a specific advisory only with `--ignore-vuln <ID>` and a
         # comment explaining why it does not apply.
-        run: pip-audit -r requirements.txt --progress-spinner off
+        # chromadb (no fixed release yet): all five advisories are in Chroma's
+        # HTTP server (/api/v2 endpoints, SimpleRBACAuthorizationProvider).
+        # StudyMate only embeds Chroma in-process (chromadb.PersistentClient)
+        # and never runs or exposes that server. Re-check on every Chroma upgrade.
+        run: >-
+          pip-audit -r requirements.txt --progress-spinner off
+          --ignore-vuln PYSEC-2026-311
+          --ignore-vuln PYSEC-2026-3813
+          --ignore-vuln PYSEC-2026-3814
+          --ignore-vuln PYSEC-2026-3815
 
       - name: bandit report (medium and high, informational)
         run: bandit -r apps studymate scripts -x "*/migrations/*,*/tests.py,*/tests_*.py,*/test_*.py" -ll --exit-zero

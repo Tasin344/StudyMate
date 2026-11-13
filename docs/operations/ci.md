@@ -80,9 +80,22 @@ Results of local runs on 2026-11-12 (offline machine):
 - `check --deploy --fail-level WARNING`: "no issues (1 silenced)" (W021, HSTS
   preload, which is a deliberate opt-in). This ran with **no `.env`** in a
   clean copy of the tree, so it matches a CI checkout.
-- pip-audit, bandit and npm audit were **not run locally**: the machine has
-  no internet access and the tools are not installed. A grep for the usual
-  high-severity patterns (`shell=True`, `verify=False`, md5/sha1,
-  `yaml.load`, `pickle`, `eval`) found nothing in application code.
+- Security scans, run locally through Tor on 2026-11-13:
+  - **pip-audit** (168 installed packages): 5 advisories, all in `chromadb`
+    1.5.9 with no fixed release: PYSEC-2026-311 (CVE-2026-45829),
+    PYSEC-2026-3813 (CVE-2026-45830), PYSEC-2026-3814 (CVE-2026-45833),
+    PYSEC-2026-3815 (CVE-2026-45831). They are code injection and
+    cross-tenant access flaws in Chroma's **HTTP server** (`/api/v2`
+    endpoints, `SimpleRBACAuthorizationProvider`). StudyMate only uses the
+    embedded `chromadb.PersistentClient` inside the Django/Celery processes;
+    no Chroma server runs or listens anywhere (see docker-compose.yml), so
+    they are not reachable. CI ignores exactly these IDs with that comment;
+    re-check on every Chroma upgrade.
+  - **bandit** (`-ll`): 0 high, 5 medium. Four are SQL strings in
+    `apps/core/backup.py` built from introspected or `check_identifier`-
+    validated table names (false positives). The fifth, `xml.etree` parsing
+    of YouTube caption XML, was hardened: documents with a DTD or entity
+    declaration are refused (`YouTubeCaptionXmlTests`).
+  - **npm audit**: 0 vulnerabilities, including dev tooling.
 - Docker build: not run locally (no running Docker/Podman daemon, and images
   cannot be pulled offline).

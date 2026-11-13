@@ -307,6 +307,11 @@ def _parse_json_transcript(data) -> str:
 
 
 def _parse_xml_transcript(text: str) -> str:
+    # Caption XML comes from the internet and never needs a DTD: refuse any
+    # document type or entity declaration (entity-expansion and XXE attacks)
+    # instead of relying on the XML parser's own limits.
+    if re.search(r"<!(DOCTYPE|ENTITY)", text or "", re.IGNORECASE):
+        return ""
     try:
         root = ElementTree.fromstring(text)
     except (ElementTree.ParseError, ValueError, TypeError):

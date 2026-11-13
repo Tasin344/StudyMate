@@ -330,3 +330,26 @@ class VectorStatusTests(TestCase):
         self.assertIn("are not in the store at all", report)
         self.assertNotIn("The index looks healthy.", report)
         self.assertTrue(chunk.pk)
+
+
+class YouTubeCaptionXmlTests(SimpleTestCase):
+    """Caption XML comes from the internet: parse text, never DTDs or entities."""
+
+    def test_plain_caption_xml_is_parsed(self):
+        from apps.documents.youtube import _parse_xml_transcript
+
+        xml = '<transcript><text start="0">Photosynthesis makes glucose.</text><text start="2">It needs light.</text></transcript>'
+        self.assertIn("Photosynthesis makes glucose.", _parse_xml_transcript(xml))
+
+    def test_documents_with_a_dtd_or_entities_are_refused(self):
+        from apps.documents.youtube import _parse_xml_transcript
+
+        bombs = [
+            '<?xml version="1.0"?><!DOCTYPE t [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;">]><t><text>&b;</text></t>',
+            '<?xml version="1.0"?><!DOCTYPE t [<!ENTITY x SYSTEM "file:///etc/passwd">]><t><text>&x;</text></t>',
+            '<!doctype t><t><text>hi</text></t>',
+        ]
+        for xml in bombs:
+            with self.subTest(xml=xml[:40]):
+                self.assertEqual(_parse_xml_transcript(xml), "")
+
