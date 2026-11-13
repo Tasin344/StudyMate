@@ -4,6 +4,7 @@ import { CountUp, FilterChips, LoadingSkeleton } from '../components/ui';
 import { API } from '../lib/api';
 import { BarChart, SplitBar } from './charts';
 import { ErrorNote, fmtMoney, fmtNum } from './shared';
+import { t } from '../lib/i18n';
 
 const TILE_ICON = {
     accent: 'bg-accent/15 text-accent',
@@ -45,11 +46,12 @@ export function OverviewTab({ overview, error, onRetry }) {
     if (error) return <ErrorNote error={error} onRetry={onRetry} />;
     if (!overview) return <LoadingSkeleton />;
     const { users, content, documents, ai, refusals, tickets, health } = overview;
+    const grounding = overview.grounding || { score_7d: null, answers_7d: 0 };
     const costDecimals = ai.last_30d.cost_usd === 0 ? 0 : ai.last_30d.cost_usd < 10 ? 4 : 2;
 
     return (
         <div className="space-y-6">
-            <section aria-label="Key numbers" className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 stagger">
+            <section aria-label="Key numbers" className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 stagger">
                 <Kpi index={0} icon="bi-people" label="Users" value={users.total} sub={`+${fmtNum(users.new_7d)} this week · ${fmtNum(users.inactive)} deactivated`} />
                 <Kpi index={1} icon="bi-activity" tone="emerald" label="Active 7d" value={users.active_7d} sub={`${fmtNum(users.active_1d)} today · ${fmtNum(users.active_30d)} in 30d`} />
                 <Kpi index={2} icon="bi-cash-coin" tone="violet" label="AI cost 30d" prefix="$" value={ai.last_30d.cost_usd} decimals={costDecimals} sub={`${fmtMoney(ai.today.cost_usd)} today · ${fmtMoney(ai.last_7d.cost_usd)} in 7d`} />
@@ -58,6 +60,8 @@ export function OverviewTab({ overview, error, onRetry }) {
                 <Kpi index={5} icon="bi-chat-dots" tone="emerald" label="Questions 7d" value={content.questions_7d} sub={`${fmtNum(content.courses)} courses · ${fmtNum(content.quizzes)} quizzes`} />
                 <Kpi index={6} icon="bi-life-preserver" tone={tickets.unresolved ? 'accent' : 'muted'} label="Open tickets" value={tickets.unresolved} sub={`${fmtNum(tickets.open)} new · ${fmtNum(tickets.in_progress)} in progress`} />
                 <Kpi index={7} icon="bi-shield-check" tone="rose" label="Refusal rate" value={refusals.percent_refused} suffix="%" sub={`${fmtNum(refusals.refused)} of ${fmtNum(refusals.answers)} answers (30d)`} />
+                <Kpi index={8} icon="bi-patch-check" tone={grounding.score_7d == null ? 'muted' : 'emerald'} label={t('selfCheck.staffGrounding')}
+                     value={grounding.score_7d == null ? 0 : Math.round(grounding.score_7d * 100)} suffix="%" sub={t('selfCheck.staffGroundingHint', { count: fmtNum(grounding.answers_7d) })} />
             </section>
 
             <section aria-labelledby="usage-title" className="space-y-3">

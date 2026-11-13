@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { AnimatedBar, CountUp, EYEBROW, EmptyState, H1, LoadingSkeleton, ProgressRing, btn, fmtDate } from '../components/ui';
 import { API } from '../lib/api';
 import { t } from '../lib/i18n';
+import { ConceptMapPage } from '../learner/KnowledgeMap';
 
 // ─── Analytics ─────────────────────────────────────────────────────────────────
 export function ActivityCalendar({ days }) {
@@ -144,46 +145,7 @@ export function AnalyticsPage() {
 }
 
 // ─── Knowledge map ─────────────────────────────────────────────────────────────
+// The concept map of the learner model (frontend/src/learner).
 export function KnowledgeMapPage() {
-    const [data, setData] = useState(null);
-    const [loading, setLoading] = useState(true);
-    useEffect(() => {
-        let alive = true;
-        API.get('/dashboard/knowledge-map/').then(d => { if (alive) { setData(d); setLoading(false); } }).catch(() => { if (alive) setLoading(false); });
-        return () => { alive = false; };
-    }, []);
-    if (loading) return <LoadingSkeleton />;
-    if (!data) return <EmptyState icon="bi-diagram-3" title={t('analytics.couldnTLoadTheKnowledge')} />;
-
-    const nodes = data.nodes || [];
-    const groups = [
-        { key: 'course', label: t('common.courses'), icon: 'bi-journal-bookmark', cls: 'bg-accent/10 text-accent' },
-        { key: 'topic', label: t('common.topics'), icon: 'bi-lightbulb', cls: 'bg-violet/10 text-violet' },
-        { key: 'document', label: t('analytics.documents'), icon: 'bi-file-earmark-text', cls: 'bg-emerald/10 text-emerald' },
-    ];
-    return (
-        <div className="space-y-6">
-            <header>
-                <p className={EYEBROW}>{t('common.knowledgeMap')}</p>
-                <h1 className={H1}>{t('analytics.whatYouReLearning')}</h1>
-                <p className="text-ink-muted mt-2">{t('analytics.countConnectionsBetweenYourCourses', { count: (data.links || []).length })}</p>
-            </header>
-            {nodes.length === 0 ? <EmptyState icon="bi-diagram-3" title={t('analytics.nothingMappedYet')} desc={t('analytics.uploadMaterialToACourse')} /> : (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 stagger">
-                    {groups.map((g, gi) => {
-                        const items = nodes.filter(n => n.group === g.key);
-                        return (
-                            <section key={g.key} style={{ '--i': gi }} className="glass rounded-3xl p-5">
-                                <h2 className="font-display text-lg font-semibold mb-4 flex items-center gap-2"><i className={`bi ${g.icon}`} />{g.label}<span className="text-xs text-ink-muted font-sans font-normal">{items.length}</span></h2>
-                                <div className="flex flex-wrap gap-2">
-                                    {items.map(n => <span key={n.id} className={`px-3 py-1.5 rounded-xl text-sm max-w-full truncate ${g.cls}`}>{n.label}</span>)}
-                                    {items.length === 0 && <p className="text-sm text-ink-muted">{t('analytics.noneYet')}</p>}
-                                </div>
-                            </section>
-                        );
-                    })}
-                </div>
-            )}
-        </div>
-    );
+    return <ConceptMapPage />;
 }

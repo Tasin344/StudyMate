@@ -72,6 +72,9 @@ def model_price(model: str) -> tuple[Decimal, Decimal]:
     prices = getattr(settings, "AI_MODEL_PRICES", {}) or {}
     key = normalise_model(model)
     pair = prices.get(key)
+    if pair is None and key.endswith(":free"):
+        # OpenRouter's free variants (``vendor/model:free``) cost nothing.
+        return _ZERO, _ZERO
     if pair is None:
         if key and key not in _warned_models:
             _warned_models.add(key)

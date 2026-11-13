@@ -246,11 +246,18 @@ class QuizViewSet(viewsets.ModelViewSet):
         # job.  A retake gets a fresh one.
         self._clear_quiz_clock(request, quiz)
 
+        # Concept mastery before/after and the root cause of the misses.
+        from apps.learner.services import quiz_feedback
+
+        learner = quiz_feedback(attempt)
+
         return Response(
             {
                 "attempt": QuizAttemptSerializer(attempt).data,
                 "results": results,
                 "incorrect_topics": sorted(set(incorrect_topics)),
+                "mastery_updates": learner["mastery_updates"],
+                "root_cause": learner["root_cause"],
                 "grading": {
                     "short_answers": summary.short_answers,
                     "graded_by": summary.graded_by,

@@ -47,6 +47,28 @@ def apply(ns: dict) -> None:
     #: Days a review receipt (offline replay id) is kept; pruned daily.
     ns["REVIEW_RECEIPT_RETENTION_DAYS"] = max(1, env_int("REVIEW_RECEIPT_RETENTION_DAYS", 30))
 
+    # -- learner model (concept map + knowledge tracing) -------------------
+    ns["INSTALLED_APPS"].append("apps.learner")
+    #: Most concepts kept in one course's concept map.
+    ns["LEARNER_MAX_CONCEPTS"] = env_int("LEARNER_MAX_CONCEPTS", 40)
+    #: Extract concepts with the language model when one is configured.
+    ns["LEARNER_LLM_EXTRACTION"] = env_bool("LEARNER_LLM_EXTRACTION", True)
+    #: Characters of a document sent to the model for concept extraction.
+    ns["LEARNER_LLM_MAX_CHARS"] = env_int("LEARNER_LLM_MAX_CHARS", 14000)
+    #: Bayesian Knowledge Tracing defaults (Corbett & Anderson style values).
+    ns["LEARNER_BKT_P_INIT"] = env_float("LEARNER_BKT_P_INIT", 0.2)
+    ns["LEARNER_BKT_P_LEARN"] = env_float("LEARNER_BKT_P_LEARN", 0.15)
+    ns["LEARNER_BKT_P_GUESS"] = env_float("LEARNER_BKT_P_GUESS", 0.2)
+    ns["LEARNER_BKT_P_SLIP"] = env_float("LEARNER_BKT_P_SLIP", 0.1)
+    #: A course's parameters are fitted once it has this many observations (0 disables fitting).
+    ns["LEARNER_FIT_MIN_OBSERVATIONS"] = env_int("LEARNER_FIT_MIN_OBSERVATIONS", 150)
+    #: Weight of a tutor hint request as (negative) evidence.
+    ns["LEARNER_HINT_WEIGHT"] = env_float("LEARNER_HINT_WEIGHT", 0.25)
+    #: Questions in a repair session's quiz.
+    ns["LEARNER_REPAIR_QUESTIONS"] = env_int("LEARNER_REPAIR_QUESTIONS", 5)
+    #: Without a Celery broker, build concept maps in a background thread (inline in tests).
+    ns["LEARNER_BUILD_IN_THREAD"] = not ns.get("CHROMA_IS_TEST_STORE", False)
+
     from celery.schedules import crontab
 
     ns.setdefault("CELERY_BEAT_SCHEDULE", {})["quizzes-prune-review-receipts"] = {
@@ -69,5 +91,9 @@ def apply(ns: dict) -> None:
             "study_group_join": f"{env_int('RATE_LIMIT_STUDY_GROUP_JOIN', 30)}/hour",
             # Card reviews: one request per card, plus offline syncs.
             "flashcard_review": f"{env_int('RATE_LIMIT_FLASHCARD_REVIEW', 2000)}/hour",
+            # Rebuilding a concept map may call the model once per document.
+            "learner_rebuild": f"{env_int('RATE_LIMIT_LEARNER_REBUILD', 10)}/hour",
+            # Starting a repair session may generate a short quiz.
+            "learner_repair": f"{env_int('RATE_LIMIT_LEARNER_REPAIR', 60)}/hour",
         }
     )

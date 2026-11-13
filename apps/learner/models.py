@@ -1,0 +1,228 @@
+"""Learner model: a concept map per course and a mastery estimate per student.
+
+* ``Concept`` / ``ConceptEdge`` form the course's concept map, extracted from
+  its documents (``apps.learner.extraction``).  An edge points from a
+  prerequisite to the concept that needs it; the map is kept acyclic.
+* ``QuestionConcept`` / ``FlashcardConcept`` link existing study items to
+  concepts (defined here so the quizzes app's models stay untouched).
+* ``ConceptMastery`` holds the Bayesian Knowledge Tracing estimate per
+  (student, concept); ``MasteryEvent`` is the append-only log of observations
+  it was computed from, used for replay and evaluation.
+* ``ConceptMap`` keeps the build status and the fitted BKT parameters of a
+  course; ``DocumentExtraction`` caches one document's extracted concepts so a
+  rebuild does not call the model again.
+"""
+
+from __future__ import annotations
+
+from django.conf import settings
+from django.db import models
+from django.db.models import F, Q
+from django.utils import timezone
+
+from .text import normalize_key
+
+
+class Method(models.TextChoices):
+    LLM = "llm", "Language model"
+    HEURISTIC = "heuristic", "Heuristic"
+
+
+class Concept(models.Model):
+    """One concept of a course's material."""
+
+    course = models.ForeignKey("courses.Course", on_delete=models.CASCADE, related_name="concepts")
+    name = models.CharField(max_length=150)
+    key = models.CharField(max_length=150, help_text="Normalised name used to merge duplicates.")
+    description = models.TextField(blank=True, help_text="One-line definition from the material.")
+    aliases = models.JSONField(default=list, blank=True, help_text="Other names (normalised keys).")
+    source_document = models.ForeignKey(
+        "documents.Document", on_delete=models.SET_NULL, null=True, blank=True, related_name="concepts",
+    )
+    source_page = models.PositiveIntegerField(null=True, blank=True)
+    method = models.CharField(max_length=10, choices=Method.choices, default=Method.HEURISTIC)
+    importance = models.FloatField(default=0.0, help_text="Extraction score; the map keeps the top concepts.")
+    order = models.PositiveIntegerField(default=0, help_text="Order of first appearance in the material.")
+    questions = models.ManyToManyField(
+        "quizzes.Question", through="QuestionConcept", related_name="concepts", blank=True,
+    )
+    flashcards = models.ManyToManyField(
+        "quizzes.Flashcard", through="FlashcardConcept", related_name="concepts", blank=True,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["course", "order", "name"]
+        constraints = [models.UniqueConstraint(fields=["course", "key"], name="learner_concept_unique_key")]
+        indexes = [models.Index(fields=["course", "order"])]
+
+    def __str__(self) -> str:
+        return self.name
+
+    def save(self, *args, **kwargs):
+        self.name = (self.name or "").strip()[:150]
+        if not self.key:
+            self.key = normalize_key(self.name)
+        super().save(*args, **kwargs)
+
+
+class ConceptEdge(models.Model):
+    """``prerequisite`` is needed to understand ``dependent``."""
+
+    course = models.ForeignKey("courses.Course", on_delete=models.CASCADE, related_name="concept_edges")
+    prerequisite = models.ForeignKey(Concept, on_delete=models.CASCADE, related_name="dependent_edges")
+    dependent = models.ForeignKey(Concept, on_delete=models.CASCADE, related_name="prerequisite_edges")
+    weight = models.FloatField(default=0.5, help_text="Strength of the dependency, 0..1.")
+    evidence = models.TextField(blank=True, help_text="The sentence the dependency was read from.")
+    method = models.CharField(max_length=10, choices=Method.choices, default=Method.HEURISTIC)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["course", "-weight"]
+        constraints = [
+            models.UniqueConstraint(fields=["prerequisite", "dependent"], name="learner_edge_unique_pair"),
+            models.CheckConstraint(condition=~Q(prerequisite=F("dependent")), name="learner_edge_no_self_loop"),
+        ]
+        indexes = [models.Index(fields=["course"])]
+
+    def __str__(self) -> str:
+        return f"{self.prerequisite} -> {self.dependent}"
+
+
+class LinkMethod(models.TextChoices):
+    TOPIC = "topic", "Topic match"
+    TERM = "term", "Term match"
+    SIMILARITY = "similarity", "Text similarity"
+    MANUAL = "manual", "Manual"
+
+
+class QuestionConcept(models.Model):
+    question = models.ForeignKey("quizzes.Question", on_delete=models.CASCADE, related_name="concept_links")
+    concept = models.ForeignKey(Concept, on_delete=models.CASCADE, related_name="question_links")
+    weight = models.FloatField(default=1.0)
+    method = models.CharField(max_length=12, choices=LinkMethod.choices, default=LinkMethod.TERM)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["question", "concept"], name="learner_question_concept_unique")]
+
+    def __str__(self) -> str:
+        return f"{self.question_id} ~ {self.concept}"
+
+
+class FlashcardConcept(models.Model):
+    flashcard = models.ForeignKey("quizzes.Flashcard", on_delete=models.CASCADE, related_name="concept_links")
+    concept = models.ForeignKey(Concept, on_delete=models.CASCADE, related_name="flashcard_links")
+    weight = models.FloatField(default=1.0)
+    method = models.CharField(max_length=12, choices=LinkMethod.choices, default=LinkMethod.TERM)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["flashcard", "concept"], name="learner_flashcard_concept_unique"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.flashcard_id} ~ {self.concept}"
+
+
+class ConceptMastery(models.Model):
+    """The current probability that ``user`` has mastered ``concept``."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="concept_mastery")
+    concept = models.ForeignKey(Concept, on_delete=models.CASCADE, related_name="mastery")
+    course = models.ForeignKey("courses.Course", on_delete=models.CASCADE, related_name="concept_mastery")
+    probability = models.FloatField(default=0.2)
+    evidence_count = models.PositiveIntegerField(default=0, help_text="Direct observations.")
+    inferred_weight = models.FloatField(default=0.0, help_text="Evidence propagated from related concepts.")
+    last_observed_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name_plural = "concept mastery"
+        constraints = [models.UniqueConstraint(fields=["user", "concept"], name="learner_mastery_unique")]
+        indexes = [models.Index(fields=["user", "course"])]
+
+    def __str__(self) -> str:
+        return f"{self.user} · {self.concept} ({self.probability:.0%})"
+
+
+class MasteryEvent(models.Model):
+    """One observation of a student on a concept (append-only)."""
+
+    class Source(models.TextChoices):
+        QUIZ = "quiz", "Quiz answer"
+        FLASHCARD = "flashcard", "Flashcard review"
+        TUTOR = "tutor", "Tutor"
+        HINT = "hint", "Hint request"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="mastery_events")
+    concept = models.ForeignKey(Concept, on_delete=models.CASCADE, related_name="events")
+    course = models.ForeignKey("courses.Course", on_delete=models.CASCADE, related_name="mastery_events")
+    source = models.CharField(max_length=10, choices=Source.choices)
+    score = models.FloatField(help_text="Correctness 0..1 (partial credit is fractional).")
+    weight = models.FloatField(default=1.0, help_text="How strongly the observation counts.")
+    p_before = models.FloatField(default=0.0)
+    p_after = models.FloatField(default=0.0)
+    question = models.ForeignKey(
+        "quizzes.Question", on_delete=models.SET_NULL, null=True, blank=True, related_name="mastery_events",
+    )
+    flashcard = models.ForeignKey(
+        "quizzes.Flashcard", on_delete=models.SET_NULL, null=True, blank=True, related_name="mastery_events",
+    )
+    attempt = models.ForeignKey(
+        "quizzes.QuizAttempt", on_delete=models.SET_NULL, null=True, blank=True, related_name="mastery_events",
+    )
+    occurred_at = models.DateTimeField(default=timezone.now)
+    replayed = models.BooleanField(default=False, help_text="Created by the backfill command.")
+
+    class Meta:
+        ordering = ["occurred_at", "id"]
+        indexes = [
+            models.Index(fields=["user", "course", "occurred_at"]),
+            models.Index(fields=["user", "concept", "occurred_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user} · {self.concept} · {self.source} {self.score:.2f}"
+
+
+class ConceptMap(models.Model):
+    """Build status and fitted tracing parameters of one course's concept map."""
+
+    class Status(models.TextChoices):
+        EMPTY = "empty", "Not built"
+        BUILDING = "building", "Building"
+        READY = "ready", "Ready"
+        FAILED = "failed", "Failed"
+
+    course = models.OneToOneField("courses.Course", on_delete=models.CASCADE, related_name="concept_map")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.EMPTY)
+    method = models.CharField(max_length=10, choices=Method.choices, blank=True)
+    message = models.CharField(max_length=255, blank=True)
+    concept_count = models.PositiveIntegerField(default=0)
+    edge_count = models.PositiveIntegerField(default=0)
+    built_at = models.DateTimeField(null=True, blank=True)
+    # Bayesian Knowledge Tracing parameters (literature defaults until fitted).
+    p_init = models.FloatField(default=0.2)
+    p_learn = models.FloatField(default=0.15)
+    p_guess = models.FloatField(default=0.2)
+    p_slip = models.FloatField(default=0.1)
+    fitted_on = models.PositiveIntegerField(default=0, help_text="Observations the parameters were fitted on.")
+    fitted_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return f"Concept map of {self.course}"
+
+
+class DocumentExtraction(models.Model):
+    """The concepts and prerequisites extracted from one document (cached)."""
+
+    document = models.OneToOneField("documents.Document", on_delete=models.CASCADE, related_name="concept_extraction")
+    method = models.CharField(max_length=10, choices=Method.choices)
+    model_name = models.CharField(max_length=100, blank=True)
+    payload = models.JSONField(default=dict, blank=True)
+    extracted_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return f"Concepts of {self.document}"

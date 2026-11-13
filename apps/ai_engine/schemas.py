@@ -323,3 +323,80 @@ class AnswerEvaluation(BaseModel):
     @classmethod
     def _clean_model_answer(cls, value):
         return (value or "").strip()
+
+
+# --------------------------------------------------------------------------
+# Self-checking tutor: one batched judgement of every claim of an answer
+# --------------------------------------------------------------------------
+_VERDICT_SYNONYMS = {
+    "supported": "supported",
+    "support": "supported",
+    "fully supported": "supported",
+    "entailed": "supported",
+    "yes": "supported",
+    "partial": "partial",
+    "partially": "partial",
+    "partially supported": "partial",
+    "partly supported": "partial",
+    "partly": "partial",
+    "unsupported": "unsupported",
+    "not supported": "unsupported",
+    "not in material": "unsupported",
+    "not found": "unsupported",
+    "no evidence": "unsupported",
+    "neutral": "unsupported",
+    "no": "unsupported",
+    "contradicted": "contradicted",
+    "contradiction": "contradicted",
+    "contradicts": "contradicted",
+    "refuted": "contradicted",
+    "false": "contradicted",
+}
+
+
+class ClaimJudgement(BaseModel):
+    """The judge's verdict on one numbered claim."""
+
+    claim: int = Field(ge=1)
+    verdict: Literal["supported", "partial", "unsupported", "contradicted"]
+    evidence: str | None = Field(default=None, description="Id of the best evidence sentence, e.g. E3.")
+    reason: str = Field(default="", max_length=400)
+
+    @field_validator("verdict", mode="before")
+    @classmethod
+    def _normalise_verdict(cls, value):
+        key = " ".join(str(value or "").strip().lower().replace("_", " ").replace("-", " ").split())
+        return _VERDICT_SYNONYMS.get(key, key)
+
+    @field_validator("evidence", mode="before")
+    @classmethod
+    def _normalise_evidence(cls, value):
+        if value is None:
+            return None
+        text = str(value).strip().upper()
+        if not text or text in {"NULL", "NONE", "N/A", "-"}:
+            return None
+        digits = "".join(ch for ch in text if ch.isdigit())
+        return f"E{digits}" if digits else None
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _short_reason(cls, value):
+        return str(value or "").strip()[:400]
+
+
+class VerificationOutput(BaseModel):
+    """All verdicts of one answer."""
+
+    verdicts: list[ClaimJudgement] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_a_bare_list(cls, data):
+        if isinstance(data, list):
+            return {"verdicts": data}
+        if isinstance(data, dict) and "verdicts" not in data:
+            for key in ("claims", "results", "judgements", "judgments"):
+                if isinstance(data.get(key), list):
+                    return {"verdicts": data[key]}
+        return data

@@ -9,7 +9,7 @@
 // - The signed-in profile (/api/auth/profile/) is network-first with the last
 //   good copy as the offline answer; it is dropped on sign-in, sign-out and
 //   on a 401/403, so a cached profile never outlives its session.
-const CACHE = "studymate-v31";
+const CACHE = "studymate-v32";
 const SHELL = "/";
 const PROFILE = "/api/auth/profile/";
 const SESSION_CHANGES = ["/api/auth/login/", "/api/auth/logout/", "/api/auth/register/"];

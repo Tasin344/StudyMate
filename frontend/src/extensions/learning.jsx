@@ -10,6 +10,7 @@ import { LoadingSkeleton, NotFoundPage, ui } from '../components/ui';
 import { OfflineReviewSync } from '../learning/offlineReview';
 import { PendingShareRedirect, SharedPage } from '../learning/sharing';
 import { GroupDetailPage, GroupsPage } from '../learning/groups';
+import { RepairPage } from '../learner/Repair';
 import { t } from '../lib/i18n';
 
 // pdf.js is large: load the reader only when a document is opened.
@@ -22,6 +23,8 @@ export const routes = [
     // Public: the preview works signed out; signing in returns here to import.
     { path: 'shared', public: true, render: ({ seg, user }) => (seg[1] ? <SharedPage key={seg[1]} token={seg[1]} user={user} /> : <NotFoundPage />) },
     { path: 'groups', render: ({ seg }) => (seg[1] ? <GroupDetailPage key={seg[1]} groupId={seg[1]} /> : <GroupsPage />) },
+    // A five-minute repair session on one concept of the learner model.
+    { path: 'repair', render: ({ seg }) => (/^\d+$/.test(seg[1] || '') ? <RepairPage key={seg[1]} conceptId={seg[1]} /> : <NotFoundPage />) },
 ];
 export const nav = [{ path: '#/groups', icon: 'bi-people', get label() { return t('common.studyGroups'); } }];
 export const headerItems = [];

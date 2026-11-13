@@ -109,6 +109,15 @@ class RAGService:
         self.store = store or VectorStore()
 
     @property
+    def embeds_locally(self) -> bool:
+        """True when the vectors come from the local (lexical) embedder.
+
+        That is the case with the local fallback, and also when OpenRouter
+        writes the answers but there is no Gemini key for embeddings.
+        """
+        return bool(getattr(self.client, "embeddings_use_fallback", self.client.use_fallback))
+
+    @property
     def threshold(self) -> float:
         """The refusal threshold for the active provider.
 
@@ -116,7 +125,7 @@ class RAGService:
         cosine similarity than Gemini's semantic embeddings, so a lower
         threshold is used for it.
         """
-        if self.client.use_fallback:
+        if self.embeds_locally:
             return settings.RAG_FALLBACK_SIMILARITY_THRESHOLD
         return settings.RAG_SIMILARITY_THRESHOLD
 
@@ -154,7 +163,7 @@ class RAGService:
             top_k=max(top_k, top_k * 2),
             # The fallback provider's vectors are lexical, so the score is
             # computed from the query text rather than the vector.
-            query_text=question if self.client.use_fallback else None,
+            query_text=question if self.embeds_locally else None,
         )
         top = max((chunk.similarity for chunk in dense_hits), default=0.0)
 
@@ -466,9 +475,16 @@ def _build_trace(search: "SearchResult", started: float) -> dict:
     }
 
 def _looks_like_refusal(text: str) -> bool:
+    """Is the model's answer a refusal ("I could not find this ...")?
+
+    Only an answer that *opens* with a refusal and says little else counts:
+    an answer that quotes a passage about "not found" responses further on,
+    or explains what the material does cover, is a real answer (and the
+    self-checking tutor verifies it sentence by sentence).
+    """
     if not text:
         return True
-    lowered = text.lower()
+    lowered = " ".join(text.lower().split())
     markers = (
         "not found in your material",
         "not in your material",
@@ -484,4 +500,5 @@ def _looks_like_refusal(text: str) -> bool:
         "not mentioned in the material",
         "does not appear in the material",
     )
-    return any(marker in lowered for marker in markers)
+    opening = lowered[:200]
+    return len(lowered) <= 600 and any(marker in opening for marker in markers)

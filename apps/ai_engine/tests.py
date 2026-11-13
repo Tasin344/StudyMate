@@ -765,6 +765,19 @@ class RefusalHeuristicTests(SimpleTestCase):
             _looks_like_refusal("The chunking splits the page into passages of 900 characters.")
         )
 
+    def test_a_marker_quoted_later_in_a_real_answer_is_not_a_refusal(self):
+        # A live answer about the RAG notes ended with a bullet describing the
+        # "not found in your material" response; the whole answer used to be
+        # replaced by the refusal message.
+        answer = (
+            "- Retrieval Augmented Generation combines a retriever with a generator: the "
+            "retriever finds relevant passages from a trusted document collection and "
+            "supplies them to the language model as context. [1]\n"
+            "- A similarity threshold decides whether the material actually contains the answer. [1]\n"
+            "- If the threshold is not met, the system triggers a \u201cnot found in your material\u201d response. [4]"
+        )
+        self.assertFalse(_looks_like_refusal(answer))
+
     def test_the_fallback_quoting_a_passage_about_refusing_is_answered(self):
         # The passage talks about refusing; the answer quotes it.  The
         # question is answered, so the answer must not be turned into a

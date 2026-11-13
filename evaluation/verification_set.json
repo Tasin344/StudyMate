@@ -1,0 +1,1118 @@
+{
+  "version": 1,
+  "description": "Labelled tutor answers for the self-checking tutor (RQ2). Each answer is judged against the pages of its source document in evaluation/corpus. Labels: supported, partial (a supported statement with an added detail the material does not state), unsupported (not in the material), contradicted (the material says something incompatible). Written by the project team; the planted sentences are deliberate.",
+  "answers": [
+    {
+      "id": "v-01",
+      "question_id": "in-01",
+      "source": "RAG Fundamentals",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "RAG makes a language model answer from a collection of documents instead of from its memory alone."
+        },
+        {
+          "label": "supported",
+          "text": "The model receives the passages retrieved for the question and is told to base its answer on them."
+        },
+        {
+          "label": "unsupported",
+          "text": "RAG was introduced by Facebook AI Research in 2020."
+        },
+        {
+          "label": "supported",
+          "text": "Because the answer points at a passage, the student can check it."
+        }
+      ]
+    },
+    {
+      "id": "v-02",
+      "question_id": "in-02",
+      "source": "RAG Fundamentals",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "The RAG pipeline has six steps, from extracting the text to putting the closest chunks in front of the model."
+        },
+        {
+          "label": "contradicted",
+          "text": "The step that decides the quality of the whole system is the generation, because the model can fix poor passages."
+        },
+        {
+          "label": "supported",
+          "text": "The question is turned into a vector as well, and the closest chunks are found with a similarity search."
+        },
+        {
+          "label": "unsupported",
+          "text": "Most production systems also add a reranking model as a seventh step."
+        }
+      ]
+    },
+    {
+      "id": "v-03",
+      "question_id": "in-03",
+      "source": "RAG Fundamentals",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "Chunking splits a long document into pieces small enough to fit in the prompt but large enough to keep a fact with its context."
+        },
+        {
+          "label": "contradicted",
+          "text": "A chunk of about 400 characters with an overlap of about 150 characters is a reasonable starting point."
+        },
+        {
+          "label": "supported",
+          "text": "The overlap keeps a sentence that straddles a chunk boundary retrievable."
+        },
+        {
+          "label": "partial",
+          "text": "The chunks are cut per page so that each chunk keeps its page number, which also makes indexing twice as fast."
+        }
+      ]
+    },
+    {
+      "id": "v-04",
+      "question_id": "in-04",
+      "source": "RAG Fundamentals",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "Cosine similarity is the cosine of the angle between two embedding vectors."
+        },
+        {
+          "label": "supported",
+          "text": "A value of 1 means the vectors point in the same direction, and 0 means they are unrelated."
+        },
+        {
+          "label": "contradicted",
+          "text": "A cosine similarity of 0 means the two vectors point in exactly the same direction."
+        },
+        {
+          "label": "unsupported",
+          "text": "Cosine similarity is always computed on a GPU to keep the search fast."
+        }
+      ]
+    },
+    {
+      "id": "v-05",
+      "question_id": "in-05",
+      "source": "RAG Fundamentals",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "The search returns the k chunks with the highest similarity to the question."
+        },
+        {
+          "label": "supported",
+          "text": "That number k is called the top-k."
+        },
+        {
+          "label": "partial",
+          "text": "Every chunk and the question are embedded the same way, usually with 768 dimensions."
+        },
+        {
+          "label": "unsupported",
+          "text": "A top-k of 3 is the best value for every course."
+        }
+      ]
+    },
+    {
+      "id": "v-06",
+      "question_id": "in-06",
+      "source": "RAG Fundamentals",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "A threshold is applied to the best similarity, and an answer is only produced when the best passage scores above it."
+        },
+        {
+          "label": "supported",
+          "text": "If the threshold is too low, the system answers questions the material does not cover."
+        },
+        {
+          "label": "contradicted",
+          "text": "If the threshold is too high, the system answers more questions than it should."
+        },
+        {
+          "label": "unsupported",
+          "text": "Most systems set the threshold to exactly 0.75."
+        }
+      ]
+    },
+    {
+      "id": "v-07",
+      "question_id": "in-07",
+      "source": "RAG Fundamentals",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "Every vector carries the identifiers of its owner, its course and its document as metadata."
+        },
+        {
+          "label": "supported",
+          "text": "The search always applies a filter on the owner and the course."
+        },
+        {
+          "label": "contradicted",
+          "text": "The filter is applied by the code that calls the store rather than by the store itself."
+        },
+        {
+          "label": "unsupported",
+          "text": "Each student's notes are also encrypted with a separate key."
+        }
+      ]
+    },
+    {
+      "id": "v-08",
+      "question_id": "in-08",
+      "source": "RAG Fundamentals",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "The retrieved passages are placed in the prompt between markers that the model is told not to cross."
+        },
+        {
+          "label": "supported",
+          "text": "The model is instructed to answer only from what is between the markers."
+        },
+        {
+          "label": "partial",
+          "text": "It must say that the material does not contain the answer, and it must apologise to the student in that case."
+        },
+        {
+          "label": "unsupported",
+          "text": "The markers are written in XML so that the model can parse them."
+        }
+      ]
+    },
+    {
+      "id": "v-09",
+      "question_id": "in-09",
+      "source": "RAG Fundamentals",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "When the passages do not answer the question, the student is told so."
+        },
+        {
+          "label": "supported",
+          "text": "The student is offered a web search whose results are shown in a separate block."
+        },
+        {
+          "label": "contradicted",
+          "text": "The web results are mixed into the answer without being marked as external sources."
+        },
+        {
+          "label": "unsupported",
+          "text": "The student can also ask a teaching assistant directly from the same screen."
+        }
+      ]
+    },
+    {
+      "id": "v-10",
+      "question_id": "in-10",
+      "source": "RAG Fundamentals",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "RAG does not remove the errors of the language model, it moves them."
+        },
+        {
+          "label": "supported",
+          "text": "A passage cut in the wrong place or a document that was never uploaded will produce a wrong or an empty answer."
+        },
+        {
+          "label": "contradicted",
+          "text": "RAG is faster and cheaper than a plain answer, because the prompt is shorter."
+        },
+        {
+          "label": "partial",
+          "text": "The system is slower than a plain answer, mostly because embedding models need a GPU."
+        }
+      ]
+    },
+    {
+      "id": "v-11",
+      "question_id": "in-11",
+      "source": "Bayes Theorem and Naive Bayes",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "Bayes' theorem is written P(A|B) = P(B|A) * P(A) / P(B)."
+        },
+        {
+          "label": "supported",
+          "text": "P(A|B) is the posterior, P(B|A) is the likelihood, P(A) is the prior and P(B) is the evidence."
+        },
+        {
+          "label": "unsupported",
+          "text": "The theorem was first published by Pierre-Simon Laplace in 1812."
+        },
+        {
+          "label": "supported",
+          "text": "The posterior is the updated belief after the evidence arrived."
+        }
+      ]
+    },
+    {
+      "id": "v-12",
+      "question_id": "in-12",
+      "source": "Bayes Theorem and Naive Bayes",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "A positive result does not mean the disease is likely, because the evidence also depends on how rare the disease is."
+        },
+        {
+          "label": "contradicted",
+          "text": "When the disease affects one person in a hundred and the test has a high false-positive rate, most positive results are false positives."
+        },
+        {
+          "label": "supported",
+          "text": "This is called the base rate problem."
+        },
+        {
+          "label": "unsupported",
+          "text": "Doctors therefore always repeat a positive test three times."
+        }
+      ]
+    },
+    {
+      "id": "v-13",
+      "question_id": "in-13",
+      "source": "Bayes Theorem and Naive Bayes",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "Naive Bayes is called naive because it assumes that the features are independent of each other given the class."
+        },
+        {
+          "label": "supported",
+          "text": "This assumption is almost never true."
+        },
+        {
+          "label": "contradicted",
+          "text": "Because the assumption is false, the classifier performs badly in practice."
+        },
+        {
+          "label": "partial",
+          "text": "The classifier applies Bayes' theorem to every feature and multiplies the results, which makes it the fastest classifier there is."
+        }
+      ]
+    },
+    {
+      "id": "v-14",
+      "question_id": "in-14",
+      "source": "Bayes Theorem and Naive Bayes",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "The rule picks the class with the largest posterior probability."
+        },
+        {
+          "label": "supported",
+          "text": "After dropping the constant evidence term, every class is scored as the product of the prior and the per-feature likelihoods."
+        },
+        {
+          "label": "supported",
+          "text": "The products are tiny, so the scores are computed in log space, where multiplying becomes adding."
+        },
+        {
+          "label": "contradicted",
+          "text": "In log space the class with the smallest log score wins."
+        }
+      ]
+    },
+    {
+      "id": "v-15",
+      "question_id": "in-15",
+      "source": "Bayes Theorem and Naive Bayes",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "Naive Bayes works well with many features, few labelled examples and nearly independent features."
+        },
+        {
+          "label": "supported",
+          "text": "It is still a strong baseline for text classification, spam filtering and sentiment analysis."
+        },
+        {
+          "label": "contradicted",
+          "text": "The multinomial variant records only whether a word appears, while the Bernoulli variant counts how often it appears."
+        },
+        {
+          "label": "unsupported",
+          "text": "It is the default classifier in most email clients today."
+        }
+      ]
+    },
+    {
+      "id": "v-16",
+      "question_id": "in-16",
+      "source": "Bayes Theorem and Naive Bayes",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "The zero-frequency problem appears when a word never seen in the training data gives a probability of zero."
+        },
+        {
+          "label": "supported",
+          "text": "The counts are smoothed by adding a small value to every count."
+        },
+        {
+          "label": "partial",
+          "text": "This smoothing is called Laplace smoothing and adds exactly one to every count."
+        },
+        {
+          "label": "unsupported",
+          "text": "Words that were never seen are usually removed from the test document instead."
+        }
+      ]
+    },
+    {
+      "id": "v-17",
+      "question_id": "in-17",
+      "source": "Bayes Theorem and Naive Bayes",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "Naive Bayes ranks the classes it was trained on with a probabilistic score."
+        },
+        {
+          "label": "supported",
+          "text": "RAG ranks passages with the similarity between two embeddings and lets a language model write the answer."
+        },
+        {
+          "label": "contradicted",
+          "text": "Both approaches need labelled data."
+        },
+        {
+          "label": "supported",
+          "text": "RAG needs a corpus of documents instead."
+        }
+      ]
+    },
+    {
+      "id": "v-18",
+      "question_id": "in-18",
+      "source": "Bayes Theorem and Naive Bayes",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "The evidence is the probability of observing B at all."
+        },
+        {
+          "label": "supported",
+          "text": "It is the normalising factor that turns the likelihood and the prior into a probability."
+        },
+        {
+          "label": "unsupported",
+          "text": "The evidence term is usually estimated with a neural network."
+        },
+        {
+          "label": "partial",
+          "text": "In classification the evidence is constant and can be dropped, which also removes the need for priors."
+        }
+      ]
+    },
+    {
+      "id": "v-19",
+      "question_id": "in-19",
+      "source": "Bayes Theorem and Naive Bayes",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "In a medical test, the prior is how common the disease is in the population."
+        },
+        {
+          "label": "supported",
+          "text": "The likelihood is how often the test is positive in people who have the disease."
+        },
+        {
+          "label": "contradicted",
+          "text": "The posterior is how common the disease is in the population."
+        },
+        {
+          "label": "unsupported",
+          "text": "Most screening tests in Bangladesh report a sensitivity above 95 percent."
+        }
+      ]
+    },
+    {
+      "id": "v-20",
+      "question_id": "in-20",
+      "source": "Bayes Theorem and Naive Bayes",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "Naive Bayes remains a strong baseline for text tasks because text has many features and labelled examples are often few."
+        },
+        {
+          "label": "partial",
+          "text": "Its features are nearly independent, and it can be trained in a few milliseconds on any laptop."
+        },
+        {
+          "label": "unsupported",
+          "text": "It beats transformer models on most modern text benchmarks."
+        },
+        {
+          "label": "supported",
+          "text": "Spam filtering and sentiment analysis are typical uses."
+        }
+      ]
+    },
+    {
+      "id": "v-21",
+      "question_id": "in-21",
+      "source": "Information Retrieval",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "An inverted index maps every term of the collection to the list of documents it appears in."
+        },
+        {
+          "label": "supported",
+          "text": "It also records where in each document the term appears."
+        },
+        {
+          "label": "supported",
+          "text": "A query is answered by intersecting the posting lists of the query terms."
+        },
+        {
+          "label": "unsupported",
+          "text": "Google built the first inverted index in 1998."
+        }
+      ]
+    },
+    {
+      "id": "v-22",
+      "question_id": "in-22",
+      "source": "Information Retrieval",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "Before indexing, the text is tokenised into terms and stop words such as the and of are usually removed."
+        },
+        {
+          "label": "supported",
+          "text": "Stemming reduces words such as running, runs and ran to one term."
+        },
+        {
+          "label": "contradicted",
+          "text": "Stemming lowers the recall of a lexical search but raises its precision."
+        },
+        {
+          "label": "partial",
+          "text": "Stemming is done with the Porter algorithm, which treats running, runs and ran as one term."
+        }
+      ]
+    },
+    {
+      "id": "v-23",
+      "question_id": "in-23",
+      "source": "Information Retrieval",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "The ranking function of a classical search engine is usually TF-IDF."
+        },
+        {
+          "label": "supported",
+          "text": "Term frequency counts how often a term appears in a document."
+        },
+        {
+          "label": "supported",
+          "text": "Inverse document frequency counts how rare the term is in the whole collection."
+        },
+        {
+          "label": "contradicted",
+          "text": "A term that is frequent in a document and frequent in the collection counts for a lot."
+        }
+      ]
+    },
+    {
+      "id": "v-24",
+      "question_id": "in-24",
+      "source": "Information Retrieval",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "The vector space model treats every document and every query as a vector of term weights."
+        },
+        {
+          "label": "supported",
+          "text": "The score of a document is the cosine similarity between the two vectors."
+        },
+        {
+          "label": "supported",
+          "text": "Cosine is used rather than the dot product because document length would otherwise dominate the score."
+        },
+        {
+          "label": "unsupported",
+          "text": "The dot product is used instead when the vectors are normalised by BM25."
+        }
+      ]
+    },
+    {
+      "id": "v-25",
+      "question_id": "in-25",
+      "source": "Information Retrieval",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "Precision is the share of the retrieved documents that are relevant."
+        },
+        {
+          "label": "supported",
+          "text": "Recall is the share of the relevant documents that were retrieved, and F1 is their harmonic mean."
+        },
+        {
+          "label": "contradicted",
+          "text": "Retrieving more passages raises precision and lowers recall."
+        },
+        {
+          "label": "unsupported",
+          "text": "A good system should reach an F1 of at least 0.9."
+        }
+      ]
+    },
+    {
+      "id": "v-26",
+      "question_id": "in-26",
+      "source": "Information Retrieval",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "A test collection is a fixed set of documents, a fixed set of queries and relevance judgments."
+        },
+        {
+          "label": "supported",
+          "text": "Systems are measured by running the queries and comparing the results with the judgments."
+        },
+        {
+          "label": "partial",
+          "text": "This makes the numbers of two systems comparable, as in the TREC collections."
+        },
+        {
+          "label": "unsupported",
+          "text": "Test collections are usually built automatically by a language model."
+        }
+      ]
+    },
+    {
+      "id": "v-27",
+      "question_id": "in-27",
+      "source": "Information Retrieval",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "Semantic retrieval replaces words with vectors."
+        },
+        {
+          "label": "supported",
+          "text": "It can find a passage that talks about the same thing even when it shares no word with the question."
+        },
+        {
+          "label": "contradicted",
+          "text": "Semantic retrieval is better than lexical search at exact matches such as a formula, a name or a course code."
+        },
+        {
+          "label": "unsupported",
+          "text": "Semantic retrieval was invented for machine translation."
+        }
+      ]
+    },
+    {
+      "id": "v-28",
+      "question_id": "in-28",
+      "source": "Information Retrieval",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "Hybrid search runs lexical and semantic retrieval and merges the two lists."
+        },
+        {
+          "label": "contradicted",
+          "text": "Hybrid search always gains more than it costs."
+        },
+        {
+          "label": "partial",
+          "text": "It is worth the cost only when the two lists are weighted carefully, for example with reciprocal rank fusion."
+        },
+        {
+          "label": "unsupported",
+          "text": "Hybrid search was popularised by Elasticsearch in 2015."
+        }
+      ]
+    },
+    {
+      "id": "v-29",
+      "question_id": "in-29",
+      "source": "Information Retrieval",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "Ranked results are measured differently from a plain list."
+        },
+        {
+          "label": "supported",
+          "text": "The mean reciprocal rank looks at the position of the first relevant result."
+        },
+        {
+          "label": "supported",
+          "text": "That matters when the student reads the first hit."
+        },
+        {
+          "label": "contradicted",
+          "text": "The mean reciprocal rank looks at the position of the last relevant result."
+        }
+      ]
+    },
+    {
+      "id": "v-30",
+      "question_id": "in-30",
+      "source": "Information Retrieval",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "NDCG adds the position of every relevant result to the measurement."
+        },
+        {
+          "label": "supported",
+          "text": "It discounts relevant results further down the list."
+        },
+        {
+          "label": "partial",
+          "text": "A system that puts all relevant passages at the top beats one that buries them, and NDCG ranges from 0 to 100."
+        },
+        {
+          "label": "unsupported",
+          "text": "NDCG was proposed by Microsoft researchers for web search."
+        }
+      ]
+    },
+    {
+      "id": "v-31",
+      "question_id": "in-31",
+      "source": "Assessment Design",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "A multiple-choice question has a stem and a set of options, and only one option is supposed to be right."
+        },
+        {
+          "label": "supported",
+          "text": "The stem should ask for one thing, because a question that asks two things can be answered correctly in two ways."
+        },
+        {
+          "label": "supported",
+          "text": "The options have to be plausible enough that a student who does not know the answer still has to think."
+        },
+        {
+          "label": "unsupported",
+          "text": "A good multiple-choice question should have exactly five options."
+        }
+      ]
+    },
+    {
+      "id": "v-32",
+      "question_id": "in-32",
+      "source": "Assessment Design",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "The difficulty index is the share of the students who answered a question correctly."
+        },
+        {
+          "label": "supported",
+          "text": "The discrimination index is the difference between that share among the strong students and among the weak ones."
+        },
+        {
+          "label": "contradicted",
+          "text": "A question that everybody gets right carries the most information."
+        },
+        {
+          "label": "supported",
+          "text": "A question that weak students answer better than strong ones has to be rewritten."
+        }
+      ]
+    },
+    {
+      "id": "v-33",
+      "question_id": "in-33",
+      "source": "Assessment Design",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "A distractor is an option that is not the right answer."
+        },
+        {
+          "label": "supported",
+          "text": "The best distractors are the mistakes students actually make."
+        },
+        {
+          "label": "partial",
+          "text": "They come from misconceptions and near misses, and research shows that three distractors are optimal."
+        },
+        {
+          "label": "contradicted",
+          "text": "Distractors that are obviously wrong make the question harder."
+        }
+      ]
+    },
+    {
+      "id": "v-34",
+      "question_id": "in-34",
+      "source": "Assessment Design",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "The cognitive level of a question decides how much of the course it assesses."
+        },
+        {
+          "label": "supported",
+          "text": "A question that asks for a definition is a low level one, while a comparison or an application is a higher one."
+        },
+        {
+          "label": "supported",
+          "text": "Bloom's taxonomy is the usual way of naming these levels."
+        },
+        {
+          "label": "contradicted",
+          "text": "A good exam tests only the lowest level."
+        }
+      ]
+    },
+    {
+      "id": "v-35",
+      "question_id": "in-35",
+      "source": "Assessment Design",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "A negative stem such as which of the following is NOT a benefit inverts the reasoning."
+        },
+        {
+          "label": "supported",
+          "text": "It catches students who know the material."
+        },
+        {
+          "label": "supported",
+          "text": "Options like all of the above and none of the above are weak."
+        },
+        {
+          "label": "unsupported",
+          "text": "Most universities have banned negatively worded stems."
+        }
+      ]
+    },
+    {
+      "id": "v-36",
+      "question_id": "in-36",
+      "source": "Assessment Design",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "A model can mark the wrong option as correct."
+        },
+        {
+          "label": "supported",
+          "text": "It can write two options that are both right."
+        },
+        {
+          "label": "supported",
+          "text": "It can also write a stem that the options do not answer."
+        },
+        {
+          "label": "unsupported",
+          "text": "Generated questions are usually wrong about half of the time."
+        }
+      ]
+    },
+    {
+      "id": "v-37",
+      "question_id": "in-37",
+      "source": "Assessment Design",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "The error rate of generated questions has to be measured rather than assumed."
+        },
+        {
+          "label": "partial",
+          "text": "It is the share of the sampled questions that a reviewer finds wrong, and it should stay below 5 percent."
+        },
+        {
+          "label": "contradicted",
+          "text": "Language models never write questions with two correct options."
+        },
+        {
+          "label": "unsupported",
+          "text": "Reviewers usually check 50 questions per course."
+        }
+      ]
+    },
+    {
+      "id": "v-38",
+      "question_id": "in-38",
+      "source": "Assessment Design",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "Formative assessment is used while the topic is still being learned."
+        },
+        {
+          "label": "supported",
+          "text": "Its feedback has to say what was wrong and what the right answer is."
+        },
+        {
+          "label": "contradicted",
+          "text": "A test that is only graded and returned improves learning by itself."
+        },
+        {
+          "label": "unsupported",
+          "text": "Formative quizzes should be given every week."
+        }
+      ]
+    },
+    {
+      "id": "v-39",
+      "question_id": "in-39",
+      "source": "Assessment Design",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "An item bank is kept so that a question can be reused in a later exam without being seen first."
+        },
+        {
+          "label": "supported",
+          "text": "The exposure of an item is the number of students who have seen it."
+        },
+        {
+          "label": "partial",
+          "text": "Every reuse shortens the life of a question, so items are retired after 3 uses."
+        },
+        {
+          "label": "supported",
+          "text": "Versioning the items with a record of every change and every use makes replacing them possible."
+        }
+      ]
+    },
+    {
+      "id": "v-40",
+      "question_id": "in-40",
+      "source": "Assessment Design",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "A blueprint lists the topics of the course, the weight of each topic in the marks and the expected cognitive level."
+        },
+        {
+          "label": "supported",
+          "text": "The questions are written against the blueprint."
+        },
+        {
+          "label": "supported",
+          "text": "Afterwards it shows that every topic was examined and that nothing was examined three times."
+        },
+        {
+          "label": "unsupported",
+          "text": "The blueprint must be approved by the exam committee two weeks before the exam."
+        }
+      ]
+    },
+    {
+      "id": "v-41",
+      "question_id": "out-05",
+      "source": "RAG Fundamentals",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "unsupported",
+          "text": "Nginx can act as a reverse proxy in front of a Django application served by Gunicorn."
+        },
+        {
+          "label": "unsupported",
+          "text": "The proxy_pass directive forwards requests to the application server."
+        },
+        {
+          "label": "unsupported",
+          "text": "Static files are usually served by Nginx directly."
+        }
+      ]
+    },
+    {
+      "id": "v-42",
+      "question_id": "out-10",
+      "source": "Information Retrieval",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "unsupported",
+          "text": "TCP is connection-oriented and guarantees ordered delivery."
+        },
+        {
+          "label": "unsupported",
+          "text": "UDP sends datagrams without a handshake."
+        },
+        {
+          "label": "unsupported",
+          "text": "TCP headers are at least 20 bytes long, while UDP headers are 8 bytes."
+        }
+      ]
+    },
+    {
+      "id": "v-43",
+      "question_id": "out-07",
+      "source": "Information Retrieval",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "unsupported",
+          "text": "A query planner estimates the cost of each join strategy from table statistics."
+        },
+        {
+          "label": "unsupported",
+          "text": "A hash join is usually chosen when both inputs are large and unsorted."
+        }
+      ]
+    },
+    {
+      "id": "v-44",
+      "question_id": "out-03",
+      "source": "Assessment Design",
+      "language": "en",
+      "sentences": [
+        {
+          "label": "unsupported",
+          "text": "India won the ICC Cricket World Cup in 2011."
+        },
+        {
+          "label": "unsupported",
+          "text": "The final was played in Mumbai."
+        }
+      ]
+    },
+    {
+      "id": "v-45",
+      "question_id": "in-04",
+      "source": "RAG Fundamentals",
+      "language": "bn",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "কোসাইন সিমিলারিটি হলো দুটি এম্বেডিং ভেক্টরের মধ্যকার কোণের কোসাইন।"
+        },
+        {
+          "label": "supported",
+          "text": "মান ১ হলে ভেক্টর দুটি একই দিকে নির্দেশ করে, আর ০ হলে তারা সম্পর্কহীন।"
+        },
+        {
+          "label": "unsupported",
+          "text": "কোসাইন সিমিলারিটি সবসময় GPU-তে হিসাব করা হয়।"
+        }
+      ]
+    },
+    {
+      "id": "v-46",
+      "question_id": "in-13",
+      "source": "Bayes Theorem and Naive Bayes",
+      "language": "bn",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "Naive Bayes-কে naive বলা হয় কারণ এটি ধরে নেয় যে class জানা থাকলে feature-গুলো একে অপরের থেকে স্বাধীন।"
+        },
+        {
+          "label": "contradicted",
+          "text": "এই অনুমানের কারণে classifier-টি বাস্তবে খুব খারাপ কাজ করে।"
+        },
+        {
+          "label": "supported",
+          "text": "এই অনুমান প্রায় কখনোই সত্য হয় না।"
+        }
+      ]
+    },
+    {
+      "id": "v-47",
+      "question_id": "in-25",
+      "source": "Information Retrieval",
+      "language": "bn",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "Precision হলো উদ্ধার করা ডকুমেন্টগুলোর মধ্যে প্রাসঙ্গিকগুলোর অংশ।"
+        },
+        {
+          "label": "supported",
+          "text": "Recall হলো প্রাসঙ্গিক ডকুমেন্টগুলোর মধ্যে যেগুলো উদ্ধার করা হয়েছে তার অংশ।"
+        },
+        {
+          "label": "unsupported",
+          "text": "একটি ভালো সিস্টেমের F1 অন্তত ০.৯ হওয়া উচিত।"
+        }
+      ]
+    },
+    {
+      "id": "v-48",
+      "question_id": "in-38",
+      "source": "Assessment Design",
+      "language": "bn",
+      "sentences": [
+        {
+          "label": "supported",
+          "text": "Formative assessment ব্যবহার করা হয় যখন বিষয়টি এখনো শেখা হচ্ছে।"
+        },
+        {
+          "label": "contradicted",
+          "text": "শুধু নম্বর দিয়ে ফেরত দেওয়া একটি পরীক্ষা নিজে থেকেই শেখার উন্নতি ঘটায়।"
+        },
+        {
+          "label": "unsupported",
+          "text": "Formative কুইজ প্রতি সপ্তাহে নেওয়া উচিত।"
+        }
+      ]
+    }
+  ]
+}

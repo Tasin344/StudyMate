@@ -8,6 +8,7 @@ import { CourseTutor } from './Tutor';
 import { ShortAnswerField, ShortAnswerResult, TYPE_LABEL, TrueFalseChoice, isAnswered, toneStyles } from '../learning/questions';
 import { PracticeMistakesButton } from '../learning/practice';
 import { ShareModal } from '../learning/sharing';
+import { QuizInsight } from '../learner/insight';
 import { t, tEnum } from '../lib/i18n';
 
 // ─── Courses ───────────────────────────────────────────────────────────────────
@@ -160,6 +161,7 @@ export function QuizRunner({ quizId, onExit, exitLabel = t('courses.back') }) {
                         </div>
                     </div>
                 </section>
+                <QuizInsight result={result} courseId={quiz.course} />
                 <h3 className="font-display text-xl font-semibold">{t('courses.reviewYourAnswers')}</h3>
                 <ol className="space-y-4 stagger">
                     {(result.results || []).map((r, i) => { const tone = toneStyles(r); return (

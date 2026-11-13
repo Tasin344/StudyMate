@@ -124,6 +124,11 @@ def process_document_task(self, document_id: str) -> dict:
     except Exception as exc:  # noqa: BLE001
         logger.warning("Could not record usage event for document %s: %s", document_id, exc)
 
+    # The course's concept map picks up the new material (never raises).
+    from apps.learner.tasks import on_document_processed
+
+    on_document_processed(document)
+
     return {
         "status": "ready",
         "document_id": document_id,

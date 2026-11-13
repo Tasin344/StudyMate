@@ -40,6 +40,10 @@ class ChatSession(models.Model):
         default="en",
     )
     is_archived = models.BooleanField(default=False)
+    strict_mode = models.BooleanField(
+        default=False,
+        help_text="Keep only what the material supports: unsupported sentences are rewritten or dropped.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -108,6 +112,11 @@ class Message(models.Model):
         default=dict,
         blank=True,
         help_text="Per-answer flags, e.g. injection_detected for suspicious source material.",
+    )
+    grounding_score = models.FloatField(
+        null=True,
+        blank=True,
+        help_text="Share of the answer's sentences the material supports (0-1); empty if not checked.",
     )
     created_at = models.DateTimeField(auto_now_add=True)
 

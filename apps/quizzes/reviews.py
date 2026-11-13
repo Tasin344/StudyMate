@@ -82,6 +82,10 @@ def record_review(
             event_type=UsageEvent.EventType.FLASHCARD_REVIEWED,
             description=f"Reviewed a flashcard in '{card.deck.title}'",
         )
+
+    from apps.learner.services import flashcard_reviewed
+
+    flashcard_reviewed(user, card, quality=quality, rating=rating, was_correct=was_correct, when=when)
     return ReviewResult(card=card, duplicate=False)
 
 

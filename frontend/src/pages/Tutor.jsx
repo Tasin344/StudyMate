@@ -4,6 +4,7 @@ import { API, getAll } from '../lib/api';
 import { useMediaQuery } from '../lib/hooks';
 import { QuotaExceededCard, QuotaHint, questionBlock, useAiQuota } from '../components/AiLimits';
 import { fmtNum, getLanguage, t } from '../lib/i18n';
+import { ModelBadge, StrictToggle, VerificationPanel } from '../tutor/Verification';
 
 // Answer modes a chat can switch between (ChatSession.answer_style).
 const ANSWER_MODES = [
@@ -13,7 +14,9 @@ const ANSWER_MODES = [
 ];
 
 // ─── AI tutor (shared by the Tutor page and the course tutor panel) ────────────
-export async function streamAnswer({ sessionId, question, courseId, onToken }) {
+// onEvent receives the other events: {done, answer, verifying} and then, when the
+// answer is checked, {verification, strict, answer}.
+export async function streamAnswer({ sessionId, question, courseId, onToken, onEvent }) {
     const headers = { 'Content-Type': 'application/json' };
     const csrf = API.getCsrf();
     if (csrf) headers['X-CSRFToken'] = csrf;
@@ -50,7 +53,7 @@ export async function streamAnswer({ sessionId, question, courseId, onToken }) {
             try { evt = JSON.parse(payload); } catch (e) { continue; }
             if (evt.error) throw new Error((evt.error && evt.error.message) || t('tutor.theTutorCouldNotAnswer'));
             const token = evt.token || evt.delta || (typeof evt.content === 'string' ? evt.content : '') || evt.text;
-            if (token) { content += token; onToken(content); }
+            if (token) { content += token; onToken(content); } else if (onEvent) onEvent(evt);
         }
     }
     return content;
@@ -64,7 +67,7 @@ export function TypingDots() {
     );
 }
 
-export function ChatMessage({ m, streaming }) {
+export function ChatMessage({ m, streaming, checking }) {
     if (m.role === 'user') {
         return (
             <div className="flex justify-end item-in">
@@ -109,6 +112,7 @@ export function ChatMessage({ m, streaming }) {
                         {t('tutor.someOfTheCitedText')}
                     </p>
                 )}
+                {!streaming && <VerificationPanel message={m} checking={checking} />}
                 {cites.length > 0 && !streaming && (
                     <div className="mt-3 pt-3 border-t border-white/10 flex flex-wrap gap-1.5">
                         {cites.map(c => (
@@ -144,6 +148,10 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
     const [streamingId, setStreamingId] = useState(null);
     const [loading, setLoading] = useState(true);
     const [style, setStyle] = useState((session && session.answer_style) || 'simple');
+    const [strict, setStrict] = useState(!!(session && session.strict_mode));
+    // Answers whose sentence check is still running (after their last token).
+    const [checkingIds, setCheckingIds] = useState([]);
+    const activeAsk = useRef(null);
     const [quota, refreshQuota] = useAiQuota();
     const [blocked, setBlocked] = useState(null);
     const mountedRef = useRef(true);
@@ -163,6 +171,7 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
                 if (!alive) return;
                 setMessages((d && d.messages) || []);
                 if (d && d.answer_style) setStyle(d.answer_style);
+                if (d) setStrict(!!d.strict_mode);
                 setLoading(false);
             })
             .catch(() => { if (alive) setLoading(false); });
@@ -185,6 +194,17 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
         }
     };
 
+    const changeStrict = async (next) => {
+        if (!sessionId) return;
+        setStrict(next);
+        try {
+            await API.patch('/chats/' + sessionId + '/', { strict_mode: next });
+            ui.toast(next ? t('selfCheck.strictOn') : t('selfCheck.strictOff'), 'info');
+        } catch (err) {
+            if (mountedRef.current) { setStrict(!next); ui.toast(err.message || t('selfCheck.couldNotChangeStrict'), 'error'); }
+        }
+    };
+
     const ask = async (preset) => {
         const q = String(preset != null ? preset : question).trim();
         if (!q || !sessionId || asking || limit) return;
@@ -193,15 +213,35 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
         const userMsg = { id: 'u-' + Date.now(), role: 'user', content: q };
         const sid = 's-' + Date.now();
         setStreamingId(sid);
+        activeAsk.current = sid;
         setMessages(prev => [...prev, userMsg, { id: sid, role: 'assistant', content: '' }]);
+        let answered = null;
         try {
             await streamAnswer({
                 sessionId, question: q, courseId: courseId || session.course,
                 onToken: (content) => { if (mountedRef.current) setMessages(prev => prev.map(m => (m.id === sid ? { ...m, content } : m))); },
+                onEvent: (evt) => {
+                    if (!mountedRef.current || !evt.answer) return;
+                    if ('verification' in evt) {
+                        // The sentence check (and strict mode's rewrite) of an answer.
+                        setMessages(prev => prev.map(m => (m.id === evt.answer.id ? evt.answer : m)));
+                        setCheckingIds(prev => prev.filter(id => id !== evt.answer.id));
+                    } else if (evt.done) {
+                        // The stored answer (with citations) replaces the streamed text; the
+                        // sentence check follows without holding up the next question.
+                        answered = evt.answer.id;
+                        setMessages(prev => prev.map(m => (m.id === userMsg.id && evt.question ? evt.question : m.id === sid ? evt.answer : m)));
+                        if (evt.verifying) setCheckingIds(prev => [...prev, evt.answer.id]);
+                        if (activeAsk.current === sid) { setAsking(false); setStreamingId(null); }
+                        refreshQuota();
+                    }
+                },
             });
-            const detail = await API.get('/chats/' + sessionId + '/');
-            if (mountedRef.current && detail && detail.messages) setMessages(detail.messages);
-            refreshQuota();
+            if (!answered) {
+                const detail = await API.get('/chats/' + sessionId + '/');
+                if (mountedRef.current && detail && detail.messages) setMessages(detail.messages);
+                refreshQuota();
+            }
         } catch (err) {
             if (mountedRef.current) {
                 setMessages(prev => prev.filter(m => m.id !== sid && m.id !== userMsg.id));
@@ -213,7 +253,10 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
                 }
             }
         } finally {
-            if (mountedRef.current) { setAsking(false); setStreamingId(null); }
+            if (mountedRef.current) {
+                if (answered) setCheckingIds(prev => prev.filter(id => id !== answered));
+                if (activeAsk.current === sid) { setAsking(false); setStreamingId(null); }
+            }
         }
     };
 
@@ -236,9 +279,10 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
                             </div>
                         )}
                     </div>
-                ) : messages.map(m => <ChatMessage key={m.id} m={m} streaming={asking && m.id === streamingId} />)}
+                ) : messages.map(m => <ChatMessage key={m.id} m={m} streaming={asking && m.id === streamingId} checking={checkingIds.includes(m.id)} />)}
             </div>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                 <div role="radiogroup" aria-label={t('tutor.answerMode')} className="inline-flex p-0.5 rounded-xl bg-white/5 border border-white/10">
                     {ANSWER_MODES.map(mode => {
                         const on = style === mode.id;
@@ -253,7 +297,12 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
                         );
                     })}
                 </div>
-                {!limit && <QuotaHint quota={quota} />}
+                <StrictToggle on={strict} onChange={changeStrict} disabled={!sessionId} />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    <ModelBadge />
+                    {!limit && <QuotaHint quota={quota} />}
+                </div>
             </div>
             {limit ? (
                 <div className="mt-3"><QuotaExceededCard info={limit} /></div>

@@ -1,13 +1,23 @@
-"""Gemini API client.
+"""The AI client.
 
-This is the *only* module that talks to the Gemini API.  All API calls are
-made server-side; the browser never sees the API key.
+Every model call of the application goes through :class:`GeminiClient`
+(the name is historical: it now fronts several providers).  All calls are
+made server-side; the browser never sees an API key.
 
 The client provides:
   * :meth:`GeminiClient.generate` - free-form text generation.
   * :meth:`GeminiClient.generate_structured` - JSON generation validated
     against a Pydantic model (or a raw response schema).
+  * :meth:`GeminiClient.generate_stream` - streamed text generation.
   * :meth:`GeminiClient.embed` - text embeddings.
+
+Text providers (``AI_PROVIDER``, default ``auto``): OpenRouter when its key
+is set (see :mod:`apps.ai_engine.openrouter`), else Gemini when its key is
+set, else the local extractive fallback.  When OpenRouter fails at runtime
+the call falls through to Gemini (if it has a key) and then to the local
+fallback (when ``AI_FALLBACK_ENABLED``); :attr:`GeminiClient.active_model`
+always names the model that actually answered.  Embeddings use Gemini when
+it has a key and the local embedder otherwise (OpenRouter has none).
 """
 
 from __future__ import annotations
@@ -26,7 +36,9 @@ from django.conf import settings
 
 from apps.core import usage as ai_usage
 
+from . import openrouter as _openrouter
 from .exceptions import (
+    AIEngineError,
     APIKeyMissingError,
     GeminiError,
     RateLimitError,
@@ -38,6 +50,73 @@ logger = logging.getLogger("studymate.ai")
 #: The name reported for an answer that the local fallback provider wrote.
 #: The fallback is not a language model, so it must not be recorded as one.
 FALLBACK_MODEL_NAME = "local-fallback"
+
+OPENROUTER, GEMINI, LOCAL = "openrouter", "gemini", "local"
+
+
+def _fallback_forced() -> bool:
+    """``AI_FORCE_FALLBACK`` diagnostic switch (needs ``AI_FALLBACK_ENABLED``)."""
+    return bool(settings.AI_FALLBACK_ENABLED) and os.getenv(
+        "AI_FORCE_FALLBACK", ""
+    ).strip().lower() in {"1", "true", "yes"}
+
+
+def configured_provider(gemini_key: str | None = None) -> str:
+    """The text provider meant to answer: ``openrouter``, ``gemini`` or ``local``.
+
+    ``AI_PROVIDER=auto`` (default) prefers OpenRouter, then Gemini, then the
+    local fallback.  A provider named explicitly but missing its key is
+    resolved as ``auto``.  With no key and the fallback disabled the answer
+    is ``gemini``, whose calls then fail with a clear "key missing" error.
+    """
+    if _fallback_forced():
+        return LOCAL
+    choice = getattr(settings, "AI_PROVIDER", "auto") or "auto"
+    has_openrouter = bool(getattr(settings, "OPENROUTER_API_KEY", ""))
+    has_gemini = bool(settings.GEMINI_API_KEY if gemini_key is None else gemini_key)
+    if choice == LOCAL:
+        return LOCAL
+    if choice == GEMINI and has_gemini:
+        return GEMINI
+    if has_openrouter:
+        return OPENROUTER
+    if has_gemini:
+        return GEMINI
+    return LOCAL if settings.AI_FALLBACK_ENABLED else GEMINI
+
+
+def provider_status() -> dict:
+    """What will answer the next question, for the UI badge and health checks."""
+    client = GeminiClient()
+    provider = client.provider
+    model = client.active_model
+    offline = provider == LOCAL
+    if offline:
+        label = ""
+    elif provider == OPENROUTER:
+        label = _openrouter.display_name(model)
+    else:
+        label = model.removeprefix("models/")
+    return {
+        "provider": "fallback" if offline else provider,
+        "configured": configured_provider(),
+        "model": model,
+        "label": label,
+        "offline": offline,
+        "breaker_open": _openrouter.breaker.is_open(),
+        # Set while OpenRouter is skipped (a used-up quota or repeated
+        # failures): when it is tried again, as an ISO timestamp.
+        "quota_reset_at": _iso_or_none(_openrouter.breaker.open_until()),
+        "embeddings": "local" if client.embeddings_use_fallback else "gemini",
+    }
+
+def _iso_or_none(epoch: float | None) -> str | None:
+    if not epoch:
+        return None
+    from datetime import datetime, timezone as _tz
+
+    return datetime.fromtimestamp(epoch, tz=_tz.utc).isoformat()
+
 
 #: Error substrings that indicate a transient failure worth retrying.
 _RETRYABLE_MARKERS = (
@@ -83,6 +162,11 @@ class GeminiClient:
         self.api_key = api_key if api_key is not None else settings.GEMINI_API_KEY
         self.text_model = text_model or settings.GEMINI_TEXT_MODEL
         self.embed_model = embed_model or settings.GEMINI_EMBED_MODEL
+        #: The provider and model that served the latest text call.
+        self.last_provider: str | None = None
+        self.last_model: str | None = None
+        #: True when the latest stream broke off and only part was kept.
+        self.last_stream_truncated = False
 
     # -- client ---------------------------------------------------------
     @classmethod
@@ -105,34 +189,83 @@ class GeminiClient:
 
     @property
     def is_configured(self) -> bool:
-        """True when a real Gemini API key is available."""
-        return bool(self.api_key)
+        """True when a real model provider (OpenRouter or Gemini) is available."""
+        return bool(self.api_key) or bool(getattr(settings, "OPENROUTER_API_KEY", ""))
+
+    def _text_chain(self) -> list[str]:
+        """The providers a text call tries, in order.
+
+        Only an OpenRouter-first setup falls through at runtime (OpenRouter ->
+        Gemini -> local); a Gemini-first or local setup behaves as before.
+        While the circuit breaker is open OpenRouter is skipped.
+        """
+        primary = configured_provider(self.api_key)
+        if primary != OPENROUTER:
+            return [primary]
+        chain: list[str] = []
+        if not _openrouter.breaker.is_open():
+            chain.append(OPENROUTER)
+        if self.api_key:
+            chain.append(GEMINI)
+        if settings.AI_FALLBACK_ENABLED:
+            chain.append(LOCAL)
+        return chain or [OPENROUTER]
+
+    @property
+    def provider(self) -> str:
+        """The provider the next text call will try first."""
+        return self._text_chain()[0]
 
     @property
     def use_fallback(self) -> bool:
-        """True when the local fallback provider should be used instead.
+        """True when the local fallback provider writes (or wrote) the text.
 
-        The fallback is used when no API key is configured, or when it has
-        been explicitly forced on through ``AI_FALLBACK_ENABLED``.
+        Before any call this is the prediction for the next call; after a
+        call it is what actually happened, so a request that fell back from
+        OpenRouter to the local provider is treated as a fallback answer.
         """
-        if not settings.AI_FALLBACK_ENABLED:
-            return False
-        if not self.api_key:
+        if self.last_provider is not None:
+            return self.last_provider == LOCAL
+        return self.provider == LOCAL
+
+    @property
+    def embeddings_use_fallback(self) -> bool:
+        """True when embeddings come from the local embedder.
+
+        OpenRouter has no embeddings endpoint, so a setup with an OpenRouter
+        key and no Gemini key embeds locally, also in production.
+        """
+        if configured_provider(self.api_key) == LOCAL:
             return True
-        return os.getenv("AI_FORCE_FALLBACK", "").strip().lower() in {"1", "true", "yes"}
+        if self.api_key:
+            return False
+        return bool(settings.AI_FALLBACK_ENABLED or getattr(settings, "OPENROUTER_API_KEY", ""))
 
     @property
     def active_model(self) -> str:
-        """The name of the model that will actually produce the answer.
+        """The name of the model that will actually produce (or produced) the answer.
 
         The local fallback provider is not a language model - it quotes the
-        retrieved passages.  Reporting the Gemini model name while it is
-        answering would misdescribe where the answer came from, so the
-        fallback reports its own name instead.
+        retrieved passages.  Reporting a model name while it is answering
+        would misdescribe where the answer came from, so the fallback reports
+        its own name instead.  After a call, the model that served it.
         """
-        if self.use_fallback:
+        if self.last_model:
+            return self.last_model
+        provider = self.provider
+        if provider == LOCAL:
             return FALLBACK_MODEL_NAME
+        if provider == OPENROUTER:
+            return _openrouter.OpenRouterProvider().primary_model
         return self.text_model
+
+    def _served(self, provider: str, model: str) -> None:
+        self.last_provider = provider
+        self.last_model = model
+
+    @staticmethod
+    def _log_fallthrough(provider: str, following: str, exc: Exception) -> None:
+        logger.warning("AI provider %s failed (%s); falling back to %s.", provider, exc, following)
 
     # -- helpers --------------------------------------------------------
     @staticmethod
@@ -187,6 +320,7 @@ class GeminiClient:
             retryable=True,
         ) from last_exc
 
+    # -- text generation ------------------------------------------------
     def generate_with_usage(
         self,
         prompt: str,
@@ -198,39 +332,33 @@ class GeminiClient:
         json_output: bool = False,
     ) -> tuple[str, int, int]:
         """Like generate(), but also returns (prompt_tokens, response_tokens)."""
-        from google.genai import types
+        chain = self._text_chain()
+        for position, provider in enumerate(chain):
+            try:
+                if provider == LOCAL:
+                    text = self._fallback_generate(prompt, system_instruction)
+                    self._note_fallback("generate", prompt, system_instruction, text)
+                    self._served(LOCAL, FALLBACK_MODEL_NAME)
+                    return text, 0, 0
+                if provider == OPENROUTER:
+                    completion = self._openrouter_complete(
+                        prompt, system_instruction, operation="generate",
+                        temperature=temperature, max_tokens=max_output_tokens,
+                        json_output=json_output, model=model,
+                    )
+                    return completion.text, completion.tokens_in, completion.tokens_out
+                result = self._gemini_generate_with_usage(
+                    prompt, system_instruction=system_instruction, temperature=temperature,
+                    max_output_tokens=max_output_tokens, model=model, json_output=json_output,
+                )
+                self._served(GEMINI, model or self.text_model)
+                return result
+            except AIEngineError as exc:
+                if position == len(chain) - 1:
+                    raise
+                self._log_fallthrough(provider, chain[position + 1], exc)
+        raise GeminiError("No AI provider is available.")  # pragma: no cover - chain is never empty
 
-        if self.use_fallback:
-            text = self._fallback_generate(prompt, system_instruction)
-            self._note_fallback("generate", prompt, system_instruction, text)
-            return text, 0, 0
-
-        config_kwargs = {
-            "temperature": temperature,
-            "max_output_tokens": max_output_tokens,
-        }
-        if system_instruction:
-            config_kwargs["system_instruction"] = system_instruction
-        if json_output:
-            config_kwargs["response_mime_type"] = "application/json"
-
-        def _call():
-            client = self._get_client()
-            response = client.models.generate_content(
-                model=model or self.text_model,
-                contents=prompt,
-                config=types.GenerateContentConfig(**config_kwargs),
-            )
-            text = self._extract_text(response)
-            prompt_tokens, response_tokens = self._note_response(
-                "generate", model or self.text_model, response,
-                prompt, system_instruction, text,
-            )
-            return text, prompt_tokens, response_tokens
-
-        return self._call_with_retries(_call, description="Gemini text generation")
-
-    # -- text generation ------------------------------------------------
     def generate(
         self,
         prompt: str,
@@ -255,12 +383,27 @@ class GeminiClient:
         Returns:
             The response text.
         """
-        from google.genai import types
+        text, _tokens_in, _tokens_out = self.generate_with_usage(
+            prompt,
+            system_instruction=system_instruction,
+            temperature=temperature,
+            max_output_tokens=max_output_tokens,
+            model=model,
+            json_output=json_output,
+        )
+        return text
 
-        if self.use_fallback:
-            text = self._fallback_generate(prompt, system_instruction)
-            self._note_fallback("generate", prompt, system_instruction, text)
-            return text
+    def _gemini_generate_with_usage(
+        self,
+        prompt: str,
+        *,
+        system_instruction: str | None,
+        temperature: float,
+        max_output_tokens: int,
+        model: str | None,
+        json_output: bool,
+    ) -> tuple[str, int, int]:
+        from google.genai import types
 
         config_kwargs: dict[str, Any] = {
             "temperature": temperature,
@@ -271,7 +414,7 @@ class GeminiClient:
         if json_output:
             config_kwargs["response_mime_type"] = "application/json"
 
-        def _call() -> str:
+        def _call():
             client = self._get_client()
             response = client.models.generate_content(
                 model=model or self.text_model,
@@ -279,11 +422,11 @@ class GeminiClient:
                 config=types.GenerateContentConfig(**config_kwargs),
             )
             text = self._extract_text(response)
-            self._note_response(
+            prompt_tokens, response_tokens = self._note_response(
                 "generate", model or self.text_model, response,
                 prompt, system_instruction, text,
             )
-            return text
+            return text, prompt_tokens, response_tokens
 
         return self._call_with_retries(_call, description="Gemini text generation")
 
@@ -297,15 +440,84 @@ class GeminiClient:
         model: str | None = None,
         json_output: bool = False,
     ):
-        """Yield text chunks as they are produced by the model."""
-        from google.genai import types
+        """Yield text chunks as they are produced by the model.
 
-        if self.use_fallback:
-            text = self._fallback_generate(prompt, system_instruction)
-            self._note_fallback("generate_stream", prompt, system_instruction, text)
-            for part in re.findall(r"\S+\s*", text or ""):
-                yield part
-            return
+        An OpenRouter stream that fails before its first token falls back to
+        the next provider.  One that fails after some text keeps that text:
+        the student already saw it, so it is not thrown away;
+        :attr:`last_stream_truncated` tells the caller.
+        """
+        self.last_stream_truncated = False
+        chain = self._text_chain()
+        for position, provider in enumerate(chain):
+            if provider == LOCAL:
+                text = self._fallback_generate(prompt, system_instruction)
+                self._note_fallback("generate_stream", prompt, system_instruction, text)
+                self._served(LOCAL, FALLBACK_MODEL_NAME)
+                for part in re.findall(r"\S+\s*", text or ""):
+                    yield part
+                return
+            if provider == GEMINI:
+                self._served(GEMINI, model or self.text_model)
+                yield from self._gemini_stream(
+                    prompt, system_instruction=system_instruction, temperature=temperature,
+                    max_output_tokens=max_output_tokens, model=model, json_output=json_output,
+                )
+                return
+
+            backend = self._openrouter_backend(model)
+            result = _openrouter.StreamResult()
+            produced: list[str] = []
+            failure: _openrouter.OpenRouterError | None = None
+            try:
+                for piece in backend.stream(
+                    _chat_messages(prompt, system_instruction),
+                    temperature=temperature,
+                    max_tokens=max_output_tokens,
+                    result=result,
+                ):
+                    produced.append(piece)
+                    yield piece
+            except _openrouter.OpenRouterError as exc:
+                failure = exc
+            finally:
+                # Recorded even when the client disconnects mid-stream: the
+                # tokens generated so far were produced all the same.
+                if produced:
+                    self._note_openrouter(
+                        "generate_stream", result.model or backend.primary_model,
+                        result.tokens_in, result.tokens_out, result.reported,
+                        prompt, system_instruction, "".join(produced),
+                    )
+                    self._served(OPENROUTER, result.model or backend.primary_model)
+
+            if failure is None:
+                _openrouter.breaker.record_success()
+                return
+            if failure.counts_as_outage:
+                _openrouter.breaker.record_failure(failure.blocked_until)
+            if produced:
+                logger.warning(
+                    "OpenRouter stream broke off after %s characters (%s); keeping the partial answer.",
+                    len("".join(produced)), failure,
+                )
+                self.last_stream_truncated = True
+                return
+            if position == len(chain) - 1:
+                raise failure
+            self._log_fallthrough(provider, chain[position + 1], failure)
+
+    def _gemini_stream(
+        self,
+        prompt: str,
+        *,
+        system_instruction: str | None,
+        temperature: float,
+        max_output_tokens: int,
+        model: str | None,
+        json_output: bool,
+    ):
+        from google.genai import types
 
         config_kwargs: dict[str, Any] = {
             "temperature": temperature,
@@ -347,6 +559,59 @@ class GeminiClient:
                 SimpleNamespace(usage_metadata=usage_metadata),
                 prompt, system_instruction, "".join(produced),
             )
+
+    # -- OpenRouter -----------------------------------------------------
+    @staticmethod
+    def _openrouter_backend(model: str | None = None) -> "_openrouter.OpenRouterProvider":
+        """The OpenRouter endpoint; an explicit OpenRouter model id goes first."""
+        backend = _openrouter.OpenRouterProvider()
+        if model and "/" in model and not model.startswith("models/"):
+            backend.models = [model] + [m for m in backend.models if m != model]
+            backend.models = backend.models[: _openrouter.MAX_FALLBACK_MODELS]
+        return backend
+
+    def _openrouter_complete(
+        self,
+        prompt: str,
+        system_instruction: str | None,
+        *,
+        operation: str,
+        temperature: float,
+        max_tokens: int,
+        json_output: bool = False,
+        model: str | None = None,
+    ) -> "_openrouter.Completion":
+        backend = self._openrouter_backend(model)
+        try:
+            completion = backend.complete(
+                _chat_messages(prompt, system_instruction),
+                temperature=temperature,
+                max_tokens=max_tokens,
+                json_output=json_output,
+            )
+        except _openrouter.OpenRouterError as exc:
+            if exc.counts_as_outage:
+                _openrouter.breaker.record_failure(exc.blocked_until)
+            raise
+        _openrouter.breaker.record_success()
+        tokens_in, tokens_out = self._note_openrouter(
+            operation, completion.model, completion.tokens_in, completion.tokens_out,
+            completion.reported, prompt, system_instruction, completion.text,
+        )
+        completion.tokens_in, completion.tokens_out = tokens_in, tokens_out
+        self._served(OPENROUTER, completion.model)
+        return completion
+
+    @staticmethod
+    def _note_openrouter(
+        operation, model, tokens_in, tokens_out, reported, prompt, system_instruction, text
+    ) -> tuple[int, int]:
+        """Report an OpenRouter call with the served model and its usage."""
+        if not reported:
+            tokens_in = ai_usage.estimate_tokens([prompt or "", system_instruction or ""])
+            tokens_out = ai_usage.estimate_tokens(text or "")
+        ai_usage.note_model_call(operation, model, tokens_in, tokens_out, estimated=not reported)
+        return tokens_in, tokens_out
 
     def _fallback_generate(self, prompt: str, system_instruction: str | None = None) -> str:
         """Produce an extractive answer using the local fallback provider.
@@ -448,12 +713,104 @@ class GeminiClient:
         Returns:
             The parsed JSON: a dict, or an instance of ``pydantic_model``.
         """
-        from google.genai import types
+        chain = self._text_chain()
+        for position, provider in enumerate(chain):
+            try:
+                if provider == LOCAL:
+                    result = self._fallback_generate_structured(prompt, pydantic_model)
+                    self._note_fallback("generate_structured", prompt, system_instruction, str(result))
+                    self._served(LOCAL, FALLBACK_MODEL_NAME)
+                    return result
+                if provider == OPENROUTER:
+                    return self._openrouter_structured(
+                        prompt, schema=schema, pydantic_model=pydantic_model,
+                        system_instruction=system_instruction, temperature=temperature,
+                        max_output_tokens=max_output_tokens, model=model,
+                        max_repairs=min(1, max_repairs),
+                    )
+                result = self._gemini_structured(
+                    prompt, schema=schema, pydantic_model=pydantic_model,
+                    system_instruction=system_instruction, temperature=temperature,
+                    max_output_tokens=max_output_tokens, model=model, max_repairs=max_repairs,
+                )
+                self._served(GEMINI, model or self.text_model)
+                return result
+            except AIEngineError as exc:
+                if position == len(chain) - 1:
+                    raise
+                self._log_fallthrough(provider, chain[position + 1], exc)
+        raise GeminiError("No AI provider is available.")  # pragma: no cover
 
-        if self.use_fallback:
-            result = self._fallback_generate_structured(prompt, pydantic_model)
-            self._note_fallback("generate_structured", prompt, system_instruction, str(result))
-            return result
+    def _openrouter_structured(
+        self,
+        prompt: str,
+        *,
+        schema: dict | None,
+        pydantic_model,
+        system_instruction: str | None,
+        temperature: float,
+        max_output_tokens: int,
+        model: str | None,
+        max_repairs: int,
+    ) -> Any:
+        """JSON from OpenRouter: ask for JSON, take the first JSON value,
+        validate it, and repair once with the error before giving up.
+
+        Not every free model honours ``response_format``, so the answer is
+        parsed defensively (fences, prose around the JSON).
+        """
+        response_schema = schema
+        if response_schema is None and pydantic_model is not None:
+            response_schema = _pydantic_to_schema(pydantic_model)
+        json_rules = (
+            "Respond with one JSON value only: no markdown fences, no commentary."
+        )
+        if response_schema:
+            rendered = json.dumps(response_schema, separators=(",", ":"), ensure_ascii=False)
+            if len(rendered) <= 8000:
+                json_rules += f" It must validate against this JSON schema:\n{rendered}"
+        system = f"{system_instruction}\n\n{json_rules}" if system_instruction else json_rules
+
+        current_prompt = prompt
+        last_error: Exception | None = None
+        for attempt in range(max_repairs + 1):
+            completion = self._openrouter_complete(
+                current_prompt, system, operation="generate_structured",
+                temperature=temperature, max_tokens=max_output_tokens,
+                json_output=True, model=model,
+            )
+            try:
+                data = extract_first_json(completion.text)
+                return data if pydantic_model is None else pydantic_model.model_validate(data)
+            except Exception as exc:  # noqa: BLE001 - ValueError or pydantic ValidationError
+                last_error = exc
+                logger.warning(
+                    "OpenRouter structured output was invalid (attempt %s/%s): %s",
+                    attempt + 1, max_repairs + 1, str(exc)[:300],
+                )
+                current_prompt = (
+                    f"{prompt}\n\nIMPORTANT: your previous response was not valid "
+                    f"({str(exc)[:500]}). Return only the corrected JSON, matching the "
+                    "required schema exactly."
+                )
+        raise StructuredOutputError(
+            f"OpenRouter did not return valid structured output after "
+            f"{max_repairs + 1} attempts: {last_error}"
+        )
+
+    def _gemini_structured(
+        self,
+        prompt: str,
+        *,
+        schema: dict | None,
+        pydantic_model,
+        system_instruction: str | None,
+        temperature: float,
+        max_output_tokens: int,
+        model: str | None,
+        max_repairs: int,
+    ) -> Any:
+        from google.genai import types
 
         response_schema = schema
         if response_schema is None and pydantic_model is not None:
@@ -597,7 +954,7 @@ class GeminiClient:
 
         from google.genai import types
 
-        if self.use_fallback:
+        if self.embeddings_use_fallback:
             from .dev_provider import hash_embedding
 
             ai_usage.note_model_call(
@@ -633,7 +990,7 @@ class GeminiClient:
 
         from google.genai import types
 
-        if self.use_fallback:
+        if self.embeddings_use_fallback:
             from .dev_provider import hash_embedding
 
             ai_usage.note_model_call(
@@ -694,6 +1051,44 @@ def _reported_tokens(metadata) -> tuple[int, int] | None:
     if not tokens_in and not tokens_out:
         return None
     return tokens_in, tokens_out
+
+
+def _chat_messages(prompt: str, system_instruction: str | None) -> list[dict]:
+    """OpenAI-style chat messages for a prompt and an optional system instruction."""
+    messages: list[dict] = []
+    if system_instruction:
+        messages.append({"role": "system", "content": system_instruction})
+    messages.append({"role": "user", "content": prompt or ""})
+    return messages
+
+
+def extract_first_json(raw: str) -> Any:
+    """The first complete JSON object or array in a model response.
+
+    Free models often wrap JSON in prose or markdown fences, or append a
+    second object; the first balanced value (strings and escapes respected)
+    is parsed.  Raises ``ValueError`` when there is none.
+    """
+    text = (raw or "").strip()
+    if not text:
+        raise ValueError("Empty response.")
+    fence = _FENCE_RE.search(text)
+    candidates = [fence.group(1).strip(), text] if fence else [text]
+    for candidate in candidates:
+        try:
+            return json.loads(candidate)
+        except json.JSONDecodeError:
+            pass
+        decoder = json.JSONDecoder()
+        for index, char in enumerate(candidate):
+            if char not in "{[":
+                continue
+            try:
+                value, _end = decoder.raw_decode(candidate, index)
+            except json.JSONDecodeError:
+                continue
+            return value
+    raise ValueError("The response contains no JSON object.")
 
 
 _FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.DOTALL)

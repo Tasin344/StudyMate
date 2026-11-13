@@ -28,7 +28,21 @@ DEFAULT_MODEL_PRICES: dict[str, tuple[float, float]] = {
     "text-embedding-004": (0.0, 0.0),
     "gemini-embedding-001": (0.15, 0.0),
     "local-fallback": (0.0, 0.0),
+    # OpenRouter's free models (any other ``:free`` model is free as well,
+    # see apps.core.usage.model_price).
+    "nvidia/nemotron-3-ultra-550b-a55b:free": (0.0, 0.0),
+    "google/gemma-4-31b-it:free": (0.0, 0.0),
+    "openrouter/free": (0.0, 0.0),
 }
+
+#: The OpenRouter models tried in order (sent as the ``models`` fallback list).
+DEFAULT_OPENROUTER_MODELS = (
+    "nvidia/nemotron-3-ultra-550b-a55b:free,openrouter/free,google/gemma-4-31b-it:free"
+)
+
+#: ``AI_PROVIDER`` values: ``auto`` picks OpenRouter when its key is set,
+#: else Gemini when its key is set, else the local fallback.
+AI_PROVIDERS = ("auto", "openrouter", "gemini", "local")
 
 
 def model_prices_from_env(raw: str | None) -> dict[str, tuple[float, float]]:
@@ -87,6 +101,49 @@ def apply(ns: dict) -> None:
     ns["BM25_SHARED_CACHE_TIMEOUT"] = env_int("BM25_SHARED_CACHE_TIMEOUT", 24 * 3600)
     #: Corpora with more chunks than this are not copied into the shared cache.
     ns["BM25_SHARED_CACHE_MAX_CHUNKS"] = env_int("BM25_SHARED_CACHE_MAX_CHUNKS", 20000)
+
+    # -- text provider: OpenRouter -> Gemini -> local fallback -------------
+    provider = os.getenv("AI_PROVIDER", "auto").strip().lower() or "auto"
+    if provider not in AI_PROVIDERS:
+        logger.warning("Ignoring invalid AI_PROVIDER %r; using auto.", provider)
+        provider = "auto"
+    ns["AI_PROVIDER"] = provider
+    # The test suite never talks to a real model, whatever .env says.
+    running_tests = ns.get("_running_tests", lambda: False)()
+    ns["OPENROUTER_API_KEY"] = "" if running_tests else os.getenv("OPENROUTER_API_KEY", "").strip()
+    ns["OPENROUTER_MODELS"] = [
+        name.strip()
+        for name in (os.getenv("OPENROUTER_MODELS", "") or DEFAULT_OPENROUTER_MODELS).split(",")
+        if name.strip()
+    ]
+    ns["OPENROUTER_URL"] = os.getenv(
+        "OPENROUTER_URL", "https://openrouter.ai/api/v1/chat/completions"
+    ).strip()
+    #: Seconds to wait for a response (between streamed bytes when streaming).
+    ns["OPENROUTER_TIMEOUT"] = max(5.0, env_float("OPENROUTER_TIMEOUT", 60.0))
+    #: Retries of a 429/5xx/network failure before the next provider is used.
+    ns["OPENROUTER_MAX_RETRIES"] = max(0, env_int("OPENROUTER_MAX_RETRIES", 2))
+    #: Longest Retry-After (seconds) honoured before giving up on OpenRouter.
+    ns["OPENROUTER_MAX_RETRY_WAIT"] = max(0.0, env_float("OPENROUTER_MAX_RETRY_WAIT", 8.0))
+    #: Consecutive failures after which OpenRouter is skipped for a while.
+    ns["OPENROUTER_BREAKER_THRESHOLD"] = max(1, env_int("OPENROUTER_BREAKER_THRESHOLD", 3))
+    ns["OPENROUTER_BREAKER_COOLDOWN"] = max(1, env_int("OPENROUTER_BREAKER_COOLDOWN", 120))
+    #: Optional ``HTTP-Referer`` sent to OpenRouter (the public site URL).
+    ns["OPENROUTER_SITE_URL"] = os.getenv("OPENROUTER_SITE_URL", "").strip()
+    #: Proxy for outbound AI calls, e.g. ``socks5h://127.0.0.1:9050``.
+    ns["AI_HTTP_PROXY"] = os.getenv("AI_HTTP_PROXY", "").strip()
+
+    # -- self-checking tutor ------------------------------------------------
+    #: Verify every tutor answer sentence by sentence after it was streamed.
+    ns["TUTOR_VERIFY_ENABLED"] = ns["env_bool"]("TUTOR_VERIFY_ENABLED", True)
+    #: Use the language model as the judge (one batched call per answer);
+    #: off, or when no model is available, the deterministic judge is used.
+    ns["TUTOR_VERIFY_LLM_JUDGE"] = ns["env_bool"]("TUTOR_VERIFY_LLM_JUDGE", True)
+    #: Sentences checked per answer (the rest are reported as unchecked).
+    ns["TUTOR_VERIFY_MAX_CLAIMS"] = max(1, env_int("TUTOR_VERIFY_MAX_CLAIMS", 14))
+    #: Check strict mode's rewrite with the model too (slower on free models);
+    #: off, the rewrite is checked by the deterministic judge.
+    ns["TUTOR_STRICT_RECHECK_LLM"] = ns["env_bool"]("TUTOR_STRICT_RECHECK_LLM", False)
 
     # Bills model calls that no view recorded to the signed-in user.
     ns["MIDDLEWARE"].append("apps.core.middleware.AIUsageMiddleware")

@@ -122,13 +122,14 @@ def _check_vector_store(deep: bool) -> tuple[str, int | None]:
 
 
 def _ai_provider() -> str:
-    """Which provider will answer a question right now?"""
-    if not settings.GEMINI_API_KEY:
-        return "fallback"
-    if not settings.AI_FALLBACK_ENABLED:
-        return "gemini"
-    forced = os.getenv("AI_FORCE_FALLBACK", "").strip().lower()
-    return "fallback" if forced in {"1", "true", "yes"} else "gemini"
+    """Which provider will answer a question right now?
+
+    ``openrouter``, ``gemini`` or ``fallback`` (the local provider, also
+    while OpenRouter's circuit breaker is open and nothing else is set up).
+    """
+    from apps.ai_engine.gemini_client import provider_status
+
+    return provider_status()["provider"]
 
 
 def _check_worker() -> str:

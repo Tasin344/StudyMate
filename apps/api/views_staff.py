@@ -20,6 +20,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import (
+    Avg,
     Count,
     DecimalField,
     Exists,
@@ -209,6 +210,11 @@ class StaffOverviewView(StaffOnly, APIView):
         )
         tickets["unresolved"] = tickets["open"] + tickets["in_progress"]
 
+        # Self-checking tutor: average supported share of checked answers (7d).
+        grounding = Message.objects.filter(
+            role=Message.Role.ASSISTANT, created_at__gte=week, grounding_score__isnull=False,
+        ).aggregate(score=Avg("grounding_score"), answers=Count("pk"))
+
         return Response({
             "generated_at": now,
             "users": users,
@@ -223,6 +229,10 @@ class StaffOverviewView(StaffOnly, APIView):
             "documents": documents,
             "ai": ai,
             "refusals": admin_console.refusal_rate(30),
+            "grounding": {
+                "score_7d": round(grounding["score"], 3) if grounding["score"] is not None else None,
+                "answers_7d": grounding["answers"],
+            },
             "tickets": tickets,
             "health": admin_console.platform_health(),
             "features": {"quota": quota_api() is not None},

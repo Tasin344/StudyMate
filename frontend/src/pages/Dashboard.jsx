@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { AnimatedBar, CountUp, DueChip, EYEBROW, EmptyState, H1, KIND_ICON, LoadingSkeleton, ProgressRing, btn, firstName } from '../components/ui';
 import { API, getAll } from '../lib/api';
 import { OnboardingCard } from '../account/Onboarding';
+import { FocusCard } from '../learner/insight';
 import { locale, t, tEnum } from '../lib/i18n';
 
 export function DashboardPage({ user }) {
@@ -55,6 +56,7 @@ export function DashboardPage({ user }) {
             </header>
 
             <OnboardingCard />
+            <FocusCard />
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <section className="lg:col-span-2 glass rounded-3xl p-5 md:p-6" aria-labelledby="today-h">

@@ -44,6 +44,11 @@ def main() -> int:
         help="The directory with the sample material.",
     )
     parser.add_argument(
+        "--verification-set",
+        default=str(ROOT / "evaluation" / "verification_set.json"),
+        help="The labelled tutor answers of the verification evaluation (RQ2).",
+    )
+    parser.add_argument(
         "--questions",
         default=str(ROOT / "evaluation" / "question_set.json"),
         help="The question set to check.",
@@ -78,10 +83,29 @@ def main() -> int:
                 f"{missing}."
             )
 
+    # The verification set: every answer belongs to a known question and a
+    # corpus document, and the verifier splits it into exactly the labelled
+    # sentences (otherwise the labels would be compared with other sentences).
+    from apps.ai_engine.verification_eval import alignment_problems, load_verification_set
+
+    answers = load_verification_set(arguments.verification_set)
+    known = {question.id for question in questions}
+    for answer in answers:
+        if answer.question_id not in known:
+            problems += 1
+            print(f"[FAIL] {answer.id}: unknown question {answer.question_id}.")
+        if answer.source not in material.titles:
+            problems += 1
+            print(f"[FAIL] {answer.id}: unknown source document {answer.source!r}.")
+    for problem in alignment_problems(answers):
+        problems += 1
+        print(f"[FAIL] {problem}")
+
     out_of_scope = sum(1 for question in questions if not question.is_in_scope)
     print()
     print(f"Documents  : {len(material.documents)} ({material.page_count} pages)")
     print(f"Questions  : {len(questions)} ({in_scope} in scope, {out_of_scope} out of scope)")
+    print(f"Verification: {len(answers)} labelled answers, {sum(len(a.labels) for a in answers)} sentences")
     if problems:
         print(f"[FAIL] {problems} problem(s) found.")
         return 1

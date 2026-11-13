@@ -6,7 +6,7 @@ Included by apps/api/urls.py under /api/ (and /api/v1/).  Use a local
 
 from django.urls import path
 
-from . import views_groups, views_learning
+from . import views_groups, views_learner, views_learning
 
 urlpatterns: list = [
     path("shares/", views_learning.ShareCreateView.as_view(), name="share-create"),
@@ -21,4 +21,10 @@ urlpatterns: list = [
     path("groups/<uuid:pk>/shares/", views_groups.GroupSharesView.as_view(), name="group-shares"),
     path("groups/<uuid:pk>/shares/<int:share_id>/", views_groups.GroupShareDetailView.as_view(), name="group-share"),
     path("groups/<uuid:pk>/leaderboard/", views_groups.GroupLeaderboardView.as_view(), name="group-leaderboard"),
+    path("learner/map/", views_learner.ConceptMapView.as_view(), name="learner-map"),
+    path("learner/diagnosis/", views_learner.DiagnosisView.as_view(), name="learner-diagnosis"),
+    path("learner/focus/", views_learner.FocusView.as_view(), name="learner-focus"),
+    path("learner/concepts/<int:pk>/", views_learner.ConceptDetailView.as_view(), name="learner-concept"),
+    path("learner/repair/", views_learner.RepairView.as_view(), name="learner-repair"),
+    path("learner/rebuild/", views_learner.RebuildView.as_view(), name="learner-rebuild"),
 ]

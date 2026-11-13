@@ -7,6 +7,7 @@ import logging
 import re
 import time
 
+from django.conf import settings
 from django.db import transaction
 from django.core.serializers.json import DjangoJSONEncoder
 from django.http import StreamingHttpResponse
@@ -26,6 +27,7 @@ from apps.ai_engine.rag import (
     _looks_like_refusal,
     safety_report,
 )
+from apps.ai_engine.verification import check_tutor_answer
 from apps.ai_engine.web_search import search_web
 from apps.chat.models import ChatSession, Citation, Message, MessageFeedback
 from apps.core.models import UsageEvent
@@ -62,6 +64,29 @@ def _message_metadata(safety: dict) -> dict:
         "injection_signals": list(safety.get("injection_signals") or []),
         "flagged_passages": list(safety.get("flagged_passages") or []),
     }
+
+
+def _should_verify(status_value: str, style: str) -> bool:
+    """Is this answer checked sentence by sentence against the material?
+
+    Refusals and web answers make no claims about the material, and hints
+    are guiding questions rather than claims.
+    """
+    return (
+        bool(getattr(settings, "TUTOR_VERIFY_ENABLED", True))
+        and status_value == Message.AnswerStatus.GROUNDED
+        and style != ChatSession.AnswerStyle.HINT
+    )
+
+
+def _check_metadata(check) -> dict:
+    """The verification report and strict-mode note stored on the message."""
+    data: dict = {}
+    if check.verification is not None:
+        data["verification"] = check.verification
+    if check.strict is not None:
+        data["strict"] = check.strict
+    return data
 
 
 def _event_metadata(status_value: str, similarity: float, safety: dict) -> dict:
@@ -230,6 +255,23 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                     final_web_results = web_results
                     used_web_fallback = True
 
+        # Check the answer sentence by sentence (and apply strict mode).
+        check_metadata: dict = {}
+        grounding_score = None
+        if _should_verify(final_status, style):
+            check = check_tutor_answer(
+                final_content, answer.chunks, question=question, style=style,
+                language=language, strict=session.strict_mode, client=service.client,
+            )
+            check_metadata = _check_metadata(check)
+            if check.verification is not None:
+                grounding_score = check.verification.get("score")
+            if check.not_found:
+                final_status = Message.AnswerStatus.NOT_FOUND
+                final_content = service._build_not_found_message(language)
+            else:
+                final_content = check.content
+
         # Persist the answer, citations and session update in a second short
         # transaction.
         with transaction.atomic():
@@ -248,7 +290,8 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                 prompt_version=answer.prompt_version,
                 prompt_tokens=answer.prompt_tokens,
                 response_tokens=answer.response_tokens,
-                metadata=_message_metadata(answer.safety),
+                metadata={**_message_metadata(answer.safety), **check_metadata},
+                grounding_score=grounding_score,
             )
 
             self._store_citations(assistant_message, answer.chunks)
@@ -517,6 +560,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                 except Exception:  # noqa: BLE001
                     logger.warning("Could not record chat usage event", exc_info=True)
 
+                verifying = _should_verify(final_status, style)
                 yield _sse(
                     {
                         "done": True,
@@ -527,6 +571,8 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                         == Message.AnswerStatus.NOT_FOUND,
                         "web_search_available": assistant_message.answer_status
                         == Message.AnswerStatus.NOT_FOUND,
+                        # A follow-up {"verification": ...} event comes next.
+                        "verifying": verifying,
                     }
                 )
             except Exception as exc:  # noqa: BLE001
@@ -536,6 +582,15 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                     pass
                 logger.exception("Tutor streaming failed")
                 yield _sse({"error": {"code": "ai_error", "message": str(exc)}})
+                return
+
+            if verifying:
+                # After the answer is complete, so the check never delays it.
+                yield _sse(self._verify_streamed(
+                    assistant_message, final_content, chunks,
+                    question=question, style=style, language=language,
+                    session=session, service=service, collector=collector, course=course,
+                ))
 
         def stream():
             try:
@@ -713,6 +768,51 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
         )
 
     # -- helpers --------------------------------------------------------
+    def _verify_streamed(
+        self, message, content, chunks, *, question, style, language, session, service, collector, course,
+    ) -> dict:
+        """Check a streamed answer, store the result and return the follow-up event.
+
+        Strict mode may rewrite the stored answer; the event carries the
+        updated message so the client can swap it in.  The model calls of
+        the check are billed to the cost quota, not as a second question.
+        """
+        try:
+            check = check_tutor_answer(
+                content, chunks, question=question, style=style, language=language,
+                strict=session.strict_mode, client=service.client,
+            )
+            message.metadata = {**(message.metadata or {}), **_check_metadata(check)}
+            fields = ["metadata"]
+            if check.verification is not None:
+                message.grounding_score = check.verification.get("score")
+                fields.append("grounding_score")
+            if check.not_found:
+                message.content = service._build_not_found_message(language)
+                message.answer_status = Message.AnswerStatus.NOT_FOUND
+                fields += ["content", "answer_status"]
+            elif check.content != content:
+                message.content = check.content
+                fields.append("content")
+            message.save(update_fields=fields)
+        except Exception:  # noqa: BLE001 - the answer was delivered; the check is extra
+            logger.exception("Storing the tutor answer check failed")
+            check = None
+        try:
+            record_unattributed_usage(
+                session.user, collector.claim(), description="Tutor answer check", course=course,
+            )
+        except Exception:  # noqa: BLE001
+            logger.warning("Could not record the answer check usage", exc_info=True)
+        return {
+            # Also "done": the last event of a stream always is.
+            "done": True,
+            "verification": check.verification if check else None,
+            "strict": check.strict if check else None,
+            "answer": MessageSerializer(message).data,
+            "not_found": message.answer_status == Message.AnswerStatus.NOT_FOUND,
+        }
+
     def _store_citations(self, message: Message, chunks) -> None:
         """Create the citation rows for an answer."""
         if not chunks:

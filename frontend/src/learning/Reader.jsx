@@ -1,12 +1,14 @@
-// In-app document reader: #/read/<document_id>?page=N
+// In-app document reader: #/read/<document_id>?page=N[&hl=<evidence sentence>]
+// `hl` (from the self-checking tutor) highlights that sentence on the page and scrolls to it.
 // PDFs render with pdfjs-dist (canvas + selectable text layer, no eval, same-origin
 // worker, so it runs under the strict CSP); other types show the extracted page text.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { EYEBROW, EmptyState, ICON_BTN, btn } from '../components/ui';
+import { EYEBROW, EmptyState, ICON_BTN, btn, reducedMotion } from '../components/ui';
 import { API } from '../lib/api';
 import './reader.css';
 import { t } from '../lib/i18n';
+import { findEvidence, highlightTextLayer, hlFromHash } from '../tutor/evidence';
 
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 
@@ -31,7 +33,11 @@ function PageSkeleton() {
     return <div className="mx-auto w-full max-w-3xl aspect-[3/4] rounded-2xl bg-white/5 animate-pulse" aria-busy="true" aria-label={t('reader.loadingPage')} />;
 }
 
-function PdfPage({ docId, page, zoom, onPageCount, onFitScale, onError }) {
+function scrollToEvidence(el) {
+    if (el) el.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+}
+
+function PdfPage({ docId, page, zoom, hl, onHighlight, onPageCount, onFitScale, onError }) {
     const boxRef = useRef(null);
     const pageRef = useRef(null);
     const canvasRef = useRef(null);
@@ -103,11 +109,15 @@ function PdfPage({ docId, page, zoom, onPageCount, onFitScale, onError }) {
             layer.replaceChildren();
             textLayer = new lib.TextLayer({ textContentSource: p.streamTextContent(), container: layer, viewport });
             await textLayer.render();
+            if (cancelled || !hl) return;
+            const first = highlightTextLayer(layer, hl, 'reader-hl');
+            onHighlight(!!first);
+            scrollToEvidence(first);
         })().catch((e) => {
             if (!cancelled && !(e && e.name === 'RenderingCancelledException')) onError(t('reader.thisPageCouldNotBe'));
         });
         return () => { cancelled = true; if (renderTask) renderTask.cancel(); if (textLayer) textLayer.cancel(); };
-    }, [pdf, lib, page, zoom, width]);
+    }, [pdf, lib, page, zoom, width, hl]);
 
     return (
         <div ref={boxRef} className="w-full overflow-x-auto">
@@ -120,8 +130,9 @@ function PdfPage({ docId, page, zoom, onPageCount, onFitScale, onError }) {
     );
 }
 
-function TextPage({ docId, page, label, onPageCount, onError }) {
+function TextPage({ docId, page, label, hl, onHighlight, onPageCount, onError }) {
     const [data, setData] = useState(null);
+    const markRef = useRef(null);
     useEffect(() => {
         let alive = true;
         setData(null);
@@ -130,11 +141,22 @@ function TextPage({ docId, page, label, onPageCount, onError }) {
             .catch((e) => { if (alive) onError(e.message || t('reader.thisPageCouldNotBe2')); });
         return () => { alive = false; };
     }, [docId, page]);
+    const text = (data && data.text) || '';
+    const range = hl && text ? findEvidence(text, hl) : null;
+    useEffect(() => {
+        if (!data || !hl) return;
+        onHighlight(!!range);
+        scrollToEvidence(markRef.current);
+    }, [data, hl]);
     if (!data) return <div className="glass rounded-3xl p-6 space-y-3 animate-pulse" aria-busy="true" aria-label={t('reader.loadingPage')}>{[0, 1, 2, 3, 4].map(i => <div key={i} className="h-4 rounded bg-white/5" />)}</div>;
     return (
         <article className="glass rounded-3xl p-6 md:p-8 fade-in" aria-label={`${label} ${data.page_number}`}>
             <p className="text-[11px] font-mono uppercase tracking-widest text-ink-muted mb-4">{label} {data.page_number}</p>
-            <div className="whitespace-pre-wrap break-words leading-relaxed text-[15px]">{data.text || t('reader.thisPageHasNoExtractable')}</div>
+            <div className="whitespace-pre-wrap break-words leading-relaxed text-[15px]">
+                {!text ? t('reader.thisPageHasNoExtractable') : range ? (
+                    <>{text.slice(0, range[0])}<mark ref={markRef} className="reader-hl">{text.slice(range[0], range[1])}</mark>{text.slice(range[1])}</>
+                ) : text}
+            </div>
         </article>
     );
 }
@@ -148,6 +170,10 @@ export function ReaderPage({ docId }) {
     const [zoom, setZoom] = useState('fit');
     const [pageInput, setPageInput] = useState(String(pageFromHash()));
     const [attempt, setAttempt] = useState(0);
+    // Evidence to highlight (from a tutor verdict) and the page it belongs to.
+    const [hl, setHl] = useState(() => hlFromHash());
+    const hlPage = useRef(pageFromHash());
+    const [hlFound, setHlFound] = useState(null);
     // Scale of "fit width" for the current page and width, so zooming from it steps sensibly.
     const fitScale = useRef(1);
     const onFitScale = useCallback((s) => { fitScale.current = s; }, []);
@@ -162,16 +188,24 @@ export function ReaderPage({ docId }) {
 
     // A citation link to another page of the same document changes only the hash.
     useEffect(() => {
-        const onHash = () => { if (window.location.hash.startsWith(`#/read/${docId}`)) setPage(pageFromHash()); };
+        const onHash = () => {
+            if (!window.location.hash.startsWith(`#/read/${docId}`)) return;
+            const next = hlFromHash();
+            if (next) { hlPage.current = pageFromHash(); setHl(next); setHlFound(null); }
+            setPage(pageFromHash());
+        };
         window.addEventListener('hashchange', onHash);
         return () => window.removeEventListener('hashchange', onHash);
     }, [docId]);
 
     useEffect(() => {
         setPageInput(String(page));
-        const want = `#/read/${docId}?page=${page}`;
+        // The highlight belongs to its page: leaving that page drops it.
+        const keepHl = hl && page === hlPage.current;
+        if (hl && !keepHl) setHl('');
+        const want = `#/read/${docId}?page=${page}` + (keepHl ? `&hl=${encodeURIComponent(hl)}` : '');
         if (window.location.hash !== want) window.history.replaceState(null, '', want);
-    }, [page, docId]);
+    }, [page, docId, hl]);
 
     useEffect(() => { if (pageCount && page > pageCount) setPage(pageCount); }, [pageCount, page]);
 
@@ -248,13 +282,25 @@ export function ReaderPage({ docId }) {
                 <p className="hidden lg:block text-[11px] text-ink-muted pr-2">{isPdf ? t('reader.shortcutsPdf') : t('reader.shortcuts')}</p>
             </div>
 
+            {hl && (
+                <div className="glass rounded-2xl px-4 py-3 flex items-start gap-3 fade-in" role="status" data-testid="reader-evidence">
+                    <i className="bi bi-patch-check text-violet text-lg leading-none mt-0.5" aria-hidden="true" />
+                    <div className="min-w-0 flex-1 text-sm">
+                        <p className="font-medium">{t('selfCheck.evidenceHighlighted')}</p>
+                        <blockquote className="mt-1 text-ink-muted break-words border-l-2 border-violet/50 pl-3">{hl}</blockquote>
+                        {hlFound === false && <p className="mt-1 text-xs text-ink-muted">{t('selfCheck.evidenceNotLocated')}</p>}
+                    </div>
+                    <button type="button" onClick={() => setHl('')} aria-label={t('selfCheck.clearHighlight')} className={ICON_BTN}><i className="bi bi-x-lg" /></button>
+                </div>
+            )}
+
             {viewError ? (
                 <EmptyState icon="bi-exclamation-triangle" title={t('reader.couldnTShowThisLabel', { label: label.toLowerCase() })} desc={viewError}
                             action={<><button onClick={() => { setViewError(''); setAttempt(a => a + 1); }} className={btn('primary')}><i className="bi bi-arrow-repeat" />{t('common.tryAgain')}</button><a href={download} className={btn('ghost')}><i className="bi bi-download" />{t('reader.downloadInstead')}</a></>} />
             ) : isPdf ? (
-                <PdfPage key={attempt} docId={docId} page={page} zoom={zoom} onPageCount={setPageCount} onFitScale={onFitScale} onError={setViewError} />
+                <PdfPage key={attempt} docId={docId} page={page} zoom={zoom} hl={hl} onHighlight={setHlFound} onPageCount={setPageCount} onFitScale={onFitScale} onError={setViewError} />
             ) : (
-                <TextPage key={attempt} docId={docId} page={page} label={label} onPageCount={setPageCount} onError={setViewError} />
+                <TextPage key={attempt} docId={docId} page={page} label={label} hl={hl} onHighlight={setHlFound} onPageCount={setPageCount} onError={setViewError} />
             )}
         </div>
     );

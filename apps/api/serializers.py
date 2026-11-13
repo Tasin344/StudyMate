@@ -366,6 +366,7 @@ class ChatSessionSerializer(serializers.ModelSerializer):
             "title",
             "answer_style",
             "language",
+            "strict_mode",
             "is_archived",
             "message_count",
             "created_at",

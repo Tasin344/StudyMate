@@ -45,6 +45,7 @@ MAX_TOPICS = 60
 MAX_TOPIC_LEN = 100
 KEY_TERMS_PER_DOCUMENT = 8
 MISTAKE_WEIGHT = 2.0      # per wrong answer, vs 1.0 for appearing in material
+CONCEPT_WEIGHT = 3.0      # x (1 - mastery) for each concept of the course's concept map
 MAX_DAYS = 366
 
 
@@ -137,6 +138,10 @@ def collect_topics(user, course=None) -> list[tuple[str, float]]:
     ):
         if isinstance(wrong, list):
             weighted += [(t, MISTAKE_WEIGHT) for t in wrong]
+    # The learner model: concepts the student has not mastered yet come first.
+    from apps.learner.services import mastery_for
+
+    weighted += [(name, CONCEPT_WEIGHT * (1.0 - p)) for name, p in sorted(mastery_for(user, course).items())]
     topics = rank_topics(weighted) or rank_topics(titles)
     if not topics:
         topics = [(_clean(course.title) if course is not None else "Course material", 1.0)]

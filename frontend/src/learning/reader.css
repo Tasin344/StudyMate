@@ -58,3 +58,21 @@
 .reader-page canvas {
     display: block;
 }
+
+/* Evidence highlighted for the self-checking tutor (#/read/<doc>?page=N&hl=...). */
+.textLayer span.reader-hl {
+    background: rgba(139, 92, 246, 0.32);
+    border-radius: 2px;
+    box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.28);
+}
+/* Part of a text-layer line: flows inside its line instead of being positioned. */
+.textLayer .reader-hl-part {
+    position: static;
+}
+mark.reader-hl {
+    background: rgba(139, 92, 246, 0.22);
+    color: inherit;
+    border-radius: 4px;
+    padding: 0 2px;
+    box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.6);
+}

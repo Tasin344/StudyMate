@@ -1361,5 +1361,225 @@
     "yourMessages": "Your messages",
     "noMessagesYet": "No messages yet",
     "anythingYouSendAppearsHere": "Anything you send appears here with its status and our reply."
+  },
+  "selfCheck": {
+    "supported": "Supported",
+    "partial": "Partly supported",
+    "unsupported": "Not in your material",
+    "contradicted": "Contradicts your material",
+    "unchecked": "Not checked",
+    "grounding": "{value} grounded",
+    "groundingAria": "Grounding score: {value} of the checked sentences are backed by your material",
+    "checking": "Checking each sentence against your material…",
+    "sentenceCheck": "Sentence check",
+    "showCheck": "Show the sentence check",
+    "hideCheck": "Hide the sentence check",
+    "summary": "{supported} supported · {partial} partly · {flagged} not backed",
+    "evidenceOn": "{title} · p. {page}",
+    "openEvidence": "{verdict}: {sentence} Open the evidence in {title}, page {page}",
+    "verdictOnly": "{verdict}: {sentence}",
+    "checkedBy": "Checked by {model}",
+    "checkedOffline": "Checked offline by word matching",
+    "checkFailed": "This answer could not be checked.",
+    "strictMode": "Strict mode",
+    "strictModeHint": "Keep only what your material supports",
+    "strictOn": "Strict mode is on: sentences your material does not support are removed.",
+    "strictOff": "Strict mode is off.",
+    "couldNotChangeStrict": "Could not change strict mode.",
+    "strictRemoved": {
+      "one": "Strict mode removed {count} unsupported sentence.",
+      "other": "Strict mode removed {count} unsupported sentences."
+    },
+    "strictRewritten": {
+      "one": "Strict mode rewrote the answer without {count} unsupported statement.",
+      "other": "Strict mode rewrote the answer without {count} unsupported statements."
+    },
+    "strictEmpty": "Strict mode found nothing in the answer that your material supports.",
+    "showOriginal": "Show the original answer",
+    "hideOriginal": "Hide the original answer",
+    "evidenceHighlighted": "Evidence for your tutor's answer",
+    "evidenceNotLocated": "The exact sentence could not be found on this page; it is quoted above.",
+    "clearHighlight": "Clear the highlight",
+    "modelBadge": "{label}",
+    "modelBadgeTitle": "The AI model that writes the tutor's answers",
+    "offlineBadge": "Offline mode",
+    "offlineBadgeTitle": "No AI model is reachable right now, so the tutor quotes matching passages from your material.",
+    "staffGrounding": "Tutor grounding (7 days)",
+    "staffGroundingHint": "Average share of tutor sentences backed by the material, over {count} checked answers",
+    "reason": {
+      "covered": "Stated in your material",
+      "partly_covered": "Only part of this is in your material",
+      "number_missing": "The number is not in your material",
+      "number_mismatch": "A number differs from your material",
+      "negation_mismatch": "Your material says the opposite",
+      "opposite_term": "Your material uses the opposite term",
+      "not_found": "No matching sentence in your material",
+      "no_material": "No material was found for this question",
+      "cross_language": "Could not compare the languages offline",
+      "not_checked": "Not checked: the answer has too many sentences"
+    }
+  },
+  "learner": {
+    "band": {
+      "mastered": "Mastered",
+      "learning": "Learning",
+      "weak": "Weak",
+      "unknown": "Not yet seen"
+    },
+    "bandHint": {
+      "mastered": "70% or more",
+      "learning": "40-69%",
+      "weak": "below 40%",
+      "unknown": "no answers yet"
+    },
+    "method": {
+      "llm": "the AI model",
+      "heuristic": "the built-in extractor"
+    },
+    "map": {
+      "title": "Your concept map",
+      "subtitle": "The concepts of your own material, what each one builds on, and how well you know them. It updates as you answer quizzes and review flashcards.",
+      "course": "Course",
+      "viewLabel": "View",
+      "mapView": "Map",
+      "listView": "List",
+      "rebuild": "Rebuild",
+      "building": "Building the concept map from your material… this can take a minute.",
+      "failed": "The concept map could not be built. Try Rebuild, or upload the material again.",
+      "couldNotLoad": "Couldn't load the concept map",
+      "empty": "No concept map yet",
+      "emptyDesc": "Upload material to this course: the map is built from it automatically.",
+      "openCourse": "Open the course",
+      "noCourses": "No courses yet",
+      "noCoursesDesc": "Create a course and upload material to see its concept map.",
+      "goToCourses": "Go to courses",
+      "nextStep": "Next best step: {name}",
+      "mapRegion": "Concept map",
+      "mapLabel": {
+        "one": "Concept map with {count} concept",
+        "other": "Concept map with {count} concepts"
+      },
+      "nodeLabel": "{mastery} mastery: {name}, {band}",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "resetView": "Reset the view",
+      "legend": "Legend",
+      "arrowMeans": "A → B: B builds on A",
+      "builtBy": "Built by {method}: {count} concepts, {edges} links",
+      "helpTitle": "How to read the map",
+      "helpSelect": "Select a concept to see its definition, where it comes from in your material, your progress and what it builds on.",
+      "helpMastery": "The percentage is the estimated chance that you have mastered the concept. Mistakes on a concept also lower the estimate for the concepts it builds on."
+    },
+    "list": {
+      "caption": "Concepts with their mastery and prerequisites",
+      "concept": "Concept",
+      "mastery": "Mastery",
+      "needs": "Builds on",
+      "items": "Questions · cards",
+      "itemsHint": "Questions · cards: how many of your quiz questions and flashcards are about the concept."
+    },
+    "panel": {
+      "close": "Close the concept",
+      "couldNotLoad": "Couldn't load this concept.",
+      "mastery": "{mastery}% mastery",
+      "basedOn": {
+        "one": "Based on {count} answer",
+        "other": "Based on {count} answers"
+      },
+      "noEvidence": "Estimated: you have not answered anything about it yet",
+      "sources": "From your material",
+      "sourcePage": "{title}, page {page}",
+      "history": "Progress",
+      "historyLabel": "Mastery over {count} observations, from {from}% to {to}%",
+      "lastPractised": "Last practised {date}",
+      "needs": "Builds on",
+      "neededFor": "Needed for",
+      "items": "{questions} questions · {cards} flashcards about this concept",
+      "practise": "Practise this"
+    },
+    "rootCause": {
+      "eyebrow": "Why you are getting this wrong",
+      "fixFirst": "Fix {name} first",
+      "practise": "Practise {name}",
+      "prerequisiteText": {
+        "one": "You missed {count} question about {concept}. It builds on {prerequisite}, where your mastery is {mastery}%. Fix that first.",
+        "other": "You missed {count} questions about {concept}. They build on {prerequisite}, where your mastery is {mastery}%. Fix that first."
+      },
+      "selfText": {
+        "one": "You missed {count} question about {concept}, where your mastery is {mastery}%. A short repair session will help.",
+        "other": "You missed {count} questions about {concept}, where your mastery is {mastery}%. A short repair session will help."
+      },
+      "alsoNeededBy": "It is also needed for: {names}.",
+      "inferredNote": "Estimated from your answers on the concepts that build on it.",
+      "startRepair": "Start a 5-minute repair",
+      "seeOnMap": "See it on the map"
+    },
+    "quiz": {
+      "title": "Your concept map changed",
+      "subtitle": "Each answer updated your mastery of the concepts it is about, and of what they build on.",
+      "openMap": "Open the map",
+      "mapLabel": "Concepts in this quiz",
+      "inferred": "(inferred)",
+      "announce": {
+        "one": "Mastery updated for {count} concept.",
+        "other": "Mastery updated for {count} concepts."
+      }
+    },
+    "focus": {
+      "eyebrow": "Focus next",
+      "openMap": "Open the map",
+      "ringLabel": "{name}: {mastery}% mastery",
+      "reasonRootCause": "Your recent mistakes on {concept} trace back to it.",
+      "reasonUnlocks": {
+        "one": "Mastering it unlocks {count} more concept.",
+        "other": "Mastering it unlocks {count} more concepts."
+      },
+      "reasonPractice": "Your mastery is {mastery}%: a little practice will lift it.",
+      "reasonDueCards": {
+        "one": "{count} flashcard about it is due.",
+        "other": "{count} flashcards about it are due."
+      },
+      "reasonStart": "A good place to start: other concepts build on it."
+    },
+    "repair": {
+      "eyebrow": "Repair session",
+      "title": "Repair session",
+      "titleFor": "Repair: {name}",
+      "subtitle": "Five minutes: re-read the right page, review the flashcards, then check yourself with a short quiz.",
+      "failed": "The repair session could not be started.",
+      "unavailable": "Nothing to practise yet",
+      "backToMap": "Back to the concept map",
+      "backToSession": "Back to the repair session",
+      "stepRead": "Re-read it",
+      "readPage": "Page {page} of {title}",
+      "readDocument": "Open {title}",
+      "stepCards": {
+        "one": "Review {count} flashcard",
+        "other": "Review {count} flashcards"
+      },
+      "cardOf": "Card {n} of {count}",
+      "showAnswer": "Show the answer",
+      "rateLabel": "How well did you know it?",
+      "rate": {
+        "again": "Again",
+        "hard": "Hard",
+        "good": "Good",
+        "easy": "Easy"
+      },
+      "cardsDone": {
+        "one": "Done: {count} card reviewed.",
+        "other": "Done: {count} cards reviewed."
+      },
+      "stepQuiz": {
+        "one": "Check yourself: {count} question",
+        "other": "Check yourself: {count} questions"
+      },
+      "generated": {
+        "one": "{count} new question was generated from your material.",
+        "other": "{count} new questions were generated from your material."
+      },
+      "startQuiz": "Start the quiz",
+      "preparing": "Preparing your session… if new questions are needed, generating them can take a minute."
+    }
   }
 }
