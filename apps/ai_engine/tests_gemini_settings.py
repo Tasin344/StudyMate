@@ -209,3 +209,21 @@ class DeadlineTests(SimpleTestCase):
         with mock.patch("google.genai.Client") as factory:
             GeminiClient._get_client()
         self.assertEqual(factory.call_args.kwargs["http_options"].timeout, 20_000)
+
+
+class TransientNetworkErrorTests(SimpleTestCase):
+    """Dropped connections are network noise (common through a proxy), not a
+    verdict on the request: they are retried."""
+
+    def test_dropped_connections_are_retryable(self):
+        for message in (
+            "peer closed connection without sending complete message body (received 1116 bytes, expected 1633)",
+            "Server disconnected without sending a response.",
+            "[Errno 104] Connection reset by peer",
+            "RemoteProtocolError: incomplete chunked read",
+        ):
+            with self.subTest(message=message):
+                self.assertTrue(GeminiClient._is_retryable(Exception(message)))
+
+    def test_content_rejections_stay_final(self):
+        self.assertFalse(GeminiClient._is_retryable(Exception("400 INVALID_ARGUMENT: request contains an invalid argument")))

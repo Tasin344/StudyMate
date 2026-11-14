@@ -1,0 +1,730 @@
+{
+ "01ae9d0fea000ee0": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "032e3bbfb18b6ec9": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "0646ff269b9cfdeb": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "078b6ace4cfd9d74": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "07da588aec5c5122": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "08de54eb4388401c": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "0bf43dc5f201cfd5": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "0cbc1b4ca7a52545": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "0db2d0f272cb8d68": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "0f34d60cda1411ba": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "0f3cb46d66170967": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "1059224f1d94482c": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "1088f9b914ab7432": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "120c21ac38d05ae3": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "17e5e8620a2fce00": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "1db61828219dd54f": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "1e61f2671c52ce29": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "207f7d9577c9823b": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "2150ea29403dd1cc": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "23ea44083d6bb1e8": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "24b32de13c18012e": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "280eb19511e0c7d5": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "partial"
+ },
+ "28a62e373cfc5d11": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "2d39a37698a9182c": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "2d59d93779bda6ee": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "303313df97c1afc7": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "311c05d826ed6950": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "31fea2be2b5c407f": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "3375d6003337b5ed": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "343562692abf8089": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "345d78ad22618dab": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "356d0959e142edc4": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "365912a1416d0a5d": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "389028787dc987ca": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "3c500bb6ce416500": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "3d87e363b87faa87": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "partial"
+ },
+ "3e62453e4c4c5040": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "3e658d6d54d1df27": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "3ee2ca6cdab5e65b": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "4041f7bd3946fe08": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "partial"
+ },
+ "40fbce7304852982": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "4304393883ca4236": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "45477f6f21294cfa": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "partial"
+ },
+ "46bfd6d59e931805": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "4ab4482eec9bc9ec": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "4ad1beb899af48da": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "4b5c88393b278bf5": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "5248c0cce788bd23": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "5249b235d8b08a2a": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "57617773c1225419": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "5797c86306c0968d": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "partial"
+ },
+ "58807bb2b18382ae": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "5894fa965d82f38d": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "590e03de991f2c37": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "5a94c7efaabceb9d": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "partial"
+ },
+ "5d4d12ec1e277de2": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "5d7c7389af43073e": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "6020b21b5429c1bb": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "60cfb3d11830a05c": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "62bc7e01a95684a2": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "64840eed96a0b79f": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "64a7eb73ee05dc9d": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "64dc90ab14e46e1a": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "688e20121b554375": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "68e5244db9fa4202": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "694b8e3065c1639e": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "69afbc88962845bd": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "6a9411951da2117e": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "6c9d1e4f055bf84e": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "6cd323f68a886439": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "6d2fae7d5b072bd8": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "6e63d6e676134124": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "6e930bec4f0e496a": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "6ef377d73140037d": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "6f95f0334b1c4cc4": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "7186bcd3386e53a5": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "71fe82bb5139bbf7": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "720758c727ce8f65": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "7335c52ce77824ab": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "73fc43d1467a7556": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "76c3ba2c0a6ff736": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "77d16109726d3ee9": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "77dce0ae38a86380": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "77f456ba8c687b58": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "788fd9682bc407f8": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "partial"
+ },
+ "7900f8d449ca1445": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "798625eb2d9b7d88": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "79a14bae683088f1": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "7b8c2e1004062e52": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "7ba5bd0d41b54767": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "7bc5e90bd99b35a3": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "7be8b3d0a2898f22": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "7f7ab6ef318fa459": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "852c4fa46c07e6c6": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "859ed27dfd667b15": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "8735decb470870f9": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "88bfc50b94ea923f": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "partial"
+ },
+ "8a279f537c4d620a": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "8e23e95042d7869e": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "8e2ab13159e7051f": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "8e5389395c3cc174": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "8ef704019ac135ef": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "8f912a587718728d": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "95ae588132ef4e57": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "96ba42ceb7951671": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "9a6d26f467628e0f": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "9c046e2396586487": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "9ced2d4429fde87b": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "9dc56bb8950fcc30": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "9f448d9ae7e0c8ec": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "9f97f3c298a55b0c": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "a07629d5c4fa8564": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "a21b6fda10c777e9": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "a26100f0f2e2ba8a": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "partial"
+ },
+ "a4af97e542a49588": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "a4edca6de7761561": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "a6f474a28fcd397e": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "a71d5ffcd6df9201": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "a7d7dc8971b48cd7": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "a876d163b2b641d2": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "a9d2e4c250aa298c": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "aa512e668afb9a5e": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "adcd8df87bb7411f": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "af86046fab91716c": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "b17d68698ab1efd5": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "b1a94b4e3a92c34c": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "b1cfa26ccfb02089": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "b2924c3113d090dd": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "b8c2dd549bb0ebf9": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "b8f96851b8456304": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "partial"
+ },
+ "bd23026d7c130447": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "be05fe2db32cae5a": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "be65645c82264a1c": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "bf35b61846b822d7": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "bf7499d0a2d8609b": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "bfc2fc7fc1ba7c3e": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "partial"
+ },
+ "c036a67d9b6d3ba5": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "c0971fdcba0b74af": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "c41b557b8d70cb24": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "c4cdc3255904cb6b": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "c4fec3a8c21f5ddc": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "c9495b5d3f32bcf2": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "cd0e8bf8f7c40ed8": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "cdcd9cff445bf250": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "ce804f85074a011a": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "ceb8dc922be63430": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "d1a5b2148e39ee99": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "d39ae05170a73538": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "d54c9a41b2ae444f": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "d69bc29340e77a55": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "d74da15d7dbf71fb": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "d91bb373078d1f06": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "d9846363595df044": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "da395f52427bfea3": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "daef757d65a4e495": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "dbf77688d9cffd66": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "dca40c8df32ee2e0": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "dd77171576f549c6": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "e3db364fcde09c3e": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "e50ef142a83e8001": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "e569cdceadc9df4a": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "e65c3b735f6f0264": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "e6c820d8cf6c3443": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "e8825f81e3e94537": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "eb243ba804cd1f1f": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "ebd27a9fef992d56": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "ec2bee66966a04e3": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "ed7bd283c3d3decf": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "ee4e1e46cd847e9f": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "ee6eeeed250357a0": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "efe3ad9eb0e62ffe": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "f1875822c5b25414": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "f30fc5cdee770803": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "f4af632c95f7a87a": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "partial"
+ },
+ "f4bda743c5782a10": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "f523732550834855": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "unsupported"
+ },
+ "f9146141244b3229": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "fa757bb82d813d06": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "fae588765ac174d0": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "fb4ec00bde0cbe5d": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "contradicted"
+ },
+ "fbd362b132812a30": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ },
+ "fd4b901ed9a4589c": {
+  "model": "gemini-flash-lite-latest",
+  "verdict": "supported"
+ }
+}

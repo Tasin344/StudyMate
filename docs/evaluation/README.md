@@ -23,27 +23,25 @@ reports hold the full tables. Nothing here was estimated by hand.
 | RQ3 | Does query translation let a student ask in Bangla or Banglish and still find the right page of English material? | [crosslingual.md](crosslingual.md) | `manage.py evaluate_crosslingual` |
 | (support) | Is the concept map the learner model runs on built correctly without a language model? | this page, section RQ1 | `manage.py check_concept_extraction` |
 
-> **Status of the model-dependent rows.** All results on this page were
-> produced with the deterministic local fallback (`AI_PROVIDER=local`, no
-> language model). The model is configurable - Google Gemini (the default when
-> `GEMINI_API_KEY` is set: Flash models on the free tier, Pro with billing) or
-> OpenRouter free models (`OPENROUTER_API_KEY`) - and no model quota was
-> available when these runs were made. Rows that need a model (LLM judge, LLM
-> translation, live answers) are marked **PENDING** below. They are filled by
-> rerunning the same commands with a model configured; every model response is
-> cached in `evaluation/`, so a run stopped by a rate limit or a daily quota
-> resumes later without repeating calls.
+> **Models.** Rows marked *offline* or *deterministic* use no language model
+> (`AI_PROVIDER=local`). Rows marked *LLM* used Google Gemini Flash-Lite
+> (`gemini-flash-lite-latest`, free tier) on 2026-11-14. The model is
+> configurable (Gemini, or OpenRouter free models). Every model response is
+> cached in `evaluation/` (`llm_judge_verdicts.json`,
+> `crosslingual_translations.json`, `crosslingual_answers.json`), so the
+> commands below reproduce these numbers without calling a model, and a run
+> stopped by a rate limit resumes without repeating calls.
 
 ## Summary of results
 
-| RQ | Headline result (fallback, no model) | Data size |
+| RQ | Headline result | Data size |
 |---|---|---|
 | RQ1 prediction | Next-answer AUC 0.703 for BKT + propagation vs 0.547 for SM-2 recall and 0.503 for the global rate (all answers); on a concept's first answer 0.566 vs 0.500 for BKT without propagation | 200 held-out simulated students, 9,600 answers |
 | RQ1 diagnosis | True weak prerequisite ranked first for 48% of students and in the top 3 for 87% after 6 quizzes (best baseline without the map: 28% top-1); 40% / 84% with a noisy map | 159 held-out simulated students |
 | RQ1 map | Showcase course: concept precision/recall 1.00/1.00, prerequisite-edge precision/recall 1.00/1.00, 0 junk concepts | 2 labelled courses (tuned on, see threats) |
-| RQ2 detection | Deterministic judge: precision 0.712, recall 0.701, F1 0.707 for "not backed by the material" | 48 answers, 182 labelled sentences |
-| RQ2 strict mode | Faithfulness 57.2% -> 81.2% (85.0% of supported sentences kept, 70.1% of unbacked removed) | same set |
-| RQ3 retrieval | MRR 0.515 without translation -> 0.768 with the fallback translation (Bangla script 0.182 -> 0.689); English upper bound 0.907 | 52 questions (26 Bangla, 26 Banglish) |
+| RQ2 detection | "Not backed by the material": F1 0.964 with the LLM judge (precision 0.943, recall 0.985); 0.707 with the deterministic offline judge | 48 answers, 182 labelled sentences |
+| RQ2 strict mode | Faithfulness 57.2% -> 95.0% with the LLM judge (all supported sentences kept, 98.5% of unbacked removed); -> 81.2% offline | same set |
+| RQ3 retrieval | MRR 0.513 without translation -> 0.769 with the offline translation -> 0.861 with the model translation (Bangla script 0.179 -> 0.691 -> 0.872); English upper bound 0.907 | 52 questions (26 Bangla, 26 Banglish) |
 
 ## RQ1: learner model on an auto-built concept map
 
@@ -167,23 +165,32 @@ answers) of the answers as written and of what strict mode keeps.
 | Judge | Precision | Recall | F1 | Verdict accuracy (4 classes) | Unsupported flagged | Contradicted flagged | Supported wrongly flagged |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Deterministic (lexical) fallback | 0.712 | 0.701 | 0.707 | 69.2% | 87.8% | 42.3% | 15.0% |
-| LLM judge (configured model) | **PENDING** | **PENDING** | **PENDING** | **PENDING** | **PENDING** | **PENDING** | **PENDING** |
+| LLM judge (Gemini Flash-Lite) | **0.943** | **0.985** | **0.964** | **96.7%** | 100.0% | 96.2% | 0.0% |
 
 | Judge used by strict mode | Faithfulness without | Faithfulness with | Supported kept | Unbacked removed | Answers emptied |
 |---|---:|---:|---:|---:|---:|
 | Deterministic (lexical) fallback | 57.2% | 81.2% | 85.0% | 70.1% | 4 of 48 |
-| LLM judge | **PENDING** | **PENDING** | **PENDING** | **PENDING** | **PENDING** |
+| LLM judge (Gemini Flash-Lite) | 57.2% | **95.0%** | 100.0% | 98.5% | 4 of 48 |
 
-Faithfulness of *real* tutor answers (the model answers the in-scope
-questions of `evaluation/question_set.json`, then the judge scores them):
-**PENDING** (`--live-answers`, needs the model).
+All 182 sentences were judged by the model (Gemini Flash-Lite,
+`gemini-flash-lite-latest`, free tier); its verdicts are cached in
+`evaluation/llm_judge_verdicts.json`, so rerunning the command reproduces the
+table without calling a model. On the 4 Bangla answers over English material
+the LLM judge reached F1 1.000 (the deterministic judge 0.000).
 
-> **TODO (coordinator, with a model configured):** run
-> `manage.py evaluate_verification --llm on --report docs/evaluation/tutor-verification.md`
-> (and `--live-answers 10` if the quota allows), then copy the LLM rows into the
-> two tables above. Verdicts are cached in `evaluation/llm_judge_verdicts.json`.
+Faithfulness of *real* tutor answers (the model answers 6 in-scope questions
+of `evaluation/question_set.json`, then the judge scores them): 6 of 6
+answered with every sentence judged supported (grounding 100%), so strict mode
+changed nothing. The deterministic judge scores the same answers 48.1%: the
+model paraphrases the material, and word overlap cannot see that a
+paraphrase is backed. Six answers show the behaviour; they are not a rate,
+and the same model family wrote and judged them (see threats).
 
-**Reading.** Without any model the sentence check catches 88% of invented
+**Reading.** With the model as judge the sentence check finds 98.5% of the
+unbacked sentences (every invented claim and 96% of the contradictions) and
+never flagged a supported sentence; strict mode then raises faithfulness from
+57% to 95% while keeping every supported sentence. Without any model the
+sentence check catches 88% of invented
 claims and 70% of all unbacked sentences, at the price of flagging 15% of
 supported ones; strict mode lifts faithfulness by 24 points. Its blind spot
 is the contradiction that reuses the material's own words (a swapped term, a
@@ -222,32 +229,35 @@ language correctness of live answers.
 | Strategy | All 52 | Bangla script (26) | Banglish (26) |
 |---|---:|---:|---:|
 | English original (upper bound) | 84.6% / 100.0% / 0.907 | 84.6% / 100.0% / 0.907 | 84.6% / 100.0% / 0.907 |
-| No translation | 40.4% / 64.8% / 0.515 | 7.7% / 29.5% / 0.182 | 73.1% / 100.0% / 0.847 |
-| Fallback translation | **63.5% / 94.2% / 0.768** | **53.8% / 88.5% / 0.689** | 73.1% / 100.0% / 0.847 |
-| Fallback translation + fusion | 59.6% / 94.2% / 0.743 | 46.2% / 88.5% / 0.638 | 73.1% / 100.0% / 0.847 |
-| LLM translation | **PENDING** | **PENDING** | **PENDING** |
-| LLM translation + fusion | **PENDING** | **PENDING** | **PENDING** |
+| No translation | 40.4% / 64.1% / 0.513 | 7.7% / 28.2% / 0.179 | 73.1% / 100.0% / 0.847 |
+| Fallback translation (offline) | 63.5% / 94.2% / 0.769 | 53.8% / 88.5% / 0.691 | 73.1% / 100.0% / 0.847 |
+| Fallback translation + fusion | 59.6% / 94.2% / 0.744 | 46.2% / 88.5% / 0.641 | 73.1% / 100.0% / 0.847 |
+| LLM translation | **75.0% / 98.1% / 0.861** | **76.9% / 96.2% / 0.872** | 73.1% / 100.0% / 0.849 |
+| LLM translation + fusion | 75.0% / 100.0% / 0.861 | 76.9% / 100.0% / 0.875 | 73.1% / 100.0% / 0.846 |
+
+Model translations: Gemini Flash-Lite (`gemini-flash-lite-latest`, free tier),
+52 of 52 questions, cached in `evaluation/crosslingual_translations.json`.
 
 Language detection was correct for 100% of the 52 questions. Answer language
-of live tutor answers (does a Bangla question get a Bangla answer with the
-English terms in brackets?): **PENDING**.
-
-> **TODO (coordinator, with a model configured):** run
-> `manage.py evaluate_crosslingual --report docs/evaluation/crosslingual.md`
-> (it stops at `--max-calls` and resumes from `evaluation/crosslingual_translations.json`;
-> 52 questions need 52 translation calls), then
-> `--live-answers 4`, and copy the LLM rows and the answer-language result here.
+of live tutor answers: 4 of 4 Bangla/Banglish questions were answered in
+Bangla (Bengali-script share 0.99-1.00 outside brackets), all 4 kept their
+citation markers and gave the English technical terms in brackets (Gemini
+Flash-Lite; answers cached in `evaluation/crosslingual_answers.json`). Four
+answers show the behaviour, they do not measure a rate.
 
 **Reading.** A Bangla-script question finds almost nothing in English
 material as typed (hit@5 29.5%); the fallback translation alone brings it to
 88.5% hit@5 and MRR 0.689, three quarters of the way to the English upper
-bound. Banglish questions already contain the English technical terms
+bound. The model translation closes most of the remaining gap: Bangla-script
+MRR 0.872, within 0.035 of asking in English (0.907), and hit@5 96-100%.
+Banglish questions already contain the English technical terms
 ("calvin cycle", "chlorophyll"), so they retrieve well without translation and
 the translation neither helps nor hurts them. Fusing original and translated
-queries was *worse* than translation alone with the fallback (0.743 vs
-0.768): the untranslated Bangla query only adds noise when the embedder is
-lexical; whether fusion pays off with model translations is one of the
-pending rows.
+queries was *worse* than translation alone with the fallback (0.744 vs
+0.769), because the untranslated Bangla query only adds noise when the
+embedder is lexical; with model translations fusion changes MRR by at most
+0.003 but lifts hit@5 to 100% (the original query brings the one question the
+translation had left outside the top 5 back into it).
 
 ## Threats to validity
 
@@ -276,8 +286,9 @@ pending rows.
 - *Small, single-subject material.* RQ2 and RQ3 use a 4-document corpus about
   information retrieval, Bayes and assessment (34 chunks); RQ1's database log is
   169 answers from 2 logs. None of this is a classroom sample.
-- *Models vary.* The LLM rows depend on the configured model (Gemini Flash on
-  the free tier, Gemini Pro with billing, or an OpenRouter free model); the
+- *Models vary.* The LLM rows were produced with Gemini Flash-Lite (free
+  tier) and depend on the configured model (Gemini Flash or Pro, or an
+  OpenRouter free model); the
   model that served each response is recorded in the caches, and a different
   model can give different numbers.
 - *Local embeddings.* All retrieval ran with the local hashed bag-of-words
@@ -289,9 +300,16 @@ pending rows.
 - Next-answer AUC measures prediction, not learning gain; no study measured
   whether students who follow the root-cause card learn more.
 - Faithfulness is judged against gold labels in the labelled set, but for
-  live answers it would be judged by the same kind of judge that strict mode
-  uses, which favours strict mode; the deterministic score is reported next
-  to the LLM score as a second opinion.
+  live answers it is judged by the same model that wrote them (Gemini
+  Flash-Lite answered and judged), which can favour its own paraphrases and
+  favours strict mode; the deterministic score (48.1% on the 6 live answers,
+  100% by the LLM judge) is reported next to it as a second opinion, and the
+  labelled-set numbers, where gold labels decide, are the ones to cite.
+- *The offline judge on model answers.* The deterministic judge was tuned on
+  sentences that reuse the material's words. On paraphrased model answers it
+  under-credits support (48.1% vs 100%), so when the LLM judge is unavailable
+  for a model-written answer its verdicts are a weak signal; in offline mode
+  the answers themselves are extractive and the deterministic judge fits.
 
 ## Limitations
 

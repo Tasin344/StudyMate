@@ -2,26 +2,24 @@
 
 Does query translation let a student ask in Bangla or Banglish and still find the right page of English course material?
 
-- Run: 2026-11-13 23:48 +06 with `python manage.py evaluate_crosslingual --report docs/evaluation/crosslingual.md`
+- Run: 2026-11-14 13:24 +06 with `python manage.py evaluate_crosslingual --llm auto --pause 5 --live-answers 6 --report docs/evaluation/crosslingual.md`
 - Material: `evaluation/corpus` (4 English documents, 34 chunks).
 - Questions: `evaluation/crosslingual_set.json` - 52 questions (26 Bangla script, 26 Banglish), each paired with an English question of `evaluation/question_set.json`; the chunks of its source document that hold at least half of the reference passage are the gold chunks.
 - Retrieval: the tutor's hybrid search (dense + BM25, reciprocal-rank fusion), top 10; embeddings: local hashed bag of words.
-- Model translations: 0 of 52 questions (no model translation available); cached in `evaluation/crosslingual_translations.json`.
+- Model translations: 52 of 52 questions (model translations from the cache); cached in `evaluation/crosslingual_translations.json`.
 - Language detection on the set: 100.0% correct (Bengali script detected as Bangla/mixed, Latin-script Banglish as Banglish).
 - Every number is the mean over 3 fresh index builds (the vector index orders tied candidates differently per build); the MRR of a strategy varied by at most 0.009 between builds.
 
 ## Results (all questions)
 
-> The LLM rows need model translations, which were not available for this run (the free model's daily quota was used up). They are filled by running the command again with a model configured: every translation is cached in the repository, so a run stopped by the quota (50 free requests a day for 52 questions) resumes the next day.
-
 | Strategy | n | hit@1 | hit@5 | MRR |
 |---|---:|---:|---:|---:|
 | English original (upper bound) | 52 | 84.6% | 100.0% | 0.907 |
-| No translation | 52 | 40.4% | 64.8% | 0.515 |
-| Fallback translation | 52 | 63.5% | 94.2% | 0.768 |
-| Fallback translation + fusion | 52 | 59.6% | 94.2% | 0.743 |
-| LLM translation | 0 | not run | not run | not run |
-| LLM translation + fusion | 0 | not run | not run | not run |
+| No translation | 52 | 40.4% | 64.1% | 0.513 |
+| Fallback translation | 52 | 63.5% | 94.2% | 0.769 |
+| Fallback translation + fusion | 52 | 59.6% | 94.2% | 0.744 |
+| LLM translation | 52 | 75.0% | 98.1% | 0.861 |
+| LLM translation + fusion | 52 | 75.0% | 100.0% | 0.861 |
 
 ## By question language
 
@@ -30,11 +28,11 @@ Does query translation let a student ask in Bangla or Banglish and still find th
 | Strategy | n | hit@1 | hit@5 | MRR |
 |---|---:|---:|---:|---:|
 | English original (upper bound) | 26 | 84.6% | 100.0% | 0.907 |
-| No translation | 26 | 7.7% | 29.5% | 0.182 |
-| Fallback translation | 26 | 53.8% | 88.5% | 0.689 |
-| Fallback translation + fusion | 26 | 46.2% | 88.5% | 0.638 |
-| LLM translation | 0 | not run | not run | not run |
-| LLM translation + fusion | 0 | not run | not run | not run |
+| No translation | 26 | 7.7% | 28.2% | 0.179 |
+| Fallback translation | 26 | 53.8% | 88.5% | 0.691 |
+| Fallback translation + fusion | 26 | 46.2% | 88.5% | 0.641 |
+| LLM translation | 26 | 76.9% | 96.2% | 0.872 |
+| LLM translation + fusion | 26 | 76.9% | 100.0% | 0.875 |
 
 ### Banglish (Latin script)
 
@@ -44,12 +42,19 @@ Does query translation let a student ask in Bangla or Banglish and still find th
 | No translation | 26 | 73.1% | 100.0% | 0.847 |
 | Fallback translation | 26 | 73.1% | 100.0% | 0.847 |
 | Fallback translation + fusion | 26 | 73.1% | 100.0% | 0.847 |
-| LLM translation | 0 | not run | not run | not run |
-| LLM translation + fusion | 0 | not run | not run | not run |
+| LLM translation | 26 | 73.1% | 100.0% | 0.849 |
+| LLM translation + fusion | 26 | 73.1% | 100.0% | 0.846 |
 
 ## Answer language (live tutor answers)
 
-Not measured in this run: no language model was available (the local fallback quotes the English material and cannot write Bangla). Run with `--live-answers 4` when the free model quota allows; answers are cached in `evaluation/crosslingual_answers.json`.
+4 of 4 answers were written in Bangla (most letters outside brackets in Bengali script); 4 kept citation markers; 4 gave English terms in brackets.
+
+| Question | Language | Bengali share | Bangla answer | Cited | Model |
+|---|---|---:|---|---|---|
+| xl-01 | bn | 1.00 | yes | yes | gemini-flash-lite-latest |
+| xl-03 | bn | 1.00 | yes | yes | gemini-flash-lite-latest |
+| xl-05 | bn | 1.00 | yes | yes | gemini-flash-lite-latest |
+| xl-02 | banglish | 0.99 | yes | yes | gemini-flash-lite-latest |
 
 ## Method notes and threats to validity
 
@@ -58,4 +63,4 @@ Not measured in this run: no language model was available (the local fallback qu
 - With the local embedder the dense retrieval is lexical too, so 'no translation' can only match English words inside a Bangla question; a multilingual embedding model would narrow the gap.
 - Model translations depend on the free model that served them (named in the cache).
 
-Reproduce: `python manage.py evaluate_crosslingual --report docs/evaluation/crosslingual.md`
+Reproduce: `python manage.py evaluate_crosslingual --llm auto --pause 5 --live-answers 6 --report docs/evaluation/crosslingual.md`

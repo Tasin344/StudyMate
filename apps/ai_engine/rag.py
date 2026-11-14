@@ -191,7 +191,13 @@ class RAGService:
 
                 glossary = translation_map(course_id)
             except Exception as exc:  # noqa: BLE001 - the glossary only helps
-                logger.warning("Could not read the course glossary: %s", exc)
+                from django.core.exceptions import ValidationError
+
+                if isinstance(exc, ValidationError):
+                    # A synthetic course (the evaluation's) has no glossary.
+                    logger.debug("No course glossary for %r: %s", course_id, exc)
+                else:
+                    logger.warning("Could not read the course glossary: %s", exc)
         vocabulary = None
         if index is not None:
             try:

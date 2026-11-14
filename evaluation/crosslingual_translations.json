@@ -1,0 +1,265 @@
+{
+  "description": "Model translations of evaluation/crosslingual_set.json, written by manage.py evaluate_crosslingual. Kept so the evaluation is reproducible without a model and resumes after a quota stop.",
+  "items": {
+    "xl-01": {
+      "question": "রিট্রিভাল-অগমেন্টেড জেনারেশন (RAG) কী, আর এটা কোন সমস্যার সমাধান করে?",
+      "translation": "What is Retrieval-Augmented Generation (RAG) and what problems does it solve?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-02": {
+      "question": "RAG ki jinish? eta kon problem solve kore?",
+      "translation": "What is RAG and what problems does it solve?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-03": {
+      "question": "RAG পাইপলাইনের ধাপগুলো কী কী, আর কোন ধাপটা পুরো সিস্টেমের মান ঠিক করে?",
+      "translation": "What are the steps of a RAG pipeline, and which step determines the quality of the entire system?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-04": {
+      "question": "RAG pipeline er step gula ki ki? kon step ta puro system er quality decide kore?",
+      "translation": "What are the steps of a RAG pipeline and which step determines the overall system quality?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-05": {
+      "question": "ডকুমেন্টকে চাঙ্কে ভাগ করা হয় কেন? চাঙ্ক সাইজ আর ওভারল্যাপ কত হলে ভালো?",
+      "translation": "Why are documents divided into chunks, and what are the best chunk size and overlap values?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-06": {
+      "question": "document ke chunk e bhag kora hoy keno? chunk size ar overlap koto rakha uchit?",
+      "translation": "Why are documents divided into chunks? What should be the chunk size and overlap?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-07": {
+      "question": "দুটি এমবেডিংয়ের মধ্যে কোসাইন সিমিলারিটি কী মাপে?",
+      "translation": "What does cosine similarity measure between two embeddings?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-08": {
+      "question": "duita embedding er moddhe cosine similarity ki measure kore?",
+      "translation": "What does cosine similarity between two embeddings measure?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-09": {
+      "question": "সিমিলারিটি সার্চে top-k বলতে কী বোঝায়?",
+      "translation": "What does top-k mean in similarity search?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-10": {
+      "question": "similarity search e top-k mane ki?",
+      "translation": "What does top-k mean in similarity search?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-11": {
+      "question": "সিমিলারিটি থ্রেশহোল্ড কেন দরকার? এটা খুব কম বা খুব বেশি হলে কী হয়?",
+      "translation": "Why is a similarity threshold needed, and what happens if it is set too low or too high?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-12": {
+      "question": "similarity threshold keno lage? threshold beshi kom hole ki hoy?",
+      "translation": "Why is a similarity threshold needed, and what happens when it is set too high or too low?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-13": {
+      "question": "একজন শিক্ষার্থী যেন অন্যজনের নোট খুঁজে না পায়, সিস্টেম সেটা কীভাবে নিশ্চিত করে?",
+      "translation": "How does the system ensure that one student cannot find another student's notes?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-14": {
+      "question": "ek student jate arek student er notes retrieve korte na pare, system eta kivabe thekay?",
+      "translation": "How does the system prevent a student from retrieving another student's notes?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-15": {
+      "question": "উপকরণে উত্তর না থাকলে শিক্ষার্থী কী পায়?",
+      "translation": "What does a student get if the answer is not in the material?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-16": {
+      "question": "material e answer na thakle student ki pay?",
+      "translation": "What do students get if the answer is not in the material?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-17": {
+      "question": "RAG-এর এখনো কী কী সীমাবদ্ধতা আছে?",
+      "translation": "What are the current limitations of RAG?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-18": {
+      "question": "RAG er ki ki limitation ache ekhono?",
+      "translation": "What are the current limitations of Retrieval-Augmented Generation (RAG)?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-19": {
+      "question": "বেইজের উপপাদ্যটা কী? এর চারটা পদের নাম কী?",
+      "translation": "What is Bayes' theorem and what are its four terms?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-20": {
+      "question": "Bayes theorem ta ki? er char ta term er naam ki?",
+      "translation": "What is Bayes' theorem and what are the names of its four terms?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-21": {
+      "question": "মেডিকেল টেস্ট পজিটিভ এলেই রোগ হওয়ার সম্ভাবনা বেশি নয় কেন?",
+      "translation": "Why is the probability of having a disease not very high even if a medical test is positive?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-22": {
+      "question": "medical test positive ashle o rog thakar chance beshi na keno?",
+      "translation": "Why is the chance of having a disease still low even if a medical test is positive?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-23": {
+      "question": "নাইভ বেইজের 'নাইভ' অংশটা দিয়ে কী বোঝায়?",
+      "translation": "What does the term 'naive' mean in Naive Bayes?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-24": {
+      "question": "naive bayes e naive bolte ki bujhay?",
+      "translation": "Why is Naive Bayes called naive?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-25": {
+      "question": "নাইভ বেইজ কখন ভালো কাজ করে, আর টেক্সটের জন্য কোন দুটি ধরন ব্যবহার হয়?",
+      "translation": "When does Naive Bayes perform well, and which two variants are used for text classification?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-26": {
+      "question": "naive bayes kokhon bhalo kaj kore? text er jonno kon duita variant use hoy?",
+      "translation": "When does Naive Bayes work well and which two variants are used for text classification?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-27": {
+      "question": "জিরো-ফ্রিকোয়েন্সি সমস্যা কী, আর এটা কীভাবে সমাধান করা হয়?",
+      "translation": "What is the zero-frequency problem and how is it solved?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-28": {
+      "question": "zero frequency problem ki ar eta kivabe solve kora hoy?",
+      "translation": "What is the zero frequency problem and how is it solved?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-29": {
+      "question": "ইনভার্টেড ইনডেক্স কী, আর এটা কীভাবে কোয়েরির উত্তর দেয়?",
+      "translation": "What is an inverted index and how does it answer queries?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-30": {
+      "question": "inverted index ki? query er answer kivabe dey?",
+      "translation": "What is an inverted index and how does it answer a query?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-31": {
+      "question": "ইনডেক্স করার আগে টোকেনাইজেশন আর স্টেমিং কী করে? এর ট্রেড-অফটা কী?",
+      "translation": "What do tokenization and stemming do before indexing, and what is the trade-off?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-32": {
+      "question": "index korar age tokenisation ar stemming ki kore? trade-off ta ki?",
+      "translation": "What do tokenization and stemming do before indexing, and what is the trade-off?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-33": {
+      "question": "TF-IDF এর পূর্ণরূপ কী, আর এটা কোন শব্দকে বেশি গুরুত্ব দেয়?",
+      "translation": "What is the full form of TF-IDF and which words does it give more importance to?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-34": {
+      "question": "TF-IDF er full form ki? eta ki reward kore?",
+      "translation": "What is the full form of TF-IDF and how does it reward terms?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-35": {
+      "question": "প্রিসিশন, রিকল আর F1 কী? বেশি প্যাসেজ রিট্রিভ করলে কী হয়?",
+      "translation": "What are precision, recall, and F1 score? What happens if you retrieve more passages?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-36": {
+      "question": "precision recall ar F1 ki? beshi passage retrieve korle ki hoy?",
+      "translation": "What are precision, recall, and F1-score? What happens when you retrieve more passages?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-37": {
+      "question": "সিমান্টিক আর লেক্সিক্যাল রিট্রিভালের মধ্যে পার্থক্য কী?",
+      "translation": "What is the difference between semantic and lexical retrieval?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-38": {
+      "question": "semantic ar lexical retrieval er parthokko ki?",
+      "translation": "What is the difference between semantic retrieval and lexical retrieval?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-39": {
+      "question": "হাইব্রিড সার্চ কী, আর কখন এর বাড়তি খরচ করা লাভজনক?",
+      "translation": "What is hybrid search and when is its extra cost beneficial?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-40": {
+      "question": "hybrid search ki jinish? kokhon extra cost ta worth it?",
+      "translation": "What is hybrid search and when is the extra cost worth it?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-41": {
+      "question": "র‍্যাঙ্ক করা ফলাফলের তালিকা কীভাবে মাপা হয়, আর mean reciprocal rank কী দেখে?",
+      "translation": "How is the list of ranked results evaluated, and what does mean reciprocal rank measure?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-42": {
+      "question": "ranked result list kivabe measure kora hoy? mean reciprocal rank ki dekhe?",
+      "translation": "How is a ranked result list evaluated, and what does mean reciprocal rank measure?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-43": {
+      "question": "একটি ভালো মাল্টিপল চয়েস প্রশ্নের বৈশিষ্ট্য কী?",
+      "translation": "What are the characteristics of a good multiple choice question?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-44": {
+      "question": "bhalo multiple choice question er boishishto ki?",
+      "translation": "What are the characteristics of a good multiple choice question?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-45": {
+      "question": "একটা ডিস্ট্র্যাক্টরকে ভালো বলা হয় কখন?",
+      "translation": "When is a distractor considered good?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-46": {
+      "question": "distractor kokhon bhalo hoy?",
+      "translation": "When is a distractor considered good?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-47": {
+      "question": "ফর্মেটিভ অ্যাসেসমেন্ট কী, আর এর ফিডব্যাক কীসে কাজে লাগে?",
+      "translation": "What is formative assessment and what is its feedback used for?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-48": {
+      "question": "formative assessment ki? er feedback useful hoy kivabe?",
+      "translation": "What is formative assessment and how is its feedback useful?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-49": {
+      "question": "আইটেম ব্যাংক কী, আর একটি আইটেমের এক্সপোজার বলতে কী বোঝায়?",
+      "translation": "What is an item bank and what is meant by item exposure?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-50": {
+      "question": "item bank ki ar item er exposure mane ki?",
+      "translation": "What is an item bank and what does item exposure mean?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-51": {
+      "question": "পরীক্ষার ব্লুপ্রিন্ট কী, আর এটা কী কাজে লাগে?",
+      "translation": "What is an exam blueprint and what is its purpose?",
+      "model": "gemini-flash-lite-latest"
+    },
+    "xl-52": {
+      "question": "exam er blueprint ki? eta ki kaje lage?",
+      "translation": "What is an exam blueprint and what is its purpose?",
+      "model": "gemini-flash-lite-latest"
+    }
+  }
+}

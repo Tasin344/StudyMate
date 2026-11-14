@@ -132,6 +132,13 @@ _RETRYABLE_MARKERS = (
     "503",
     "429",
     "500",
+    # Dropped connections (frequent through a proxy such as Tor).
+    "peer closed connection",
+    "server disconnected",
+    "connection reset",
+    "connection aborted",
+    "remoteprotocolerror",
+    "incomplete chunked read",
 )
 
 #: Error substrings that indicate the request was rejected for content reasons.
