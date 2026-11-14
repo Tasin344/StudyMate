@@ -12,6 +12,7 @@ from .models import (
     GlossaryEntry,
     MasteryEvent,
     QuestionConcept,
+    TeachBackAttempt,
 )
 
 
@@ -128,4 +129,16 @@ class GlossaryEntryAdmin(admin.ModelAdmin):
     raw_id_fields = ("concept", "course")
     readonly_fields = ("id", "source_hash", "created_at", "updated_at")
     date_hierarchy = "updated_at"
+    list_per_page = 50
+
+
+@admin.register(TeachBackAttempt)
+class TeachBackAttemptAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
+    list_display = ("created_at", "user", "concept", "course", "score", "judge", "language", "input_mode", "peeked")
+    list_filter = ("judge", "language", "input_mode", "peeked")
+    search_fields = ("user__username", "concept__name", "course__code", "text")
+    list_select_related = ("user", "concept", "course")
+    raw_id_fields = ("user", "concept", "course")
+    readonly_fields = ("id", "created_at")
+    date_hierarchy = "created_at"
     list_per_page = 50

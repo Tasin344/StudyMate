@@ -10,6 +10,7 @@ The client provides:
     against a Pydantic model (or a raw response schema).
   * :meth:`GeminiClient.generate_stream` - streamed text generation.
   * :meth:`GeminiClient.embed` - text embeddings.
+  * :meth:`GeminiClient.transcribe` - speech to text (voice input; Gemini only).
 
 Text providers (``AI_PROVIDER``, default ``auto``): OpenRouter when its key
 is set (see :mod:`apps.ai_engine.openrouter`), else Gemini when its key is
@@ -785,6 +786,54 @@ class GeminiClient:
                 return collected.strip()
 
         raise GeminiError("The model returned an empty response.")
+
+    # -- speech to text (voice input) -------------------------------------
+    def transcribe(self, audio: bytes, mime_type: str, language: str = "auto") -> str:
+        """A verbatim transcript of a short recording (Gemini audio understanding).
+
+        Only Gemini listens: the local fallback (and OpenRouter's free text
+        models) have no speech model, so with ``AI_PROVIDER=local`` or
+        without a Gemini key this raises
+        :class:`~apps.ai_engine.transcription.TranscriptionUnavailable`
+        (``reason="offline"``) and the browser falls back to its own speech
+        recognition.  A call that still fails after the usual retries and
+        deadline raises it with ``reason="unavailable"``.  The call is
+        reported for usage accounting like every other model call.
+
+        Returns:
+            The transcript, or ``""`` when the recording holds no speech.
+        """
+        from .transcription import TranscriptionUnavailable, clean_transcript, transcription_prompt
+
+        if not self.api_key or configured_provider(self.api_key) == LOCAL:
+            raise TranscriptionUnavailable(
+                "Voice transcription needs the Gemini model; the local provider has no model for speech.",
+                reason="offline",
+            )
+        from google.genai import types
+
+        model = self.text_model
+        prompt = transcription_prompt(language)
+
+        def _call():
+            response = self._get_client().models.generate_content(
+                model=model,
+                contents=[types.Part.from_bytes(data=audio, mime_type=mime_type), prompt],
+                config=types.GenerateContentConfig(temperature=0.0, max_output_tokens=2048),
+            )
+            try:
+                text = self._extract_text(response)
+            except GeminiError:  # nothing came back: no speech to write down
+                text = ""
+            self._note_response("transcribe", model, response, prompt, None, text)
+            return text
+
+        try:
+            raw = self._call_with_retries(_call, description="Gemini transcription")
+        except AIEngineError as exc:
+            raise TranscriptionUnavailable(f"Transcription failed: {exc}", reason="unavailable") from exc
+        self._served(GEMINI, model)
+        return clean_transcript(raw)
 
     # -- structured generation ------------------------------------------
     def generate_structured(

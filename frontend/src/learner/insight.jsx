@@ -5,6 +5,7 @@ import { EYEBROW, ProgressRing, btn, reducedMotion } from '../components/ui';
 import { API } from '../lib/api';
 import { t } from '../lib/i18n';
 import { BandBadge, ConceptGraph, bandOf, deltaText, pct, pctText } from './ConceptMap';
+import { teachLink } from '../teachback/links';
 
 export const mapLink = (courseId, conceptId) => `#/knowledge-map?course=${encodeURIComponent(courseId)}${conceptId ? `&concept=${conceptId}` : ''}`;
 export const repairLink = (conceptId) => `#/repair/${conceptId}`;
@@ -32,6 +33,7 @@ export function RootCauseCard({ cause, courseId, headingId = 'root-cause-h', cla
             {!cause.evidence && <p className="text-xs text-ink-muted mt-2"><i className="bi bi-info-circle mr-1" aria-hidden="true" />{t('learner.rootCause.inferredNote')}</p>}
             <div className="flex flex-wrap gap-3 mt-4">
                 <a href={repairLink(cause.id)} className={btn('primary')}><i className="bi bi-tools" aria-hidden="true" />{t('learner.rootCause.startRepair')}</a>
+                <a href={teachLink(cause.id)} className={btn('ghost')} title={t('teachback.explainItBackHint')}><i className="bi bi-chat-square-quote" aria-hidden="true" />{t('teachback.explainItBack')}</a>
                 {courseId && <a href={mapLink(courseId, cause.id)} className={btn('ghost')}><i className="bi bi-diagram-3" aria-hidden="true" />{t('learner.rootCause.seeOnMap')}</a>}
             </div>
         </section>
@@ -154,6 +156,7 @@ export function FocusCard() {
                     <p className="text-sm text-ink-muted mt-1">{reason}</p>
                     <div className="flex flex-wrap gap-2 mt-4">
                         <a href={repairLink(step.id)} className={btn('primary', 'sm')}><i className="bi bi-tools" aria-hidden="true" />{t('learner.rootCause.startRepair')}</a>
+                        <a href={teachLink(step.id)} className={btn('ghost', 'sm')} title={t('teachback.explainItBackHint')}><i className="bi bi-chat-square-quote" aria-hidden="true" />{t('teachback.explainItBack')}</a>
                         <a href={mapLink(top.course.id, step.id)} className={btn('ghost', 'sm')}><i className="bi bi-diagram-3" aria-hidden="true" />{t('learner.focus.openMap')}</a>
                     </div>
                 </div>

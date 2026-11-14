@@ -11,3 +11,7 @@ class LearnerRebuildThrottle(UserRateThrottle):
 
 class LearnerRepairThrottle(UserRateThrottle):
     scope = "learner_repair"
+
+
+class TeachBackThrottle(UserRateThrottle):
+    scope = "teachback"

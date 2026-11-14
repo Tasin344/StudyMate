@@ -35,6 +35,9 @@ const ROUTES = [
     ['concept-list', ids => `#/knowledge-map?course=${ids.course}`, 'showcase', showListView],
     ['concept-detail', ids => `#/knowledge-map?course=${ids.course}&concept=${ids.root}`, 'showcase'],
     ['repair', ids => `#/repair/${ids.root}`, 'showcase'],
+    // Teach-back: the form (nothing submitted) and the latest checked attempt of e2e_showcase_quiz.
+    ['teach-back', ids => `#/teach/${ids.root}`, 'showcase'],
+    ['teach-back-result', ids => `#/teach/${ids.root}`, 'showcaseQuiz', showTeachBackResult],
     ['tutor-verified', '#/chat', 'showcase', openSeededChat],
     ['admin', '#/admin', 'staff'],
     ['login', '#/login', null],
@@ -47,7 +50,7 @@ const ROUTES = [
 const idsPromises = {};
 async function routeIds(page, session) {
     if (!idsPromises[session]) {
-        idsPromises[session] = session === 'showcase' ? showcaseIds(page) : (async () => {
+        idsPromises[session] = session.startsWith('showcase') ? showcaseIds(page) : (async () => {
             const { course, pdf } = await seededCourse(page);
             const quizzes = listOf(await api(page, 'GET', `quizzes/?course=${course.id}&page_size=50`));
             const quiz = quizzes[0] || await generateQuiz(page, course.id);
@@ -63,6 +66,19 @@ async function showcaseIds(page) {
     const map = await api(page, 'GET', `learner/map/?course=${course.id}`);
     const root = map.nodes.find(n => n.name === 'Light-dependent reactions');
     return { course: course.id, root: root.id };
+}
+
+/** The latest teach-back attempt (one with a planted misconception is checked first if there is none). */
+async function showTeachBackResult(page) {
+    const view = page.getByTestId('teachback-history').getByRole('button', { name: /View|দেখুন/ });
+    if (!(await view.count())) {
+        await page.getByTestId('teachback-text').fill('The light-dependent reactions are the first stage of '
+            + 'photosynthesis. They happen in the stroma. They need chlorophyll and light energy.');
+        await page.getByTestId('teachback-submit').click();
+    } else {
+        await view.first().click();
+    }
+    await expect(page.getByTestId('teachback-result')).toBeVisible();
 }
 
 async function showListView(page) {
@@ -157,7 +173,7 @@ for (const theme of ['dark', 'light']) {
 // The Bangla interface on representative screens (longer strings, Bengali fonts).
 const BANGLA_ROUTES = new Set([
     'dashboard', 'course-detail', 'quiz-runner', 'planner', 'settings', 'login', 'register', 'privacy',
-    'concept-map', 'concept-list', 'concept-detail', 'repair',
+    'concept-map', 'concept-list', 'concept-detail', 'repair', 'teach-back', 'teach-back-result',
 ]);
 for (const route of ROUTES.filter(([n]) => BANGLA_ROUTES.has(n))) {
     const [name, , session] = route;

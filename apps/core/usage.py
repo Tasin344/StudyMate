@@ -36,6 +36,10 @@ logger = logging.getLogger("studymate.ai.usage")
 #: Quota kinds accepted by :func:`enforce_quota`.
 QUESTION = "question"
 GENERATION = "generation"
+#: Voice transcription (POST /api/ai/transcribe/): it has no daily count of
+#: its own - only the daily cost cap applies - and is recorded as an
+#: ``ai_call`` event with ``metadata.feature = "voice_transcription"``.
+VOICE = "voice"
 
 #: Event types that count as one tutor question.
 QUESTION_EVENT_TYPE = "chat_question"
@@ -508,7 +512,7 @@ def enforce_quota(user, kind: str) -> QuotaStatus:
 
     Call this before the model is called.  Staff are exempt.
     """
-    if kind not in (QUESTION, GENERATION):
+    if kind not in (QUESTION, GENERATION, VOICE):
         raise ValueError(f"Unknown quota kind: {kind!r}")
     status = get_quota_status(user)
     exceeded = status.exceeded(kind)

@@ -97,3 +97,8 @@ def apply(ns: dict) -> None:
             "learner_repair": f"{env_int('RATE_LIMIT_LEARNER_REPAIR', 60)}/hour",
         }
     )
+
+    # Teach-back mode keeps its own settings (studymate/settings_parts/teachback.py).
+    from . import teachback
+
+    teachback.apply(ns)

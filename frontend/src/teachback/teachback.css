@@ -1,0 +1,21 @@
+/* Teach-back: verdict chips beyond the tutor's three (icon + text, never colour alone). */
+.tb-absent { color: #93c5fd; background: rgba(59, 130, 246, 0.12); border-color: rgba(59, 130, 246, 0.3); }
+.tb-unknown { color: #cbd5e1; background: rgba(148, 163, 184, 0.12); border-color: rgba(148, 163, 184, 0.3); }
+.light .tb-absent { color: #1e40af; }
+.light .tb-unknown { color: #334155; }
+
+/* A sentence row: a coloured rail on the left repeats the verdict next to its chip. */
+.tb-row { border-left: 3px solid transparent; }
+.tb-row-correct { border-left-color: rgba(16, 185, 129, 0.55); }
+.tb-row-partial { border-left-color: rgba(245, 158, 11, 0.55); }
+.tb-row-wrong { border-left-color: rgba(244, 63, 94, 0.65); background: rgba(244, 63, 94, 0.05); }
+.tb-row-not_in_material { border-left-color: rgba(59, 130, 246, 0.5); }
+.tb-row-unknown, .tb-row-unchecked { border-left-color: rgba(148, 163, 184, 0.4); }
+
+.tb-spark { fill: none; stroke: #8b5cf6; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.tb-spark-area { fill: rgba(139, 92, 246, 0.12); }
+.tb-spark-dot { fill: #8b5cf6; }
+
+/* The result heading takes focus so keyboard and screen-reader users land on the result;
+   it is not a control, so it needs no focus ring. */
+.tb-focus-target:focus-visible { outline: none; }

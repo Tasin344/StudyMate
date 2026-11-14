@@ -7,6 +7,7 @@ import { API, getAll } from '../lib/api';
 import { t } from '../lib/i18n';
 import { BandBadge, ConceptGraph, Legend, Sparkline, pct, pctText } from './ConceptMap';
 import { RootCauseCard, repairLink } from './insight';
+import { teachLink } from '../teachback/links';
 
 function hashParams() {
     const query = (window.location.hash.split('?')[1] || '');
@@ -80,6 +81,7 @@ function ConceptPanel({ conceptId, onSelect, onClose }) {
             {data.dependents.length > 0 && <div><p className={LABEL}>{t('learner.panel.neededFor')}</p>{chips(data.dependents)}</div>}
             <p className="text-xs text-ink-muted">{t('learner.panel.items', { questions: data.questions.length, cards: data.flashcards.length })}</p>
             <a href={repairLink(data.id)} className={btn('primary') + ' w-full justify-center'}><i className="bi bi-tools" aria-hidden="true" />{t('learner.panel.practise')}</a>
+            <a href={teachLink(data.id)} className={btn('ghost') + ' w-full justify-center'} title={t('teachback.explainItBackHint')}><i className="bi bi-chat-square-quote" aria-hidden="true" />{t('teachback.explainItBack')}</a>
         </div>
     );
 }

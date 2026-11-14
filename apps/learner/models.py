@@ -14,6 +14,8 @@
 * ``GlossaryEntry`` is a concept's bilingual glossary card (English term,
   Bangla term, one-line Bangla explanation), written by the model once per
   concept definition (``apps.learner.glossary``).
+* ``TeachBackAttempt`` is a student's own explanation of a concept, checked
+  sentence by sentence against the material (``apps.learner.teachback``).
 """
 
 from __future__ import annotations
@@ -157,6 +159,7 @@ class MasteryEvent(models.Model):
         FLASHCARD = "flashcard", "Flashcard review"
         TUTOR = "tutor", "Tutor"
         HINT = "hint", "Hint request"
+        TEACHBACK = "teachback", "Teach-back explanation"
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="mastery_events")
     concept = models.ForeignKey(Concept, on_delete=models.CASCADE, related_name="events")
@@ -252,3 +255,45 @@ class GlossaryEntry(models.Model):
 
     def __str__(self) -> str:
         return f"{self.term_en} · {self.term_bn or '-'}"
+
+
+class TeachBackAttempt(models.Model):
+    """A student's explanation of a concept, checked against the material (``apps.learner.teachback``)."""
+
+    class InputMode(models.TextChoices):
+        TEXT = "text", "Typed"
+        VOICE = "voice", "Spoken"
+
+    class Judge(models.TextChoices):
+        LLM = "llm", "Language model"
+        LEXICAL = "lexical", "Word matching"
+        MIXED = "mixed", "Mixed"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="teachback_attempts")
+    concept = models.ForeignKey(Concept, on_delete=models.CASCADE, related_name="teachback_attempts")
+    course = models.ForeignKey("courses.Course", on_delete=models.CASCADE, related_name="teachback_attempts")
+    text = models.TextField(help_text="The student's explanation.")
+    language = models.CharField(max_length=5, default="en", help_text="Language of the explanation and the comment.")
+    input_mode = models.CharField(max_length=5, choices=InputMode.choices, default=InputMode.TEXT)
+    peeked = models.BooleanField(default=False, help_text="The definition was revealed before the attempt.")
+    verdicts = models.JSONField(default=list, blank=True, help_text="One row per sentence of the explanation.")
+    key_points = models.JSONField(default=list, blank=True, help_text="Key points of the material, covered or not.")
+    missed = models.JSONField(default=list, blank=True, help_text="The key points the explanation missed.")
+    score = models.PositiveSmallIntegerField(null=True, blank=True, help_text="0-100; empty when nothing was judged.")
+    correctness = models.FloatField(null=True, blank=True)
+    coverage = models.FloatField(null=True, blank=True)
+    comment = models.TextField(blank=True, help_text="The tutor's short comment.")
+    judge = models.CharField(max_length=10, choices=Judge.choices, default=Judge.LEXICAL)
+    model_name = models.CharField(max_length=100, blank=True)
+    latency_ms = models.PositiveIntegerField(default=0)
+    mastery_before = models.FloatField(null=True, blank=True)
+    mastery_after = models.FloatField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [models.Index(fields=["user", "concept", "created_at"])]
+
+    def __str__(self) -> str:
+        score = "-" if self.score is None else self.score
+        return f"{self.user} · {self.concept} · {score}"

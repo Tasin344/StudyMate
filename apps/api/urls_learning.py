@@ -29,3 +29,9 @@ urlpatterns: list = [
     path("learner/rebuild/", views_learner.RebuildView.as_view(), name="learner-rebuild"),
     path("learner/glossary/", views_glossary.GlossaryView.as_view(), name="learner-glossary"),
 ]
+
+from . import views_teachback  # noqa: E402 - teach-back routes are appended to the learning area
+
+urlpatterns += [
+    path("learner/teachback/", views_teachback.TeachBackView.as_view(), name="learner-teachback"),
+]

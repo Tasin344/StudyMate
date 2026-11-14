@@ -167,6 +167,7 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
     const [blocked, setBlocked] = useState(null);
     const mountedRef = useRef(true);
     const scrollRef = useRef(null);
+    const questionRef = useRef(null);
     const sessionId = session && session.id;
     const limit = blocked || questionBlock(quota);
 
@@ -325,9 +326,10 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
                 <div className="mt-3"><QuotaExceededCard info={limit} /></div>
             ) : (
                 <form onSubmit={e => { e.preventDefault(); ask(); }} className="mt-3 flex gap-2">
-                    <input value={question} onChange={e => setQuestion(e.target.value)} placeholder={placeholder} aria-label={t('tutor.yourQuestion')}
+                    <input ref={questionRef} value={question} onChange={e => setQuestion(e.target.value)} placeholder={placeholder} aria-label={t('tutor.yourQuestion')}
                            className={FIELD} disabled={!sessionId} />
-                    <VoiceInputButton value={question} onChange={setQuestion} disabled={!sessionId || asking} />
+                    <VoiceInputButton value={question} onChange={setQuestion} disabled={!sessionId || asking}
+                                      onTranscript={() => questionRef.current && questionRef.current.focus()} />
                     <button type="submit" disabled={asking || !question.trim() || !sessionId} aria-label={t('tutor.sendQuestion')} className={btn('primary') + ' px-4'}>
                         {asking ? <span className="spinner" aria-hidden="true" /> : <i className="bi bi-arrow-up" />}
                     </button>

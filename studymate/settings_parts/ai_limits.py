@@ -167,3 +167,13 @@ def apply(ns: dict) -> None:
 
     # Bills model calls that no view recorded to the signed-in user.
     ns["MIDDLEWARE"].append("apps.core.middleware.AIUsageMiddleware")
+
+    # -- voice input (POST /api/ai/transcribe/) ----------------------------
+    #: Longest recording, in seconds (the browser stops recording there).
+    ns["VOICE_MAX_SECONDS"] = max(5, env_int("VOICE_MAX_SECONDS", 120))
+    #: Largest upload in bytes (16 kHz mono WAV is 32 000 bytes a second).
+    ns["VOICE_MAX_BYTES"] = max(64 * 1024, env_int("VOICE_MAX_BYTES", 4 * 1024 * 1024))
+    #: Transcriptions per user and hour (on top of AI_RATE_LIMIT_PER_MINUTE).
+    ns["REST_FRAMEWORK"]["DEFAULT_THROTTLE_RATES"]["transcribe"] = (
+        f"{max(1, env_int('RATE_LIMIT_TRANSCRIBE', 60))}/hour"
+    )

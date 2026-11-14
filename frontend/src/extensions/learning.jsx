@@ -15,6 +15,8 @@ import { t } from '../lib/i18n';
 
 // pdf.js is large: load the reader only when a document is opened.
 const ReaderPage = lazy(() => import('../learning/Reader').then(m => ({ default: m.ReaderPage })));
+// Teach-back mode (#/teach/<concept>) loads on first use.
+const TeachBackPage = lazy(() => import('../teachback/TeachBack').then(m => ({ default: m.TeachBackPage })));
 
 export const routes = [
     { path: 'read', render: ({ seg }) => (seg[1]
@@ -25,6 +27,10 @@ export const routes = [
     { path: 'groups', render: ({ seg }) => (seg[1] ? <GroupDetailPage key={seg[1]} groupId={seg[1]} /> : <GroupsPage />) },
     // A five-minute repair session on one concept of the learner model.
     { path: 'repair', render: ({ seg }) => (/^\d+$/.test(seg[1] || '') ? <RepairPage key={seg[1]} conceptId={seg[1]} /> : <NotFoundPage />) },
+    // Teach-back: the student explains a concept, StudyMate checks the explanation.
+    { path: 'teach', render: ({ seg }) => (/^\d+$/.test(seg[1] || '')
+        ? <Suspense fallback={<LoadingSkeleton />}><TeachBackPage key={seg[1]} conceptId={seg[1]} /></Suspense>
+        : <NotFoundPage />) },
 ];
 export const nav = [{ path: '#/groups', icon: 'bi-people', get label() { return t('common.studyGroups'); } }];
 export const headerItems = [];
