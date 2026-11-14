@@ -18,6 +18,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.ai_engine.exceptions import AIEngineError
+from apps.ai_engine.language import answer_language
 from apps.ai_engine.prompts import contains_injection
 from apps.ai_engine.rag import (
     NOT_FOUND_MARKER,
@@ -87,6 +88,42 @@ def _check_metadata(check) -> dict:
     if check.strict is not None:
         data["strict"] = check.strict
     return data
+
+
+def _turn_metadata(query: dict | None, plan: dict | None) -> dict:
+    """The bilingual search query and the hint plan stored on the answer."""
+    data: dict = {}
+    if query and query.get("text"):
+        data["retrieval_query"] = query
+    if plan and plan.get("concepts"):
+        data["hint"] = plan
+    return data
+
+
+def _hint_plan(user, course, style: str, question: str, understanding=None) -> dict | None:
+    """In hint mode: the concepts asked about, their mastery and the hint depth."""
+    if style != ChatSession.AnswerStyle.HINT:
+        return None
+    try:
+        from apps.learner.hinting import hint_plan
+
+        translated = getattr(understanding, "translated", "") or ""
+        return hint_plan(user, course, f"{question} {translated}".strip())
+    except Exception:  # noqa: BLE001 - hints work without the learner model
+        logger.warning("Could not plan the hint from the learner model", exc_info=True)
+        return None
+
+
+def _record_hint(user, course, plan: dict | None) -> None:
+    """A hint request is weak evidence the student is stuck on its concepts (never raises)."""
+    if not (plan and plan.get("concepts")):
+        return
+    try:
+        from apps.learner.hinting import record_hint_request
+
+        record_hint_request(user, course, plan)
+    except Exception:  # noqa: BLE001
+        logger.warning("Could not record the hint request", exc_info=True)
 
 
 def _event_metadata(status_value: str, similarity: float, safety: dict) -> dict:
@@ -177,18 +214,19 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        if raw_language is not None and raw_language not in {"en", "bn"}:
+        if raw_language is not None and raw_language not in {"en", "bn", "auto"}:
             return Response(
                 {
                     "error": {
                         "code": "invalid_language",
-                        "message": "language must be one of: en, bn.",
+                        "message": "language must be one of: en, bn, auto.",
                     }
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
         style = raw_style or session.answer_style
-        language = raw_language or session.language
+        # The question's language (Bangla/Banglish -> Bangla) unless the student chose one.
+        language = answer_language(question, raw_language, session.language)
 
         # The quota is checked before anything is stored or any model runs.
         enforce_quota(request.user, QUESTION)
@@ -207,12 +245,21 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
 
         service = RAGService()
         try:
+            understanding = plan = None
+            if style == ChatSession.AnswerStyle.HINT:
+                understanding = service.understand(
+                    question, course_id=str(course.id),
+                    index=service.lexical_index(str(request.user.id), str(course.id)),
+                )
+                plan = _hint_plan(request.user, course, style, question, understanding)
             answer = service.answer_question(
                 question,
                 user_id=str(request.user.id),
                 course_id=str(course.id),
                 answer_style=style,
                 language=language,
+                hint_depth=plan,
+                understanding=understanding,
             )
         except AIEngineError as exc:
             user_message.delete()
@@ -290,7 +337,11 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                 prompt_version=answer.prompt_version,
                 prompt_tokens=answer.prompt_tokens,
                 response_tokens=answer.response_tokens,
-                metadata={**_message_metadata(answer.safety), **check_metadata},
+                metadata={
+                    **_message_metadata(answer.safety),
+                    **_turn_metadata(answer.retrieval_query, plan),
+                    **check_metadata,
+                },
                 grounding_score=grounding_score,
             )
 
@@ -301,6 +352,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
 
         # Record audit events outside the transaction so a transient failure
         # recording them cannot roll back the persisted turn.
+        _record_hint(request.user, course, plan)
         if used_web_fallback:
             try:
                 UsageEvent.objects.create(
@@ -337,6 +389,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                 == Message.AnswerStatus.NOT_FOUND,
                 "web_search_available": assistant_message.answer_status
                 == Message.AnswerStatus.NOT_FOUND,
+                "retrieval_query": answer.retrieval_query or None,
             },
             status=status.HTTP_200_OK,
         )
@@ -375,18 +428,19 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        if raw_language is not None and raw_language not in {"en", "bn"}:
+        if raw_language is not None and raw_language not in {"en", "bn", "auto"}:
             return Response(
                 {
                     "error": {
                         "code": "invalid_language",
-                        "message": "language must be one of: en, bn.",
+                        "message": "language must be one of: en, bn, auto.",
                     }
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
         style = raw_style or session.answer_style
-        language = raw_language or session.language
+        # The question's language (Bangla/Banglish -> Bangla) unless the student chose one.
+        language = answer_language(question, raw_language, session.language)
 
         # Checked here, before streaming starts, so the client gets a plain
         # 429 response rather than an error event mid-stream.
@@ -430,6 +484,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
             return f"data: {json.dumps(payload, cls=DjangoJSONEncoder, ensure_ascii=False)}\n\n"
 
         safety = safety_report(contains_injection(question), search.contexts)
+        plan = _hint_plan(request.user, course, style, question, search.understanding)
 
         def _stream():
             accumulated: list[str] = []
@@ -441,6 +496,9 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
             started = time.perf_counter()
 
             try:
+                if search.retrieval_query:
+                    # "Searched your material for: ..." before the first token.
+                    yield _sse({"retrieval_query": search.query_info})
                 if not search.is_confident or not search.chunks:
                     text = service._build_not_found_message(language)
                     final_status = Message.AnswerStatus.NOT_FOUND
@@ -456,9 +514,10 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                     )
 
                     nonce = _new_nonce()
-                    system_prompt = build_tutor_system_prompt(style, language, nonce=nonce)
+                    system_prompt = build_tutor_system_prompt(style, language, nonce=nonce, hint_depth=plan)
                     prompt = build_tutor_prompt(
-                        question, search.contexts, NOT_FOUND_MARKER, nonce=nonce
+                        question, search.contexts, NOT_FOUND_MARKER, nonce=nonce,
+                        search_query=search.prompt_query,
                     )
 
                     for token in service.client.generate_stream(
@@ -528,7 +587,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                         web_results=final_web_results,
                         retrieval_trace=_build_trace(search, started),
                         prompt_version=PROMPT_VERSION,
-                        metadata=_message_metadata(safety),
+                        metadata={**_message_metadata(safety), **_turn_metadata(search.query_info, plan)},
                     )
                     self._store_citations(assistant_message, chunks)
 
@@ -573,8 +632,11 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                         == Message.AnswerStatus.NOT_FOUND,
                         # A follow-up {"verification": ...} event comes next.
                         "verifying": verifying,
+                        "retrieval_query": search.query_info if search.retrieval_query else None,
                     }
                 )
+                # After the answer, so it never delays the hint.
+                _record_hint(request.user, course, plan)
             except Exception as exc:  # noqa: BLE001
                 try:
                     user_message.delete()

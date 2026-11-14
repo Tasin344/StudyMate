@@ -60,3 +60,6 @@ htmlcov/
 # Frontend (Vite). The build output static/spa/dist IS committed so the app
 # runs without Node; node_modules is not.
 /frontend/node_modules/
+
+# Redis dumps (a local redis-server started in the project folder)
+*.rdb

@@ -26,6 +26,7 @@ logger = logging.getLogger("studymate.learner")
 
 MAP_QUEUED_KEY = "learner:map-queued:{}"
 FIT_QUEUED_KEY = "learner:fit-queued:{}"
+GLOSSARY_QUEUED_KEY = "learner:glossary-queued:{}"
 QUEUED_TTL_SECONDS = 120
 
 
@@ -49,8 +50,28 @@ def build_concept_map_task(course_id: str, refresh: bool = False) -> dict:
             status=ConceptMap.Status.FAILED, message="The concept map could not be built.",
         )
         return {"status": "failed", "course": str(course_id)}
+    # New or changed concepts get their bilingual glossary cards.
+    queue_glossary(course_id)
     return {"status": "ready", "course": str(course_id), "concepts": result.concepts, "edges": result.edges,
             "method": result.method}
+
+
+@shared_task(name="learner.build_glossary", ignore_result=True)
+def build_glossary_task(course_id: str, force: bool = False) -> dict:
+    """Write the missing bilingual glossary cards of one course."""
+    from apps.courses.models import Course
+
+    from .glossary import build_glossary
+
+    cache.delete(GLOSSARY_QUEUED_KEY.format(course_id))
+    course = Course.objects.filter(pk=course_id).first()
+    if course is None:
+        return {"status": "missing", "course": str(course_id)}
+    try:
+        return {"status": "ready", "course": str(course_id), **build_glossary(course, force=force)}
+    except Exception:  # noqa: BLE001 - the glossary is optional; the next build retries
+        logger.exception("Building the glossary of course %s failed", course_id)
+        return {"status": "failed", "course": str(course_id)}
 
 
 @shared_task(name="learner.fit_course", ignore_result=True)
@@ -116,6 +137,16 @@ def queue_fit(course_id) -> bool:
     """Queue a refit of the course's tracing parameters; ``False`` when one is already waiting."""
     course_id = str(course_id)
     return _dispatch(fit_course_task, FIT_QUEUED_KEY.format(course_id), course_id)
+
+
+def queue_glossary(course_id, *, force: bool = False) -> bool:
+    """Queue the glossary cards of a course; ``False`` when already waiting (never raises)."""
+    course_id = str(course_id)
+    try:
+        return _dispatch(build_glossary_task, GLOSSARY_QUEUED_KEY.format(course_id), course_id, force)
+    except Exception:  # noqa: BLE001 - the glossary is a bonus
+        logger.exception("Could not queue the glossary of course %s", course_id)
+        return False
 
 
 def on_document_processed(document) -> None:

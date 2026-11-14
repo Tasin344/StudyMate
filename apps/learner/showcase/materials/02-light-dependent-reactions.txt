@@ -1,0 +1,24 @@
+# BIO 101 Lecture 2: The light-dependent reactions
+
+## Light-dependent reactions
+- The light-dependent reactions (also called the light reactions) are the first stage of photosynthesis.
+- They take place in the thylakoid membranes of the chloroplast.
+- The light-dependent reactions require chlorophyll and light energy.
+- They produce ATP, NADPH and oxygen.
+
+## Photosystems and photolysis
+- A photosystem is a cluster of chlorophyll and carotenoid molecules that funnels absorbed light energy to a reaction centre.
+- Photosystem II acts first: its excited electrons leave the reaction centre and enter the electron transport chain.
+- Photolysis is the splitting of water by photosystem II. It replaces the lost electrons and releases oxygen as a by-product.
+
+## The electron transport chain
+- The electron transport chain is a series of proteins in the thylakoid membrane that passes electrons from photosystem II to photosystem I.
+- As the electrons move along the chain, their energy pumps protons into the thylakoid space and builds a proton gradient.
+- ATP synthase is the enzyme that uses the proton gradient to make ATP.
+- Photosystem I gives the electrons a second boost of light energy, and they reduce NADP+ to NADPH.
+
+## ATP and NADPH
+- Adenosine triphosphate (ATP) is the energy currency of the cell.
+- NADPH is an electron carrier: it delivers high-energy electrons, also called reducing power, to other reactions.
+- ATP and NADPH are the inputs of the Calvin cycle, so the Calvin cycle builds on the light-dependent reactions.
+- Without light, the supply of ATP and NADPH soon runs out and the Calvin cycle stops.

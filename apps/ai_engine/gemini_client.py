@@ -169,6 +169,47 @@ class GeminiClient:
         self.last_stream_truncated = False
 
     # -- client ---------------------------------------------------------
+    #: Bumped to ask a SOCKS proxy (Tor) for a new circuit; see _new_circuit().
+    _circuit = 0
+
+    @classmethod
+    def _proxy_url(cls) -> str:
+        """AI_HTTP_PROXY, with per-circuit SOCKS credentials after a rotation.
+
+        Tor puts streams with different SOCKS credentials on different
+        circuits (IsolateSOCKSAuth, on by default), so new credentials mean a
+        new exit node.
+        """
+        proxy = getattr(settings, "AI_HTTP_PROXY", "") or ""
+        if not cls._circuit or not proxy.lower().startswith("socks") or "@" in proxy:
+            return proxy
+        scheme, rest = proxy.split("://", 1)
+        return f"{scheme}://studymate{cls._circuit}:circuit@{rest}"
+
+    @classmethod
+    def _can_rotate_circuit(cls) -> bool:
+        proxy = getattr(settings, "AI_HTTP_PROXY", "") or ""
+        return bool(
+            getattr(settings, "AI_PROXY_ROTATE_ON_BLOCK", False)
+            and proxy.lower().startswith("socks")
+            and "@" not in proxy
+        )
+
+    @classmethod
+    def _new_circuit(cls) -> None:
+        with cls._client_lock:
+            cls._circuit = (cls._circuit % 10_000) + 1
+            cls._client = None
+
+    @staticmethod
+    def _is_network_block(exc: Exception) -> bool:
+        """Google's front end answering an HTML 403 page (not the API's JSON
+        error): the network path is blocked, e.g. a Tor exit node."""
+        message = str(exc)
+        return "403" in message and (
+            "<!DOCTYPE html" in message or "does not have permission to get URL" in message
+        )
+
     @classmethod
     def _get_client(cls):
         """Return a process-wide shared ``genai.Client``."""
@@ -184,7 +225,22 @@ class GeminiClient:
                     )
                 from google import genai
 
-                cls._client = genai.Client(api_key=api_key)
+                from google.genai import types
+
+                kwargs = {"api_key": api_key}
+                options: dict[str, Any] = {}
+                timeout = float(getattr(settings, "GEMINI_REQUEST_TIMEOUT", 0) or 0)
+                if timeout > 0:
+                    options["timeout"] = int(timeout * 1000)  # milliseconds
+                proxy = cls._proxy_url()
+                if proxy:
+                    # Outbound AI traffic through a proxy (e.g. Tor on a
+                    # machine without direct internet); SOCKS needs socksio.
+                    options["client_args"] = {"proxy": proxy}
+                    options["async_client_args"] = {"proxy": proxy}
+                if options:
+                    kwargs["http_options"] = types.HttpOptions(**options)
+                cls._client = genai.Client(**kwargs)
         return cls._client
 
     @property
@@ -195,11 +251,16 @@ class GeminiClient:
     def _text_chain(self) -> list[str]:
         """The providers a text call tries, in order.
 
-        Only an OpenRouter-first setup falls through at runtime (OpenRouter ->
-        Gemini -> local); a Gemini-first or local setup behaves as before.
-        While the circuit breaker is open OpenRouter is skipped.
+        A failing provider falls through to the next one at runtime:
+        OpenRouter -> Gemini -> local, or Gemini -> local (when the local
+        fallback is enabled). While its circuit breaker is open OpenRouter
+        is skipped.
         """
         primary = configured_provider(self.api_key)
+        if primary == GEMINI:
+            # A Gemini outage, quota or network block falls back to the local
+            # provider instead of reaching the student as an error.
+            return [GEMINI, LOCAL] if settings.AI_FALLBACK_ENABLED else [GEMINI]
         if primary != OPENROUTER:
             return [primary]
         chain: list[str] = []
@@ -236,6 +297,9 @@ class GeminiClient:
         key and no Gemini key embeds locally, also in production.
         """
         if configured_provider(self.api_key) == LOCAL:
+            return True
+        if getattr(settings, "AI_EMBEDDINGS", "auto") == "local":
+            # Pinned: the index was built with the local embedder.
             return True
         if self.api_key:
             return False
@@ -279,12 +343,32 @@ class GeminiClient:
         """Run ``func`` with exponential backoff on transient failures."""
         last_exc: Exception | None = None
 
-        for attempt in range(max_attempts):
+        rotations_left = int(getattr(settings, "AI_PROXY_MAX_ROTATIONS", 8)) if self._can_rotate_circuit() else 0
+        deadline = float(getattr(settings, "GEMINI_CALL_DEADLINE", 0) or 0)
+        started = time.monotonic()
+        attempt = 0
+        while attempt < max_attempts:
             try:
                 return func()
             except Exception as exc:  # noqa: BLE001 - re-raised below
                 last_exc = exc
                 message = str(exc).lower()
+
+                if deadline and time.monotonic() - started >= deadline:
+                    # Past the deadline: give up (the caller falls back to
+                    # the local provider) instead of keeping a student waiting.
+                    logger.warning("%s: no answer within %.0fs (%s); giving up.", description, deadline, exc)
+                    raise GeminiError(f"{description} timed out: {exc}", retryable=True) from exc
+
+                if rotations_left > 0 and self._is_network_block(exc):
+                    # Not the API's answer: the exit node is blocked. A new
+                    # circuit is not a retry of the request, so it has its
+                    # own budget.
+                    rotations_left -= 1
+                    logger.warning("%s: blocked at the network; trying a new proxy circuit (%s left).",
+                                   description, rotations_left)
+                    self._new_circuit()
+                    continue
 
                 if (
                     "429" in message
@@ -311,6 +395,7 @@ class GeminiClient:
                 # Exponential backoff with jitter.
                 delay = (2**attempt) + random.uniform(0, 0.75)
                 time.sleep(delay)
+                attempt += 1
 
         # Every attempt failed with a transient error, so the caller is
         # told that the failure is worth another try: the Celery task
@@ -459,10 +544,24 @@ class GeminiClient:
                 return
             if provider == GEMINI:
                 self._served(GEMINI, model or self.text_model)
-                yield from self._gemini_stream(
-                    prompt, system_instruction=system_instruction, temperature=temperature,
-                    max_output_tokens=max_output_tokens, model=model, json_output=json_output,
-                )
+                produced_any = False
+                try:
+                    for piece in self._gemini_stream(
+                        prompt, system_instruction=system_instruction, temperature=temperature,
+                        max_output_tokens=max_output_tokens, model=model, json_output=json_output,
+                    ):
+                        produced_any = produced_any or bool(piece)
+                        yield piece
+                except AIEngineError as exc:
+                    if produced_any:
+                        # Keep the partial answer rather than mixing two providers.
+                        logger.warning("Gemini stream broke off (%s); keeping the partial answer.", exc)
+                        self.last_stream_truncated = True
+                        return
+                    if position == len(chain) - 1:
+                        raise
+                    self._log_fallthrough(provider, chain[position + 1], exc)
+                    continue
                 return
 
             backend = self._openrouter_backend(model)

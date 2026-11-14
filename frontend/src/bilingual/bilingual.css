@@ -1,0 +1,45 @@
+/* Bilingual glossary: key terms with a dotted underline and their hover/focus/tap card. */
+.gloss-term {
+    display: inline;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: inherit;
+    cursor: help;
+    text-decoration: underline dotted;
+    text-decoration-color: rgba(167, 139, 250, 0.85);
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 3px;
+    border-radius: 3px;
+}
+.gloss-term:hover,
+.gloss-term[aria-expanded="true"] {
+    background: rgba(139, 92, 246, 0.14);
+}
+.gloss-card {
+    position: fixed;
+    z-index: 70;
+    display: block;
+    width: max-content;
+    max-width: min(20rem, calc(100vw - 16px));
+    padding: 0.7rem 0.85rem;
+    border-radius: 0.9rem;
+    border: 1px solid rgba(139, 92, 246, 0.35);
+    background: #18181b;
+    color: #f4f4f5;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    text-align: left;
+    white-space: normal;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+}
+.gloss-card .gloss-muted { color: #a1a1aa; }
+.gloss-card .gloss-bn { color: #c4b5fd; }
+.light .gloss-term { text-decoration-color: rgba(109, 40, 217, 0.8); }
+.light .gloss-card { background: #ffffff; color: #18181b; border-color: rgba(109, 40, 217, 0.3); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.15); }
+.light .gloss-card .gloss-muted { color: #52525b; }
+.light .gloss-card .gloss-bn { color: #6d28d9; }

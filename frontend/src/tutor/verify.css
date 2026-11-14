@@ -15,6 +15,8 @@
 .sc-supported { color: #34d399; background: rgba(16, 185, 129, 0.12); border-color: rgba(16, 185, 129, 0.3); }
 .sc-partial { color: #fbbf24; background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.3); }
 .sc-flagged { color: #fb7185; background: rgba(244, 63, 94, 0.12); border-color: rgba(244, 63, 94, 0.3); }
-.light .sc-supported { color: #047857; }
-.light .sc-partial { color: #b45309; }
-.light .sc-flagged { color: #be123c; }
+/* Light mode: one step darker than the page accents - the chips sit on a tinted
+   background, so the usual 700 shades land just under 4.5:1 (axe). */
+.light .sc-supported { color: #065f46; }
+.light .sc-partial { color: #92400e; }
+.light .sc-flagged { color: #9f1239; }

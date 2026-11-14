@@ -9,6 +9,7 @@ import { API } from '../lib/api';
 import './reader.css';
 import { t } from '../lib/i18n';
 import { findEvidence, highlightTextLayer, hlFromHash } from '../tutor/evidence';
+import { KeyTermsStrip, glossText, useGlossaryMatcher } from '../bilingual/glossary';
 
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 
@@ -35,6 +36,18 @@ function PageSkeleton() {
 
 function scrollToEvidence(el) {
     if (el) el.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+}
+
+// The extracted text of a PDF page, for its "Key terms on this page" strip.
+function usePageText(docId, page, enabled) {
+    const [text, setText] = useState('');
+    useEffect(() => {
+        let alive = true;
+        setText('');
+        if (enabled) API.get(`/documents/${docId}/pages/?page=${page}`).then((d) => { if (alive && d) setText(d.text || ''); }).catch(() => {});
+        return () => { alive = false; };
+    }, [docId, page, enabled]);
+    return text;
 }
 
 function PdfPage({ docId, page, zoom, hl, onHighlight, onPageCount, onFitScale, onError }) {
@@ -130,9 +143,19 @@ function PdfPage({ docId, page, zoom, hl, onHighlight, onPageCount, onFitScale, 
     );
 }
 
-function TextPage({ docId, page, label, hl, onHighlight, onPageCount, onError }) {
+// The material's own language for screen readers: a page written mostly in Bengali script
+// (a Bangla handout) is Bangla, anything else English - whatever the interface language.
+function mostlyBengali(text) {
+    const bengali = (text.match(/[\u0980-\u09ff]/g) || []).length;
+    const latin = (text.match(/[A-Za-z]/g) || []).length;
+    return bengali > latin;
+}
+
+function TextPage({ docId, courseId, page, label, hl, onHighlight, onPageCount, onError }) {
     const [data, setData] = useState(null);
     const markRef = useRef(null);
+    // Key terms of the course get a dotted underline and their bilingual card.
+    const glossary = useGlossaryMatcher(courseId);
     useEffect(() => {
         let alive = true;
         setData(null);
@@ -149,13 +172,15 @@ function TextPage({ docId, page, label, hl, onHighlight, onPageCount, onError })
         scrollToEvidence(markRef.current);
     }, [data, hl]);
     if (!data) return <div className="glass rounded-3xl p-6 space-y-3 animate-pulse" aria-busy="true" aria-label={t('reader.loadingPage')}>{[0, 1, 2, 3, 4].map(i => <div key={i} className="h-4 rounded bg-white/5" />)}</div>;
+    const seen = new Set();
+    const gloss = (part, key) => glossText(part, glossary, seen, key);
     return (
         <article className="glass rounded-3xl p-6 md:p-8 fade-in" aria-label={`${label} ${data.page_number}`}>
             <p className="text-[11px] font-mono uppercase tracking-widest text-ink-muted mb-4">{label} {data.page_number}</p>
-            <div className="whitespace-pre-wrap break-words leading-relaxed text-[15px]">
+            <div className="whitespace-pre-wrap break-words leading-relaxed text-[15px]" lang={text ? (mostlyBengali(text) ? 'bn' : 'en') : undefined}>
                 {!text ? t('reader.thisPageHasNoExtractable') : range ? (
-                    <>{text.slice(0, range[0])}<mark ref={markRef} className="reader-hl">{text.slice(range[0], range[1])}</mark>{text.slice(range[1])}</>
-                ) : text}
+                    <>{gloss(text.slice(0, range[0]), 'a')}<mark ref={markRef} className="reader-hl">{text.slice(range[0], range[1])}</mark>{gloss(text.slice(range[1]), 'b')}</>
+                ) : gloss(text, 'p')}
             </div>
         </article>
     );
@@ -242,6 +267,7 @@ export function ReaderPage({ docId }) {
     }, [go, zoomBy]);
 
     const download = `${API.base}/documents/${docId}/download/`;
+    const pdfText = usePageText(docId, page, !!doc && doc.file_type === 'pdf' && !viewError);
     if (loadError) return <EmptyState icon="bi-file-earmark-x" title={t('reader.couldnTOpenThisDocument')} desc={loadError} action={<a href="#/documents" className={btn('primary')}>{t('common.library')}</a>} />;
     if (!doc) return <div className="space-y-4"><div className="h-10 w-72 max-w-full rounded-xl bg-white/5 animate-pulse" /><PageSkeleton /></div>;
 
@@ -298,9 +324,12 @@ export function ReaderPage({ docId }) {
                 <EmptyState icon="bi-exclamation-triangle" title={t('reader.couldnTShowThisLabel', { label: label.toLowerCase() })} desc={viewError}
                             action={<><button onClick={() => { setViewError(''); setAttempt(a => a + 1); }} className={btn('primary')}><i className="bi bi-arrow-repeat" />{t('common.tryAgain')}</button><a href={download} className={btn('ghost')}><i className="bi bi-download" />{t('reader.downloadInstead')}</a></>} />
             ) : isPdf ? (
-                <PdfPage key={attempt} docId={docId} page={page} zoom={zoom} hl={hl} onHighlight={setHlFound} onPageCount={setPageCount} onFitScale={onFitScale} onError={setViewError} />
+                <>
+                    <PdfPage key={attempt} docId={docId} page={page} zoom={zoom} hl={hl} onHighlight={setHlFound} onPageCount={setPageCount} onFitScale={onFitScale} onError={setViewError} />
+                    <KeyTermsStrip text={pdfText} courseId={doc.course} />
+                </>
             ) : (
-                <TextPage key={attempt} docId={docId} page={page} label={label} hl={hl} onHighlight={setHlFound} onPageCount={setPageCount} onError={setViewError} />
+                <TextPage key={attempt} docId={docId} courseId={doc.course} page={page} label={label} hl={hl} onHighlight={setHlFound} onPageCount={setPageCount} onError={setViewError} />
             )}
         </div>
     );

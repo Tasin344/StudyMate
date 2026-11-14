@@ -1,0 +1,21 @@
+BIO 101 Revision notes: Limiting factors of photosynthesis
+
+What a limiting factor is
+A limiting factor is the condition that is in shortest supply and therefore sets the rate of photosynthesis. Raising any other condition does not speed the process up until the limiting factor is raised.
+Limiting factors build on the light-dependent reactions and the Calvin cycle: every limiting factor slows down one of the two stages, and the other stage then has to wait.
+
+Light intensity
+Light intensity is the amount of light energy that reaches the leaf in a given time. At low light intensity the light-dependent reactions make little ATP and NADPH, so the Calvin cycle slows down as well.
+
+Carbon dioxide concentration
+Carbon dioxide concentration is the share of carbon dioxide in the air around the leaf, about 0.04% in normal air. When it is low, carbon fixation by RuBisCO is slow, even in bright light.
+
+Temperature
+Temperature is a measure of how fast molecules move. It acts on photosynthesis through its enzymes, such as RuBisCO in the Calvin cycle. Up to about 25 to 35 degrees Celsius a warmer leaf photosynthesises faster; well above that, the enzymes start to denature and the rate falls quickly.
+
+Reading a rate graph
+On a graph of the rate of photosynthesis against light intensity, the curve first rises and then levels off. Where the curve levels off, light intensity is no longer the limiting factor: carbon dioxide concentration or temperature has taken over.
+Greenhouse growers use this: they add carbon dioxide and keep the air warm, so that the extra light from their lamps is not wasted.
+
+Exam tip
+To explain why the Calvin cycle slows down in dim light, start from the light-dependent reactions: no light energy, no ATP and NADPH, no carbon fixation.

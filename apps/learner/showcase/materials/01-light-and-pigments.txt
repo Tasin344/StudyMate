@@ -1,0 +1,25 @@
+# BIO 101 Lecture 1: Light and pigments
+
+## Photosynthesis at a glance
+- Photosynthesis is the process in which plants, algae and some bacteria convert light energy into chemical energy stored in glucose.
+- The overall reaction turns six molecules of carbon dioxide and six molecules of water into one molecule of glucose and six molecules of oxygen.
+- Photosynthesis happens in two linked stages: the light-dependent reactions and the Calvin cycle.
+- Both stages start from the same place: light has to be captured first.
+
+## Light energy
+- Light energy is the energy carried by photons, the small packets of electromagnetic radiation in sunlight.
+- Visible light spans wavelengths from about 400 nm (violet) to 700 nm (red).
+- A photon with a shorter wavelength carries more energy than a photon with a longer wavelength.
+- A leaf can only use the light energy it absorbs; reflected and transmitted light is lost.
+
+## Pigments and chlorophyll
+- A pigment is a molecule that absorbs some wavelengths of light and reflects others.
+- Chlorophyll is the main photosynthetic pigment: it absorbs red and blue light strongly and reflects green light, which is why leaves look green.
+- Chlorophyll uses light energy to lift its electrons to a higher energy level, called an excited state.
+- Carotenoids are accessory pigments that absorb blue-green light, pass the energy on to chlorophyll and protect it from too much light.
+
+## The chloroplast
+- The chloroplast is the organelle in which photosynthesis takes place.
+- Thylakoids are the flattened membrane sacs inside the chloroplast; their membranes hold chlorophyll and the other pigments.
+- A stack of thylakoids is called a granum (plural grana).
+- The stroma is the fluid that surrounds the thylakoids. The Calvin cycle runs in the stroma.

@@ -53,11 +53,13 @@ function ClaimRow({ claim }) {
             </span>
         </>
     );
+    // The link is named by its content (verdict, sentence, source): an aria-label hiding the visible
+    // source would fail WCAG 2.5.3 (label in name); the full sentence goes to the tooltip.
     return (
         <li>
             {href ? (
                 <a href={href} className="flex flex-wrap items-start gap-x-2 gap-y-1 rounded-xl px-2 py-1.5 hover:bg-white/5 focus-visible:bg-white/5 transition"
-                   aria-label={t('selfCheck.openEvidence', { verdict: verdict.label(), sentence, title: evidence.document_title, page: fmtNum(evidence.page_number) })}>
+                   title={t('selfCheck.openEvidence', { verdict: verdict.label(), sentence, title: evidence.document_title, page: fmtNum(evidence.page_number) })}>
                     {body}
                 </a>
             ) : (

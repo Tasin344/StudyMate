@@ -1,10 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { EmptyState, FALLBACK_PREFIX, FIELD, H1, ICON_BTN, ICON_BTN_DANGER, LABEL, LoadingSkeleton, Markdown, Modal, btn, fmtDate, ui } from '../components/ui';
+import { EmptyState, FALLBACK_PREFIX, FIELD, H1, ICON_BTN, ICON_BTN_DANGER, LABEL, LoadingSkeleton, Modal, btn, fmtDate, ui } from '../components/ui';
 import { API, getAll } from '../lib/api';
 import { useMediaQuery } from '../lib/hooks';
 import { QuotaExceededCard, QuotaHint, questionBlock, useAiQuota } from '../components/AiLimits';
-import { fmtNum, getLanguage, t } from '../lib/i18n';
+import { fmtNum, t } from '../lib/i18n';
 import { ModelBadge, StrictToggle, VerificationPanel } from '../tutor/Verification';
+import { GlossaryMarkdown } from '../bilingual/glossary';
+import { AnswerLanguageSelect, HintDepthNote, RetrievalQueryLine, getAnswerLanguage } from '../bilingual/tutor';
+import { VoiceInputButton } from '../bilingual/VoiceInput';
 
 // Answer modes a chat can switch between (ChatSession.answer_style).
 const ANSWER_MODES = [
@@ -14,16 +17,18 @@ const ANSWER_MODES = [
 ];
 
 // ─── AI tutor (shared by the Tutor page and the course tutor panel) ────────────
-// onEvent receives the other events: {done, answer, verifying} and then, when the
-// answer is checked, {verification, strict, answer}.
+// onEvent receives the other events: {retrieval_query} first for a Bangla/Banglish
+// question, {done, answer, verifying} and then, when the answer is checked,
+// {verification, strict, answer}.
 export async function streamAnswer({ sessionId, question, courseId, onToken, onEvent }) {
     const headers = { 'Content-Type': 'application/json' };
     const csrf = API.getCsrf();
     if (csrf) headers['X-CSRFToken'] = csrf;
     const res = await fetch(API.base + '/chats/' + sessionId + '/ask_stream/', {
         method: 'POST', headers, credentials: 'include',
-        // The tutor answers in the interface language (also the profile's preferred_language).
-        body: JSON.stringify({ question, course: courseId, language: getLanguage() }),
+        // 'auto' (default): the tutor answers in the question's language - Bangla or
+        // Banglish -> Bangla; the student can pick English or Bangla instead.
+        body: JSON.stringify({ question, course: courseId, language: getAnswerLanguage() }),
     });
     if (res.status === 401) { API.clearToken(); window.location.hash = '#/login'; return ''; }
     if (!res.ok) {
@@ -67,11 +72,12 @@ export function TypingDots() {
     );
 }
 
-export function ChatMessage({ m, streaming, checking }) {
+export function ChatMessage({ m, streaming, checking, courseId }) {
     if (m.role === 'user') {
         return (
             <div className="flex justify-end item-in">
-                <div className="max-w-[85%] rounded-2xl rounded-br-md px-4 py-2.5 bg-accent/15 border border-accent/25 text-ink text-sm whitespace-pre-wrap break-words">{m.content}</div>
+                <div className="max-w-[85%] rounded-2xl rounded-br-md px-4 py-2.5 bg-accent/15 border border-accent/25 text-ink text-sm whitespace-pre-wrap break-words"
+                     lang={/[\u0980-\u09ff]/.test(m.content || '') ? 'bn' : undefined}>{m.content}</div>
             </div>
         );
     }
@@ -89,10 +95,14 @@ export function ChatMessage({ m, streaming, checking }) {
     const cites = Array.from(byDoc.values()).map(c => ({ ...c, pages: Array.from(c.pages).sort((a, b) => a - b) }));
     const readerHref = (id, page) => `#/read/${id}${page != null ? '?page=' + page : ''}`;
     const flagged = !!(m.metadata && m.metadata.injection_detected);
+    const searched = m.retrieval_query || (m.metadata && m.metadata.retrieval_query);
+    // The answer's own language (not the chips around it); offline answers quote the material as it is.
+    const answerLang = !offline && (m.language === 'bn' || m.language === 'en') ? m.language : undefined;
     return (
         <div className="flex gap-3 item-in">
             <span className="w-8 h-8 shrink-0 rounded-xl bg-violet/15 text-violet flex items-center justify-center" aria-hidden="true"><i className="bi bi-stars" /></span>
             <div className="max-w-[88%] min-w-0 rounded-2xl rounded-tl-md px-4 py-3 bg-white/5 text-sm text-ink leading-relaxed break-words">
+                <RetrievalQueryLine query={searched} />
                 {offline && (
                     <span className="inline-flex items-center gap-1.5 mb-2 mr-1.5 px-2 py-0.5 rounded-md bg-violet/10 text-violet text-[11px] font-medium" title={t('tutor.noAiModelIsConfigured')}>
                         <i className="bi bi-wifi-off" />{t('tutor.offlineModeMatchingPassages')}
@@ -103,9 +113,10 @@ export function ChatMessage({ m, streaming, checking }) {
                         <i className="bi bi-lightbulb" />{t('tutor.hints')}
                     </span>
                 )}
+                {m.answer_style === 'hint' && !streaming && <HintDepthNote hint={m.metadata && m.metadata.hint} />}
                 {!text && streaming && <TypingDots />}
                 {text && streaming && <p className="whitespace-pre-wrap">{text}<span className="stream-caret" aria-hidden="true" /></p>}
-                {text && !streaming && <Markdown text={text} />}
+                {text && !streaming && <div lang={answerLang}><GlossaryMarkdown text={text} courseId={courseId} /></div>}
                 {flagged && !streaming && (
                     <p className="mt-2 flex items-start gap-1.5 text-[11px] text-rose" data-testid="injection-flag">
                         <i className="bi bi-shield-exclamation mt-px" aria-hidden="true" />
@@ -221,6 +232,11 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
                 sessionId, question: q, courseId: courseId || session.course,
                 onToken: (content) => { if (mountedRef.current) setMessages(prev => prev.map(m => (m.id === sid ? { ...m, content } : m))); },
                 onEvent: (evt) => {
+                    if (mountedRef.current && evt.retrieval_query && !evt.answer) {
+                        // "Searched your material for: ..." while the answer streams.
+                        setMessages(prev => prev.map(m => (m.id === sid ? { ...m, retrieval_query: evt.retrieval_query } : m)));
+                        return;
+                    }
                     if (!mountedRef.current || !evt.answer) return;
                     if ('verification' in evt) {
                         // The sentence check (and strict mode's rewrite) of an answer.
@@ -279,7 +295,7 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
                             </div>
                         )}
                     </div>
-                ) : messages.map(m => <ChatMessage key={m.id} m={m} streaming={asking && m.id === streamingId} checking={checkingIds.includes(m.id)} />)}
+                ) : messages.map(m => <ChatMessage key={m.id} m={m} streaming={asking && m.id === streamingId} checking={checkingIds.includes(m.id)} courseId={courseId || (session && session.course)} />)}
             </div>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -298,6 +314,7 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
                     })}
                 </div>
                 <StrictToggle on={strict} onChange={changeStrict} disabled={!sessionId} />
+                <AnswerLanguageSelect disabled={!sessionId} />
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <ModelBadge />
@@ -310,6 +327,7 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
                 <form onSubmit={e => { e.preventDefault(); ask(); }} className="mt-3 flex gap-2">
                     <input value={question} onChange={e => setQuestion(e.target.value)} placeholder={placeholder} aria-label={t('tutor.yourQuestion')}
                            className={FIELD} disabled={!sessionId} />
+                    <VoiceInputButton value={question} onChange={setQuestion} disabled={!sessionId || asking} />
                     <button type="submit" disabled={asking || !question.trim() || !sessionId} aria-label={t('tutor.sendQuestion')} className={btn('primary') + ' px-4'}>
                         {asking ? <span className="spinner" aria-hidden="true" /> : <i className="bi bi-arrow-up" />}
                     </button>

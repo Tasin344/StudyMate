@@ -32,15 +32,15 @@ from django.db import transaction
 logger = logging.getLogger("studymate.ai")
 
 _VERSION_KEY = "bm25:version:{user}:{course}"
-_CORPUS_KEY = "bm25:corpus:{user}:{course}:{version}"
+#: ``v2``: Bengali-aware tokens (NFC, Bengali stop words and endings).
+_CORPUS_KEY = "bm25:corpus:v2:{user}:{course}:{version}"
 
 
 def _tokenize(text: str) -> list[str]:
-    """Tokenise and stem text for BM25."""
-    from .dev_provider import tokenize
-    from .stemmer import stem
+    """Tokenise text for BM25: stemmed English words and normalised Bengali words."""
+    from .language import search_tokens
 
-    return [stem(token) for token in tokenize(text or "") if token]
+    return search_tokens(text or "")
 
 
 def _page_label(file_type: str | None) -> str:
@@ -217,6 +217,7 @@ class BM25Index:
         self._entries: list[dict] = []
         self._token_sets: list[set[str]] = []
         self._bm25: Any = None
+        self._vocabulary: Any = None
         if chunks is not None:
             self.load([_entry_from_chunk(chunk) for chunk in chunks])
 
@@ -225,6 +226,7 @@ class BM25Index:
         self._entries = list(entries)
         self._token_sets = [set(entry["tokens"]) for entry in self._entries]
         self._bm25 = None
+        self._vocabulary = None
         corpus = [entry["tokens"] for entry in self._entries]
         if any(corpus):
             from rank_bm25 import BM25Okapi
@@ -234,6 +236,21 @@ class BM25Index:
 
     def __len__(self) -> int:
         return len(self._entries)
+
+    @property
+    def vocabulary(self):
+        """The English words of the corpus (a :class:`~.language.Vocabulary`).
+
+        The query translator matches Bengali loanwords and Banglish endings
+        against it.  Built on first use and kept with the index.
+        """
+        if self._vocabulary is None:
+            from .language import Vocabulary, words
+
+            self._vocabulary = Vocabulary(
+                {word for entry in self._entries for word in words(entry["text"]) if word.isascii() and word.isalpha()}
+            )
+        return self._vocabulary
 
     def search(
         self,

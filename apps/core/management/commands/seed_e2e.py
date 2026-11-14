@@ -16,9 +16,16 @@ three-page PDF, both processed through the normal pipeline
 (:func:`apps.documents.queue.enqueue_processing`), so the reader, the tutor
 and quiz generation have material from the first test on.
 
+``e2e_showcase`` gets the showcase course of the live demo ("BIO 101 -
+Photosynthesis": slide PDFs, notes, a Bangla handout, the concept map and a
+ten-day study history; :mod:`apps.learner.showcase.seed`), rebuilt on every
+run so ``e2e/contribution.spec.js`` always starts from the same history.
+``e2e_showcase_quiz`` gets a second copy: the journeys take its demo quiz,
+which moves its mastery, so the map they check on ``e2e_showcase`` stays put.
+
 Running the command again is safe: accounts are updated in place, the
 course and documents are reused, and only documents that are not ready are
-queued again.
+queued again (the showcase course is rebuilt).
 """
 
 from __future__ import annotations
@@ -44,6 +51,8 @@ ACCOUNTS = {
     "e2e_student": ("Stella Student", False),
     "e2e_staff": ("Stan Staff", True),
     "e2e_friend": ("Frida Friend", False),
+    "e2e_showcase": ("Shapla Showcase", False),
+    "e2e_showcase_quiz": ("Quinn Quiz", False),
 }
 
 COURSE_CODE = "E2E101"
@@ -115,6 +124,8 @@ class Command(BaseCommand):
             self._ensure_course(users["e2e_student"])
         else:
             self._ensure_material(users["e2e_student"])
+            self._ensure_showcase(users["e2e_showcase"])
+            self._ensure_showcase(users["e2e_showcase_quiz"])
         self.stdout.write(self.style.SUCCESS(
             f"End-to-end accounts ready: {', '.join(ACCOUNTS)} (password from E2E_PASSWORD)."
         ))
@@ -145,6 +156,12 @@ class Command(BaseCommand):
         return user
 
     # -- study material ---------------------------------------------------
+
+    def _ensure_showcase(self, user):
+        from apps.learner.showcase.seed import seed
+
+        result = seed(user, reset=True, log=self.stdout.write)
+        self.stdout.write(f"Showcase course for {user.username}: {result.concepts} concepts, {result.edges} edges.")
 
     def _ensure_course(self, user):
         course, _ = Course.objects.get_or_create(

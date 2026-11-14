@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import tempfile
+import unicodedata
 from dataclasses import dataclass, field
 
 from django.conf import settings
@@ -356,7 +357,10 @@ class DocumentIndexer:
         # document with blank pages still has to report them: counting only
         # the pages with text made a 10-page PDF with 3 blank pages claim
         # to have 7 pages while its citations pointed at page 9.
-        pages = [(number, text) for number, text in extracted if text and text.strip()]
+        # NFC: Bengali has several code point sequences for the same letter
+        # (precomposed য় or য + nukta); stored text is normalised so a word
+        # typed on any keyboard matches it.
+        pages = [(number, unicodedata.normalize("NFC", text)) for number, text in extracted if text and text.strip()]
 
         if not pages:
             raise ExtractionError("No readable text was found in this document.")

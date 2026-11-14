@@ -88,6 +88,8 @@ html[lang="bn"] [class*="tracking-"] { letter-spacing: 0; }
 .light .bg-white\/10 { background-color: rgba(0, 0, 0, 0.06); }
 .light .hover\:bg-white\/5:hover { background-color: rgba(0, 0, 0, 0.04); }
 .light .hover\:bg-white\/10:hover { background-color: rgba(0, 0, 0, 0.06); }
+/* Without this, hovered "hover:text-ink" text turns the dark theme's #fafafa: invisible on white. */
+.light .hover\:text-ink:hover { color: #18181b; }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
     .mesh-bg::before, .mesh-bg::after { animation: none !important; }

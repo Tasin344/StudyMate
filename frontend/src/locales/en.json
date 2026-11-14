@@ -1581,5 +1581,20 @@
       "startQuiz": "Start the quiz",
       "preparing": "Preparing your session… if new questions are needed, generating them can take a minute."
     }
+  },
+  "bilingual": {
+    "noBanglaYet": "Bangla explanation not written yet: English definition shown.",
+    "keyTermsOnThisPage": "Key terms on this page",
+    "voiceInput": "Voice input",
+    "voiceInputHint": "Dictate your question (it is not sent until you press send)",
+    "listening": "Listening…",
+    "voiceFailed": "Voice input did not work. Please type your question.",
+    "micBlocked": "Microphone access is blocked. Allow it in the browser to dictate.",
+    "answerLanguage": "Answer language",
+    "answerLanguageHint": "Auto answers in the language of your question: Bangla or Banglish gets a Bangla answer.",
+    "answerAuto": "Auto",
+    "searchedFor": "Searched your material for: {query}",
+    "hintGentle": "Smaller steps: your mastery of {concept} is {pct}",
+    "hintNudge": "Brief nudge: you know {concept} well ({pct})"
   }
 }

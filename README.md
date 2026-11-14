@@ -12,6 +12,35 @@ and Technology.
 
 ---
 
+## What makes StudyMate different
+
+Every common study feature - a chat tutor over your files, quizzes,
+flashcards with spaced repetition - also exists in NotebookLM, Quizlet, Anki
+or ChatGPT. Three parts of StudyMate exist in none of them:
+
+| | What the student sees | How it works | Measured (no language model) |
+|---|---|---|---|
+| **1. "Why am I getting this wrong?"** | A concept map of *their own* material, coloured by mastery, that updates as they answer. After failing the Calvin-cycle questions: *"They build on Light-dependent reactions, where your mastery is 30%. Fix that first"* - with a one-click 5-minute repair session. | Concepts and prerequisite links extracted from the uploaded documents; Bayesian Knowledge Tracing per concept with evidence propagated to prerequisites; root causes ranked over the map (`apps/learner`). | Names the true weak prerequisite first for 48% of simulated students and in the top 3 for 87% (best baseline without the map: 28% top-1); next-answer AUC 0.70 vs 0.55 for SM-2 spaced repetition. |
+| **2. A tutor that checks itself** | Every sentence of an answer gets a chip - Supported, Partly supported, Not in your material - plus a grounding score; clicking a sentence opens the PDF with the evidence highlighted. Strict mode keeps only what the material supports. | After the answer streams, each sentence is matched to evidence sentences (BM25 + embeddings) and judged by the model or a deterministic fallback (`apps/ai_engine/verification.py`). | Offline judge: precision 0.71 / recall 0.70 for unbacked sentences; strict mode lifts faithfulness from 57% to 81% (48 labelled answers, 182 sentences). |
+| **3. Ask in Bangla or Banglish** | *"photosynthesis e chlorophyll er kaj ki?"* finds the English slides and shows *"Searched your material for: photosynthesis chlorophyll role function"*; answers can be in Bangla with the English terms in brackets; key terms show a Bangla explanation on hover. | Language detection, query translation (model or offline lexicon + course glossary), fused retrieval of original and translated queries, Bengali-aware search (`apps/ai_engine/language.py`). | Bangla-script questions over English material: MRR 0.18 without translation -> 0.69 with the offline translation (52 questions; English upper bound 0.91). |
+
+All three keep working without a language model: the AI provider is
+configurable - **Google Gemini** (the default when `GEMINI_API_KEY` is set;
+Flash models on the free tier, Pro with billing) or **OpenRouter free models**
+(`OPENROUTER_API_KEY`) - with a local **offline mode**: forced with
+`AI_PROVIDER=local`, and used automatically when a model call fails
+(`AI_FALLBACK_ENABLED`, on by default in development). The numbers above were
+measured in offline mode;
+the rows that need a model are pending in the evaluation chapter.
+
+- Evaluation chapter (research questions, method, results, threats to
+  validity): [docs/evaluation/README.md](docs/evaluation/README.md)
+- 7-minute live demo with a seeded course (`manage.py seed_showcase`):
+  [docs/demo-script.md](docs/demo-script.md)
+- How the parts fit together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-three-contributions)
+
+---
+
 ## Table of contents
 
 1. [What it does](#what-it-does)

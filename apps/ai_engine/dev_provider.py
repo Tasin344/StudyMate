@@ -27,6 +27,8 @@ import re
 import unicodedata
 from typing import Sequence
 
+from .language import BANGLISH_STOP, detect_language
+
 logger = logging.getLogger("studymate.ai")
 
 #: Dimensionality of the hashing embedding vectors.
@@ -256,8 +258,11 @@ def extractive_hint(question: str, contexts: list[dict], max_hints: int = 3) -> 
         )
         hints.append(f"- Re-read {where}, the part that begins “{teaser}” [{index}]")
 
-    topic_words = [token for token in tokenize(question) if len(token) > 3][:3]
-    topic = " ".join(topic_words) or "this idea"
+    topic_words = [token for token in tokenize(question) if len(token) > 3]
+    if not detect_language(question).is_english:
+        # A Banglish question's function words ("keno", "lage") are not its topic.
+        topic_words = [token for token in topic_words if token not in BANGLISH_STOP]
+    topic = " ".join(topic_words[:3]) or "this idea"
     first = ranked[0][0]
     questions = [
         f"1. In your own words, what does the material say about “{topic}”? [{first}]",

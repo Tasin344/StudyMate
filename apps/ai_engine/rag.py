@@ -21,6 +21,7 @@ from django.conf import settings
 
 from .exceptions import AIEngineError
 from .gemini_client import GeminiClient
+from .language import Lexicon, QueryUnderstanding, detect_language, normalize_text, understand_query
 from .prompts import (
     build_context_block,
     build_tutor_prompt,
@@ -53,6 +54,30 @@ class SearchResult:
     query_embedding: list[float] = field(default_factory=list)
     latency_ms: int = 0
     threshold: float = 0.55
+    #: The question's language and the English query it was searched with.
+    understanding: QueryUnderstanding | None = None
+
+    @property
+    def retrieval_query(self) -> str:
+        """The English query the material was searched with ("" for English questions)."""
+        return self.understanding.translated if self.understanding else ""
+
+    @property
+    def prompt_query(self) -> str:
+        """The English query to show the model next to a Bengali-script question.
+
+        A Banglish question already carries the English terms, so it needs none.
+        """
+        if self.understanding is None or self.understanding.language not in ("bn", "mixed"):
+            return ""
+        return self.understanding.translated
+
+    @property
+    def query_info(self) -> dict:
+        """``{text, language, method}`` for the client and the stored trace."""
+        if self.understanding is None:
+            return {"text": "", "language": "en", "method": "none"}
+        return self.understanding.as_dict()
 
     @property
     def is_confident(self) -> bool:
@@ -91,6 +116,8 @@ class TutorAnswer:
     safety: dict = field(default_factory=dict)
     prompt_version: str = "v1"
     retrieval_trace: dict = field(default_factory=dict)
+    #: ``{text, language, method}``: the English query a Bangla/Banglish question was searched with.
+    retrieval_query: dict = field(default_factory=dict)
 
     @property
     def is_not_found(self) -> bool:
@@ -104,9 +131,12 @@ class RAGService:
         self,
         client: GeminiClient | None = None,
         store: VectorStore | None = None,
+        bm25=None,
     ):
         self.client = client or GeminiClient()
         self.store = store or VectorStore()
+        #: A lexical index to use instead of the course's own (the evaluation's).
+        self.bm25 = bm25
 
     @property
     def embeds_locally(self) -> bool:
@@ -130,6 +160,48 @@ class RAGService:
         return settings.RAG_SIMILARITY_THRESHOLD
 
     # -- retrieval ------------------------------------------------------
+    def lexical_index(self, user_id, course_id):
+        """The BM25 index of the scope, or ``None`` when it cannot be built.
+
+        Any failure (missing index, DB error, ...) means vector-only search,
+        so retrieval never breaks because of BM25.
+        """
+        if self.bm25 is not None:
+            return self.bm25
+        try:
+            from .retrieval import get_bm25_index
+
+            return get_bm25_index(user_id, course_id)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Hybrid retrieval failed, using vector-only: %s", exc)
+            return None
+
+    def understand(self, question: str, *, course_id=None, index=None, use_llm: bool | None = None) -> QueryUnderstanding:
+        """Detect the question's language and, if it is not English, translate it for search.
+
+        The fallback translator gets the course glossary and the material's
+        English vocabulary; English questions skip all of that.
+        """
+        if detect_language(question).is_english:
+            return understand_query(question)
+        glossary: dict = {}
+        if course_id:
+            try:
+                from apps.learner.glossary import translation_map
+
+                glossary = translation_map(course_id)
+            except Exception as exc:  # noqa: BLE001 - the glossary only helps
+                logger.warning("Could not read the course glossary: %s", exc)
+        vocabulary = None
+        if index is not None:
+            try:
+                vocabulary = index.vocabulary
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Could not read the course vocabulary: %s", exc)
+        return understand_query(
+            question, client=self.client, lexicon=Lexicon(glossary=glossary, vocabulary=vocabulary), use_llm=use_llm,
+        )
+
     def search(
         self,
         question: str,
@@ -138,69 +210,70 @@ class RAGService:
         course_id: str,
         top_k: int | None = None,
         document_ids: list[str] | None = None,
+        translate: bool = True,
+        understanding: QueryUnderstanding | None = None,
     ) -> SearchResult:
         """Retrieve the passages most similar to a question.
 
         The search is always scoped to ``user_id`` and ``course_id``; this is
         the enforcement point for per-user and per-course data isolation.
+
+        A Bangla or Banglish question is searched twice - as asked and as
+        translated into English (see :meth:`understand`) - and the dense and
+        lexical lists of both are fused with reciprocal-rank fusion.  Pass
+        ``understanding`` to fix the queries (the evaluation does), or
+        ``translate=False`` to search the question as it is.
         """
         started = time.perf_counter()
-        question = (question or "").strip()
+        question = normalize_text(question or "").strip()
         if not question:
             return SearchResult()
 
-        embedding = self.client.embed_query(question)
         top_k = top_k or settings.RAG_TOP_K
+        candidates = max(top_k, top_k * 2)
+        scope_course = str(course_id) if course_id else None
 
-        # Dense (vector) retrieval.  ``top_similarity`` is deliberately kept
-        # as a *dense* score (see the RRF caveat): the fusion step below
-        # only reorders passages, it never becomes the refusal gate.
-        dense_hits = self.store.query(
-            embedding=embedding,
-            user_id=str(user_id),
-            course_id=str(course_id) if course_id else None,
-            document_ids=document_ids,
-            top_k=max(top_k, top_k * 2),
-            # The fallback provider's vectors are lexical, so the score is
-            # computed from the query text rather than the vector.
-            query_text=question if self.embeds_locally else None,
-        )
-        top = max((chunk.similarity for chunk in dense_hits), default=0.0)
+        index = self.lexical_index(user_id, course_id)
 
-        # Lexical (BM25) retrieval, fused with the dense list via RRF.
-        # Any failure here (missing index, DB error, ...) falls back to
-        # vector-only so retrieval never breaks because of BM25.
-        chunks = dense_hits
-        try:
-            from .retrieval import get_bm25_index, rrf_fuse
+        if understanding is None and translate:
+            understanding = self.understand(question, course_id=course_id, index=index)
+        queries = understanding.queries if understanding is not None else [question]
 
-            lexical_hits = get_bm25_index(user_id, course_id).search(
-                question,
+        dense_lists: list[list] = []
+        lexical_lists: list[list] = []
+        embedding: list[float] = []
+        for position, query in enumerate(queries):
+            vector = self.client.embed_query(query)
+            if position == 0:
+                embedding = vector
+            # ``top_similarity`` is deliberately kept as a *dense* score (see
+            # the RRF caveat): fusion only reorders passages, it never
+            # becomes the refusal gate.
+            dense_lists.append(self.store.query(
+                embedding=vector,
                 user_id=str(user_id),
-                course_id=str(course_id) if course_id else None,
-                top_k=max(top_k, top_k * 2),
-            )
-            if lexical_hits:
-                chunks = rrf_fuse(
-                    dense_hits,
-                    lexical_hits,
-                    k=60,
-                    top_k=top_k,
-                ) or dense_hits
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("Hybrid retrieval failed, using vector-only: %s", exc)
-            chunks = dense_hits[:top_k]
+                course_id=scope_course,
+                document_ids=document_ids,
+                top_k=candidates,
+                # The fallback provider's vectors are lexical, so the score is
+                # computed from the query text rather than the vector.
+                query_text=query if self.embeds_locally else None,
+            ))
+            lexical: list = []
+            if index is not None:
+                try:
+                    lexical = index.search(query, user_id=str(user_id), course_id=scope_course, top_k=candidates)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("Hybrid retrieval failed, using vector-only: %s", exc)
+            lexical_lists.append(lexical)
 
-        if not chunks:
-            chunks = dense_hits[:top_k]
-        else:
-            chunks = list(chunks)[:top_k]
-
+        top = max((chunk.similarity for hits in dense_lists for chunk in hits), default=0.0)
+        chunks = self._fuse(dense_lists, lexical_lists, top_k)
         elapsed = int((time.perf_counter() - started) * 1000)
 
         logger.info(
-            "RAG search user=%s course=%s chunks=%d top=%.3f in %dms",
-            user_id, course_id, len(chunks), top, elapsed,
+            "RAG search user=%s course=%s queries=%d chunks=%d top=%.3f in %dms",
+            user_id, course_id, len(queries), len(chunks), top, elapsed,
         )
 
         return SearchResult(
@@ -209,7 +282,27 @@ class RAGService:
             query_embedding=embedding,
             latency_ms=elapsed,
             threshold=self.threshold,
+            understanding=understanding,
         )
+
+    @staticmethod
+    def _fuse(dense_lists: list[list], lexical_lists: list[list], top_k: int) -> list:
+        """Dense and lexical lists of every query, fused into the top ``top_k``."""
+        from .fusion import rrf_fuse, rrf_fuse_many
+
+        dense = dense_lists[0]
+        try:
+            if len(dense_lists) == 1:
+                fused = rrf_fuse(dense, lexical_lists[0], k=60, top_k=top_k) if lexical_lists[0] else []
+            else:
+                # A dense hit that shares nothing with its query (a zero score
+                # from the lexical embedder) is noise, not a candidate.
+                cleaned = [[c for c in hits if c.similarity > 0] for hits in dense_lists]
+                fused = rrf_fuse_many(cleaned + lexical_lists, k=60, top_k=top_k, dense_lists=len(cleaned))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Hybrid retrieval failed, using vector-only: %s", exc)
+            fused = []
+        return list(fused or dense)[:top_k]
 
     # -- answering ------------------------------------------------------
     def answer_question(
@@ -222,8 +315,13 @@ class RAGService:
         language: str = "en",
         top_k: int | None = None,
         document_ids: list[str] | None = None,
+        hint_depth: dict | None = None,
+        understanding: QueryUnderstanding | None = None,
     ) -> TutorAnswer:
         """Answer a question strictly from the student's material.
+
+        ``hint_depth`` (from :func:`apps.learner.hinting.hint_plan`) adapts
+        hint mode to the student's mastery.
 
         Returns a :class:`TutorAnswer` whose ``status`` is one of
         ``grounded``, ``not_found`` or ``error``.
@@ -246,6 +344,7 @@ class RAGService:
                 course_id=course_id,
                 top_k=top_k,
                 document_ids=document_ids,
+                understanding=understanding,
             )
         except AIEngineError as exc:
             logger.exception("Retrieval failed")
@@ -277,15 +376,16 @@ class RAGService:
                 safety=safety,
                 prompt_version=PROMPT_VERSION,
                 retrieval_trace=_build_trace(search, started),
+                retrieval_query=search.query_info,
             )
 
         # --- grounded answer -------------------------------------------
         # The delimiters carry a per-request nonce, so a document cannot
         # close the protected block and slip instructions outside it.
         nonce = new_nonce()
-        system_prompt = build_tutor_system_prompt(answer_style, language, nonce=nonce)
+        system_prompt = build_tutor_system_prompt(answer_style, language, nonce=nonce, hint_depth=hint_depth)
         prompt = build_tutor_prompt(
-            question, search.contexts, NOT_FOUND_MARKER, nonce=nonce
+            question, search.contexts, NOT_FOUND_MARKER, nonce=nonce, search_query=search.prompt_query,
         )
 
         try:
@@ -328,6 +428,7 @@ class RAGService:
                 safety=safety,
                 prompt_version=PROMPT_VERSION,
                 retrieval_trace=_build_trace(search, started),
+                retrieval_query=search.query_info,
             )
 
         return TutorAnswer(
@@ -343,6 +444,7 @@ class RAGService:
             safety=safety,
             prompt_version=PROMPT_VERSION,
             retrieval_trace=_build_trace(search, started),
+            retrieval_query=search.query_info,
         )
 
     # -- web fallback ---------------------------------------------------
@@ -459,6 +561,7 @@ def _build_trace(search: "SearchResult", started: float) -> dict:
         "top_similarity": search.top_similarity,
         "threshold": search.threshold,
         "latency_ms": search.latency_ms,
+        "query": search.query_info,
         "num_candidates": len(search.chunks),
         "candidates": [
             {

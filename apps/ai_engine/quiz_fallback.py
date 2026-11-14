@@ -21,6 +21,13 @@ would:
    * short answer asks to explain a term, with its defining sentence as the
      model answer and the sentence's clauses as the rubric.
 
+Bengali-script sentences are set aside by the English writer and written by
+:class:`_BengaliWriter`: its key terms are the terms the material defines
+("X হলো ...", "... তাকে X বলে") or glosses in English ("ক্লোরোফিল
+(chlorophyll)"), true/false swaps one of them for another, short answers ask
+to explain a defined term and multiple choice blanks a term when the
+material has four of them.
+
 Every choice is ordered by explicit keys and stable digests (never
 ``hash()``, which is salted per process), so the same material always gives
 the same quiz.
@@ -600,6 +607,8 @@ class _Material:
                     key = _flat(piece).casefold()
                     if not key or key in self._seen or _URL_RE.search(piece) or _looks_like_code(piece):
                         continue
+                    if _mostly_bengali(piece):
+                        continue  # written by _BengaliWriter
                     self._seen.add(key)
                     self._observe(unit_index, kind, _flat(piece), context)
                     unit_index += 1
@@ -1015,6 +1024,262 @@ class _QuizWriter:
         return questions
 
 
+# --------------------------------------------------------------------------
+# Bengali-script material
+# --------------------------------------------------------------------------
+
+_BENGALI_WORD_RE = re.compile(r"[\u0980-\u09FFA-Za-z0-9]+")
+#: "X হলো ..." - the material defines X.
+_BN_DEFINES_RE = re.compile(r"^(?P<term>\S+(?:\s+\S+){0,2}?)\s+(?:হলো|হল|হচ্ছে|হলো\s+একটি)\s+\S")
+#: "... তাকে X বলে" / "... কে X বলা হয়" - the material names X.
+_BN_NAMES_RE = re.compile(r"(?:তাকে|কে)\s+(?P<term>\S+(?:\s+\S+)?)\s+(?:বলে|বলা\s+হয়)\s*[।.!]?$")
+#: "ক্লোরোফিল (chlorophyll)" - a Bangla term glossed in English.
+_BN_GLOSSED_RE = re.compile(r"(?P<term>[\u0980-\u09FF]+)\s*\((?P<english>[A-Za-z][A-Za-z0-9 \-]{0,40})\)")
+_BN_RUBRIC_SPLIT_RE = re.compile(r"\s*[,;:]\s*|\s+(?:এবং|কিন্তু|যেখানে|যা|ফলে|কারণ|তাই|অথবা)\s+")
+
+
+def _mostly_bengali(text: str) -> bool:
+    bengali = sum(1 for char in text if "\u0980" <= char <= "\u09ff")
+    latin = sum(1 for char in text if char.isascii() and char.isalpha())
+    return bengali > latin
+
+
+def _bn_base(word: str) -> str:
+    from .language import normalize_text, strip_bengali_suffix
+
+    return strip_bengali_suffix(normalize_text(word).lower())
+
+
+@dataclass
+class _BnTerm:
+    display: str
+    bases: tuple[str, ...]
+    defined: bool
+    order: int
+
+
+@dataclass
+class _BnSentence:
+    text: str
+    context: dict
+    order: int
+    words: list[tuple[str, int, int]]
+    term: _BnTerm | None = None
+
+    def where(self) -> str:
+        context = self.context
+        return (
+            f"{context.get('document_title') or 'উপকরণ'} "
+            f"({context.get('page_label') or 'Page'} {context.get('page_number', 1)})"
+        )
+
+    def find(self, term: _BnTerm) -> tuple[int, int] | None:
+        """Where ``term`` stands in the sentence: (start, end of its base form), endings excluded."""
+        size = len(term.bases)
+        for index in range(len(self.words) - size + 1):
+            window = self.words[index:index + size]
+            if all(_bn_base(word) == base for (word, _s, _e), base in zip(window, term.bases)):
+                last_word, last_start, _end = window[-1]
+                return window[0][1], last_start + len(term.bases[-1]) if last_word.startswith(term.bases[-1]) else window[-1][2]
+        return None
+
+
+def _is_bn_quiz_sentence(sentence: str) -> bool:
+    words = sentence.split()
+    return (
+        5 <= len(words) <= MAX_SENTENCE_WORDS
+        and sentence.rstrip("\"'”’) ").endswith(("।", ".", "!"))
+        and "?" not in sentence
+        and not _URL_RE.search(sentence)
+        and not _looks_like_code(sentence)
+        and _mostly_bengali(sentence)
+    )
+
+
+def _bn_term(sentence: str, order: int) -> _BnTerm | None:
+    """The key term a sentence defines, names or glosses (``None`` when it has none)."""
+    from .language import BENGALI_STOP
+
+    for pattern, defined in ((_BN_DEFINES_RE, True), (_BN_NAMES_RE, True), (_BN_GLOSSED_RE, False)):
+        match = pattern.search(sentence)
+        if not match:
+            continue
+        display = match.group("term").strip(" ,;:\"'“”‘’")
+        bases = tuple(_bn_base(word) for word in display.split())
+        if bases and all(base and base not in BENGALI_STOP for base in bases) and _mostly_bengali(display):
+            return _BnTerm(display=display, bases=bases, defined=defined, order=order)
+    return None
+
+
+class _BengaliWriter:
+    """True/false, short-answer and cloze questions from Bengali-script sentences."""
+
+    def __init__(self, contexts: list[dict]):
+        self.sentences: list[_BnSentence] = []
+        seen: set[str] = set()
+        for context in contexts or []:
+            for kind, text in _passage_units(str(context.get("text") or "")):
+                if kind == "heading":
+                    continue
+                for piece in _split_sentences(text):
+                    piece = _flat(piece)
+                    if piece in seen or not _is_bn_quiz_sentence(piece):
+                        continue
+                    seen.add(piece)
+                    words = [(m.group(0), m.start(), m.end()) for m in _BENGALI_WORD_RE.finditer(piece)]
+                    sentence = _BnSentence(piece, context, len(self.sentences), words)
+                    sentence.term = _bn_term(piece, sentence.order)
+                    self.sentences.append(sentence)
+        terms: dict[tuple[str, ...], _BnTerm] = {}
+        for sentence in self.sentences:
+            if sentence.term is not None:
+                terms.setdefault(sentence.term.bases, sentence.term)
+        self.terms = sorted(terms.values(), key=lambda term: term.order)
+        self.used: set[int] = set()
+
+    def _others(self, sentence: _BnSentence, term: _BnTerm) -> list[_BnTerm]:
+        """Other key terms that the sentence does not mention, most similar first."""
+        pool = [other for other in self.terms if other.bases != term.bases and sentence.find(other) is None]
+        pool.sort(key=lambda other: (
+            other.defined != term.defined,
+            abs(len(other.display) - len(term.display)),
+            _digest(sentence.text, other.display),
+        ))
+        return pool
+
+    @staticmethod
+    def _base(sentence: _BnSentence, topic: str) -> dict:
+        return {
+            "topic": (topic or sentence.context.get("document_title") or "General")[:60],
+            "difficulty": "medium",
+            "source_page": int(sentence.context.get("page_number") or 1),
+        }
+
+    def _free(self, *, with_term: bool = False) -> list[_BnSentence]:
+        return [s for s in self.sentences if s.order not in self.used and (s.term is not None or not with_term)]
+
+    def short_answers(self, count: int) -> list[dict]:
+        questions = []
+        ranked = sorted(self._free(with_term=True), key=lambda s: (not s.term.defined, s.order))
+        asked: set[tuple[str, ...]] = set()
+        for sentence in ranked:
+            if len(questions) == count:
+                break
+            term = sentence.term
+            if term.bases in asked:
+                continue
+            asked.add(term.bases)
+            self.used.add(sentence.order)
+            stem = (
+                f"{term.display} কী? নিজের ভাষায় ব্যাখ্যা করো।"
+                if term.defined else f"উপকরণ অনুযায়ী {term.display} সম্পর্কে কী বলা হয়েছে?"
+            )
+            questions.append({
+                **self._base(sentence, term.display),
+                "question": stem,
+                "question_type": "short_answer",
+                "options": [],
+                "correct_index": 0,
+                "answer_text": sentence.text,
+                "rubric": _bn_rubric(sentence.text),
+                "explanation": f"নমুনা উত্তর, {sentence.where()}: “{sentence.text}”",
+            })
+        return questions
+
+    def multiple_choice(self, count: int) -> list[dict]:
+        questions = []
+        if len(self.terms) < 4:
+            return questions
+        for sentence in self._free(with_term=True):
+            if len(questions) == count:
+                break
+            span = sentence.find(sentence.term)
+            others = self._others(sentence, sentence.term)[:3]
+            if span is None or len(others) < 3:
+                continue
+            answer = sentence.text[span[0]:span[1]]
+            options = [answer] + [other.display for other in others]
+            if len(set(options)) < 4:
+                continue
+            self.used.add(sentence.order)
+            questions.append({
+                **self._base(sentence, sentence.term.display),
+                "question": _fit(sentence.text[:span[0]] + BLANK + sentence.text[span[1]:], span[0], span[0] + len(BLANK)),
+                "question_type": "mcq",
+                "options": options,
+                "correct_index": 0,
+                "explanation": f"“{answer}” বাক্যটি সম্পূর্ণ করে। {sentence.where()}: “{sentence.text}”",
+            })
+        _QuizWriter._place_answers([(q["source_page"], q) for q in questions])
+        return questions
+
+    def true_false(self, count: int) -> list[dict]:
+        questions = []
+        wanted_false = count // 2
+        for sentence in self._free(with_term=True):
+            if sum(1 for q in questions if q["correct_index"] == 1) == wanted_false:
+                break
+            span = sentence.find(sentence.term)
+            others = self._others(sentence, sentence.term)
+            if span is None or not others:
+                continue
+            original = sentence.text[span[0]:span[1]]
+            replacement = others[0].display
+            altered = sentence.text[:span[0]] + replacement + sentence.text[span[1]:]
+            self.used.add(sentence.order)
+            questions.append({
+                **self._base(sentence, sentence.term.display),
+                "question": _fit(altered),
+                "question_type": "true_false",
+                "options": ["True", "False"],
+                "correct_index": 1,
+                "explanation": (
+                    f"মিথ্যা। বাক্যটিতে উপকরণের “{original}”-এর জায়গায় “{replacement}” বসানো হয়েছে। "
+                    f"{sentence.where()}: “{sentence.text}”"
+                ),
+            })
+        for sentence in self._free():
+            if len(questions) == count:
+                break
+            self.used.add(sentence.order)
+            questions.append({
+                **self._base(sentence, sentence.term.display if sentence.term else ""),
+                "question": _fit(sentence.text),
+                "question_type": "true_false",
+                "options": ["True", "False"],
+                "correct_index": 0,
+                "explanation": f"সত্য। {sentence.where()}: “{sentence.text}”",
+            })
+        return questions
+
+    def write(self, mcq: int, true_false: int, short_answer: int) -> list[dict]:
+        shorts = self.short_answers(short_answer)
+        choices = self.multiple_choice(mcq)
+        # Without four key terms there is no honest cloze: those slots become statements.
+        statements = self.true_false(true_false + mcq - len(choices))
+        return choices + statements + shorts
+
+
+def _bn_rubric(sentence: str) -> list[str]:
+    """Two or three key points: the sentence's clauses, or its two halves."""
+    from .language import search_tokens
+
+    body = sentence.rstrip("।.!\"'”’) ").strip()
+    points = [" ".join(part.split()).strip(" -–—") for part in _BN_RUBRIC_SPLIT_RE.split(body)]
+    points = [point for point in points if len(search_tokens(point)) >= 2]
+    if len(points) >= 2:
+        return points[:3]
+    words = body.split()
+    middle = max(1, len(words) // 2)
+    return [" ".join(words[:middle]), " ".join(words[middle:])]
+
+
+def _split_count(count: int, share: float) -> tuple[int, int]:
+    """``count`` split into (English, Bengali) by the Bengali share of the material."""
+    bengali = int(round(count * share))
+    return count - bengali, bengali
+
+
 def build_quiz(contexts: list[dict], count: int = 10, mix: dict | None = None) -> dict:
     """Write up to ``count`` questions from the passages, in the requested mix.
 
@@ -1028,11 +1293,23 @@ def build_quiz(contexts: list[dict], count: int = 10, mix: dict | None = None) -
     Returns:
         ``{"questions": [...]}`` in the ``QuizOutput`` schema.  With little
         material there are fewer questions (multiple choice shrinks first),
-        never padded with junk.
+        never padded with junk.  Bengali-script sentences are written by
+        :class:`_BengaliWriter`, in proportion to their share of the material.
     """
     material = _Material(contexts)
-    total = max(0, min(int(count), len(material.sentences)))
+    bengali = _BengaliWriter(contexts)
+    available = len(material.sentences) + len(bengali.sentences)
+    total = max(0, min(int(count), available))
     short_answer = min(int((mix or {}).get("short_answer", 0)), total)
     true_false = min(int((mix or {}).get("true_false", 0)), total - short_answer)
-    writer = _QuizWriter(material)
-    return {"questions": writer.write(total - short_answer - true_false, true_false, short_answer)}
+    mcq = total - short_answer - true_false
+    if not bengali.sentences:
+        return {"questions": _QuizWriter(material).write(mcq, true_false, short_answer)}
+    share = len(bengali.sentences) / available
+    (mcq_en, mcq_bn), (tf_en, tf_bn), (sa_en, sa_bn) = (
+        _split_count(n, share) for n in (mcq, true_false, short_answer)
+    )
+    english = _QuizWriter(material).write(mcq_en, tf_en, sa_en) if material.sentences else []
+    written = english + bengali.write(mcq_bn, tf_bn, sa_bn)
+    order = {"mcq": 0, "true_false": 1, "short_answer": 2}
+    return {"questions": sorted(written, key=lambda q: order.get(q["question_type"], 3))}

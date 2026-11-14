@@ -10,7 +10,7 @@ import { STATE, api, expect, generateQuiz, listOf, seededCourse, test, useTheme 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 const BLOCKING = new Set(['serious', 'critical']);
 
-// [name, hash or resolver, session]
+// [name, hash or resolver, session, prepare?]  (resolvers get the seeded ids of their session)
 const ROUTES = [
     ['dashboard', '#/', 'student'],
     ['courses', '#/courses', 'student'],
@@ -30,6 +30,12 @@ const ROUTES = [
     ['groups', '#/groups', 'student'],
     ['analytics', '#/analytics', 'student'],
     ['profile', '#/profile', 'student'],
+    // The contributions, on the showcase course (e2e_showcase, `manage.py seed_e2e`).
+    ['concept-map', ids => `#/knowledge-map?course=${ids.course}`, 'showcase'],
+    ['concept-list', ids => `#/knowledge-map?course=${ids.course}`, 'showcase', showListView],
+    ['concept-detail', ids => `#/knowledge-map?course=${ids.course}&concept=${ids.root}`, 'showcase'],
+    ['repair', ids => `#/repair/${ids.root}`, 'showcase'],
+    ['tutor-verified', '#/chat', 'showcase', openSeededChat],
     ['admin', '#/admin', 'staff'],
     ['login', '#/login', null],
     ['register', '#/register', null],
@@ -38,17 +44,45 @@ const ROUTES = [
     ['terms', '#/terms', null],
 ];
 
-let idsPromise = null;
-async function routeIds(page) {
-    if (!idsPromise) {
-        idsPromise = (async () => {
+const idsPromises = {};
+async function routeIds(page, session) {
+    if (!idsPromises[session]) {
+        idsPromises[session] = session === 'showcase' ? showcaseIds(page) : (async () => {
             const { course, pdf } = await seededCourse(page);
             const quizzes = listOf(await api(page, 'GET', `quizzes/?course=${course.id}&page_size=50`));
             const quiz = quizzes[0] || await generateQuiz(page, course.id);
             return { course: course.id, pdf: pdf.id, quiz: quiz.id };
         })();
     }
-    return idsPromise;
+    return idsPromises[session];
+}
+
+/** The showcase course and its root cause (the light-dependent reactions). */
+async function showcaseIds(page) {
+    const course = listOf(await api(page, 'GET', 'courses/?page_size=100')).find(c => c.code === 'BIO 101');
+    const map = await api(page, 'GET', `learner/map/?course=${course.id}`);
+    const root = map.nodes.find(n => n.name === 'Light-dependent reactions');
+    return { course: course.id, root: root.id };
+}
+
+async function showListView(page) {
+    await page.getByRole('tab', { name: /List|তালিকা/ }).click();
+    await expect(page.getByRole('table')).toBeVisible();
+}
+
+/** A seeded chat whose answer carries the sentence check (verdict chips, grounding score). */
+async function openSeededChat(page) {
+    const list = page.getByRole('complementary', { name: 'Chats' });
+    if (await list.isVisible()) {
+        await list.getByRole('button', { name: /^Why does the Calvin cycle need/ }).click();
+    } else {
+        // Phones show the list first, full width.
+        await page.getByRole('button', { name: /^Why does the Calvin cycle need/ }).click();
+    }
+    const check = page.getByTestId('verification').first();
+    await expect(check).toBeVisible();
+    const toggle = check.getByRole('button', { name: 'Show the sentence check' });
+    if (await toggle.count()) await toggle.click();
 }
 
 /** Wait for data-driven content: no loading skeleton, network quiet. */
@@ -72,15 +106,19 @@ function record(testInfo, name, theme, violations) {
 }
 
 /** Open a route (resolving seeded ids) and assert no serious/critical axe violations. */
-async function checkRoute(page, testInfo, name, target, label) {
+async function checkRoute(page, testInfo, [name, target, session, prepare], label) {
     let hash = target;
     if (typeof target === 'function') {
         await page.goto('/#/');
-        hash = target(await routeIds(page));
+        hash = target(await routeIds(page, session));
     }
     await page.goto(`/${hash}`);
     await settle(page);
     if (name === 'reader') await expect(page.locator('canvas').first()).toBeVisible();
+    if (prepare) {
+        await prepare(page);
+        await settle(page);
+    }
 
     const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
     const summary = record(testInfo, name, label, results.violations);
@@ -103,28 +141,33 @@ async function useBangla(page) {
 }
 
 for (const theme of ['dark', 'light']) {
-    for (const [name, target, session] of ROUTES) {
+    for (const route of ROUTES) {
+        const [name, , session] = route;
         test.describe(`axe ${theme}`, () => {
             if (session) test.use({ storageState: STATE[session] });
 
             test(`${name} has no serious or critical WCAG violations (${theme})`, async ({ page }, testInfo) => {
                 await useTheme(page, theme);
-                await checkRoute(page, testInfo, name, target, theme);
+                await checkRoute(page, testInfo, route, theme);
             });
         });
     }
 }
 
 // The Bangla interface on representative screens (longer strings, Bengali fonts).
-const BANGLA_ROUTES = new Set(['dashboard', 'course-detail', 'quiz-runner', 'planner', 'settings', 'login', 'register', 'privacy']);
-for (const [name, target, session] of ROUTES.filter(([n]) => BANGLA_ROUTES.has(n))) {
+const BANGLA_ROUTES = new Set([
+    'dashboard', 'course-detail', 'quiz-runner', 'planner', 'settings', 'login', 'register', 'privacy',
+    'concept-map', 'concept-list', 'concept-detail', 'repair',
+]);
+for (const route of ROUTES.filter(([n]) => BANGLA_ROUTES.has(n))) {
+    const [name, , session] = route;
     test.describe('axe bn', () => {
         if (session) test.use({ storageState: STATE[session] });
 
         test(`${name} has no serious or critical WCAG violations (Bangla)`, async ({ page }, testInfo) => {
             await useTheme(page, 'dark');
             await useBangla(page);
-            await checkRoute(page, testInfo, name, target, 'bn');
+            await checkRoute(page, testInfo, route, 'bn');
             await expect(page.locator('html')).toHaveAttribute('lang', 'bn');
         });
     });

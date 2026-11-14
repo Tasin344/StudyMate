@@ -541,9 +541,12 @@ CELERY_USE_BROKER = env_bool("CELERY_USE_BROKER", True)
 # --------------------------------------------------------------------------
 # Gemini / AI engine
 # --------------------------------------------------------------------------
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_TEXT_MODEL = os.getenv("GEMINI_TEXT_MODEL", "gemini-2.0-flash")
-GEMINI_EMBED_MODEL = os.getenv("GEMINI_EMBED_MODEL", "models/text-embedding-004")
+# Tests never see the real key from .env (they must not call a live model).
+GEMINI_API_KEY = "" if _running_tests() else os.getenv("GEMINI_API_KEY", "")
+# Google retires model versions for new keys (gemini-2.x answers 404 "no longer
+# available to new users"), so the default is the always-current Flash alias.
+GEMINI_TEXT_MODEL = os.getenv("GEMINI_TEXT_MODEL", "gemini-flash-latest")
+GEMINI_EMBED_MODEL = os.getenv("GEMINI_EMBED_MODEL", "gemini-embedding-001")
 
 #: When no Gemini API key is configured the AI engine falls back to a fully
 #: local, deterministic provider so the application remains runnable and

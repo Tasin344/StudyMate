@@ -12,7 +12,14 @@ import re
 import unicodedata
 from collections import Counter
 
-_WORD_RE = re.compile(r"[^\W_]+(?:[-'\u2019][^\W_]+)*", re.UNICODE)
+# Hyphens separate words ("light-dependent" = "light dependent", so names
+# written with and without the hyphen merge); apostrophes join them, and a
+# possessive "'s" is dropped ("the student's notes" never yields "student s").
+# Bengali vowel signs and the hasanta are combining marks, which ``\w`` does not
+# match, so the Bengali block (and ZWJ/ZWNJ) is listed explicitly.
+_WORD_CHAR = r"(?:[^\W_]|[\u0300-\u036f\u0980-\u09ff\u200c\u200d])"
+_WORD_RE = re.compile(rf"{_WORD_CHAR}+(?:['\u2019]{_WORD_CHAR}+)*", re.UNICODE)
+_POSSESSIVE_RE = re.compile(r"['\u2019]s$")
 _LEADING_ARTICLE_RE = re.compile(r"^(?:the|a|an)\s+")
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?\u0964])\s+(?=[A-Z0-9\u0980-\u09FF\"'(])")
 
@@ -25,6 +32,7 @@ STOPWORDS = frozenset(
     should so some such than that the their theirs them then there these they this those through thus to too
     under until up upon us use used uses using very via was we were what when where which while who whom why
     will with within without would yet you your yours one two three first second new many much well like
+    whose whereas whether although though unless
     page slide chapter section figure table example examples note notes lecture lectures course module unit
     topic topics introduction overview summary conclusion contents
     """.split()
@@ -44,6 +52,8 @@ def singular(word: str) -> str:
         return word
     if word.endswith("ies") and len(word) > 4:
         return word[:-3] + "y"
+    if word.endswith("zzes"):  # quizzes -> quiz
+        return word[:-3]
     if word.endswith(("sses", "shes", "ches", "xes", "zes")):
         return word[:-2]
     if word.endswith("s") and not word.endswith(("ss", "us", "is", "ys", "as", "os")):
@@ -51,8 +61,18 @@ def singular(word: str) -> str:
     return word
 
 
+def word_spans(text: str) -> list[tuple[str, int, int]]:
+    """``(folded word, start, end)`` of every word of ``text`` (offsets into ``text``)."""
+    spans = []
+    for match in _WORD_RE.finditer(text or ""):
+        word = _POSSESSIVE_RE.sub("", fold(match.group(0)))
+        if word:
+            spans.append((word, match.start(), match.end()))
+    return spans
+
+
 def words(text: str) -> list[str]:
-    return _WORD_RE.findall(fold(text))
+    return [word for word, _, _ in word_spans(text)]
 
 
 def normalize_key(name: str) -> str:

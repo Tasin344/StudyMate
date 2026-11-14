@@ -4,7 +4,11 @@ import { test as base, expect } from '@playwright/test';
 
 export { expect };
 
-export const USERS = { student: 'e2e_student', staff: 'e2e_staff', friend: 'e2e_friend' };
+export const USERS = {
+    student: 'e2e_student', staff: 'e2e_staff', friend: 'e2e_friend',
+    // The showcase course twice: one copy is only looked at, the other's demo quiz is taken (contribution.spec.js).
+    showcase: 'e2e_showcase', showcaseQuiz: 'e2e_showcase_quiz',
+};
 
 /** Stored sessions written by global.setup.js (gitignored). */
 export const STATE = Object.fromEntries(
@@ -86,6 +90,20 @@ export async function seededCourse(page) {
     const pdf = docs.find(d => d.file_type === 'pdf' && d.title === 'Cell biology handout');
     const txt = docs.find(d => d.file_type === 'txt' && d.title === 'Photosynthesis notes');
     return { course, pdf, txt };
+}
+
+/** The showcase course of e2e_showcase (``seed_e2e``): BIO 101, its documents and quizzes by title. */
+export async function showcaseCourse(page) {
+    const courses = listOf(await api(page, 'GET', 'courses/?page_size=100'));
+    const course = courses.find(c => c.code === 'BIO 101');
+    if (!course) throw new Error('Showcase course BIO 101 is missing: run `manage.py seed_e2e`.');
+    const docs = listOf(await api(page, 'GET', `documents/?course=${course.id}&page_size=100`));
+    const quizzes = listOf(await api(page, 'GET', `quizzes/?course=${course.id}&page_size=100`));
+    return {
+        course,
+        doc: title => docs.find(d => d.title.startsWith(title)),
+        quiz: title => quizzes.find(q => q.title === title),
+    };
 }
 
 /** Generate a practice quiz on the seeded course through the API. */

@@ -11,6 +11,9 @@
 * ``ConceptMap`` keeps the build status and the fitted BKT parameters of a
   course; ``DocumentExtraction`` caches one document's extracted concepts so a
   rebuild does not call the model again.
+* ``GlossaryEntry`` is a concept's bilingual glossary card (English term,
+  Bangla term, one-line Bangla explanation), written by the model once per
+  concept definition (``apps.learner.glossary``).
 """
 
 from __future__ import annotations
@@ -226,3 +229,26 @@ class DocumentExtraction(models.Model):
 
     def __str__(self) -> str:
         return f"Concepts of {self.document}"
+
+
+class GlossaryEntry(models.Model):
+    """A concept's bilingual glossary card, cached until its definition changes."""
+
+    concept = models.OneToOneField(Concept, on_delete=models.CASCADE, related_name="glossary_entry")
+    course = models.ForeignKey("courses.Course", on_delete=models.CASCADE, related_name="glossary_entries")
+    term_en = models.CharField(max_length=150, help_text="The English term (the concept's name).")
+    term_bn = models.CharField(max_length=150, blank=True, help_text="Bangla term or transliteration.")
+    explanation_bn = models.CharField(max_length=400, blank=True, help_text="One-line explanation in Bangla.")
+    method = models.CharField(max_length=10, choices=Method.choices, default=Method.LLM)
+    model_name = models.CharField(max_length=100, blank=True)
+    source_hash = models.CharField(max_length=64, help_text="Hash of the name and definition it was written for.")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["course", "term_en"]
+        indexes = [models.Index(fields=["course", "term_en"])]
+        verbose_name_plural = "glossary entries"
+
+    def __str__(self) -> str:
+        return f"{self.term_en} · {self.term_bn or '-'}"

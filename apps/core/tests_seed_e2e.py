@@ -16,6 +16,7 @@ from apps.courses.models import Course
 from apps.documents.models import Document
 
 ENQUEUE = "apps.core.management.commands.seed_e2e.enqueue_processing"
+SHOWCASE = "apps.learner.showcase.seed.seed"
 USERNAMES = ("e2e_student", "e2e_staff", "e2e_friend")
 
 
@@ -37,6 +38,10 @@ class SeedE2eTests(TestCase):
         enqueue = mock.patch(ENQUEUE)
         self.enqueue = enqueue.start()
         self.addCleanup(enqueue.stop)
+        # The showcase course has its own tests (apps/learner/tests/test_showcase_seed.py).
+        showcase = mock.patch(SHOWCASE, return_value=mock.Mock(concepts=30, edges=31))
+        self.showcase = showcase.start()
+        self.addCleanup(showcase.stop)
 
     @override_settings(DEBUG=False)
     def test_refuses_without_debug_or_allow_flag(self):
@@ -102,6 +107,16 @@ class SeedE2eTests(TestCase):
         run(E2E_PASSWORD="Secret-pass-123")
         names = dict(User.objects.filter(username__in=USERNAMES).values_list("username", "full_name"))
         self.assertEqual(names, {"e2e_student": "Stella Student", "e2e_staff": "Stan Staff", "e2e_friend": "Frida Friend"})
+
+    def test_seeds_the_showcase_course_for_the_contribution_journeys(self):
+        """Two copies: one only looked at, one whose demo quiz the journeys take (so they never disturb each other)."""
+        run(E2E_PASSWORD="Secret-pass-123")
+        User = get_user_model()
+        accounts = [User.objects.get(username=name) for name in ("e2e_showcase", "e2e_showcase_quiz")]
+        for account in accounts:
+            self.assertTrue(account.check_password("Secret-pass-123"))
+        self.assertEqual([c.args[0] for c in self.showcase.call_args_list], accounts)
+        self.assertTrue(all(c.kwargs["reset"] for c in self.showcase.call_args_list))
 
     def test_skip_documents_flag(self):
         out = StringIO()

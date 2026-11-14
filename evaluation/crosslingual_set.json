@@ -1,0 +1,318 @@
+{
+  "version": 1,
+  "description": "Cross-lingual retrieval set (RQ3): Bangla (Bengali script, often with English terms as students write them) and Banglish (Bangla in Latin letters) questions written for this project, each paired with the in-scope English question of evaluation/question_set.json it asks; that question's source document and reference passage define the chunk that answers it. Written before any retrieval run; the fallback lexicon was not changed after the set was written.",
+  "questions": [
+    {
+      "id": "xl-01",
+      "pairs": "in-01",
+      "language": "bn",
+      "question": "রিট্রিভাল-অগমেন্টেড জেনারেশন (RAG) কী, আর এটা কোন সমস্যার সমাধান করে?"
+    },
+    {
+      "id": "xl-02",
+      "pairs": "in-01",
+      "language": "banglish",
+      "question": "RAG ki jinish? eta kon problem solve kore?"
+    },
+    {
+      "id": "xl-03",
+      "pairs": "in-02",
+      "language": "bn",
+      "question": "RAG পাইপলাইনের ধাপগুলো কী কী, আর কোন ধাপটা পুরো সিস্টেমের মান ঠিক করে?"
+    },
+    {
+      "id": "xl-04",
+      "pairs": "in-02",
+      "language": "banglish",
+      "question": "RAG pipeline er step gula ki ki? kon step ta puro system er quality decide kore?"
+    },
+    {
+      "id": "xl-05",
+      "pairs": "in-03",
+      "language": "bn",
+      "question": "ডকুমেন্টকে চাঙ্কে ভাগ করা হয় কেন? চাঙ্ক সাইজ আর ওভারল্যাপ কত হলে ভালো?"
+    },
+    {
+      "id": "xl-06",
+      "pairs": "in-03",
+      "language": "banglish",
+      "question": "document ke chunk e bhag kora hoy keno? chunk size ar overlap koto rakha uchit?"
+    },
+    {
+      "id": "xl-07",
+      "pairs": "in-04",
+      "language": "bn",
+      "question": "দুটি এমবেডিংয়ের মধ্যে কোসাইন সিমিলারিটি কী মাপে?"
+    },
+    {
+      "id": "xl-08",
+      "pairs": "in-04",
+      "language": "banglish",
+      "question": "duita embedding er moddhe cosine similarity ki measure kore?"
+    },
+    {
+      "id": "xl-09",
+      "pairs": "in-05",
+      "language": "bn",
+      "question": "সিমিলারিটি সার্চে top-k বলতে কী বোঝায়?"
+    },
+    {
+      "id": "xl-10",
+      "pairs": "in-05",
+      "language": "banglish",
+      "question": "similarity search e top-k mane ki?"
+    },
+    {
+      "id": "xl-11",
+      "pairs": "in-06",
+      "language": "bn",
+      "question": "সিমিলারিটি থ্রেশহোল্ড কেন দরকার? এটা খুব কম বা খুব বেশি হলে কী হয়?"
+    },
+    {
+      "id": "xl-12",
+      "pairs": "in-06",
+      "language": "banglish",
+      "question": "similarity threshold keno lage? threshold beshi kom hole ki hoy?"
+    },
+    {
+      "id": "xl-13",
+      "pairs": "in-07",
+      "language": "bn",
+      "question": "একজন শিক্ষার্থী যেন অন্যজনের নোট খুঁজে না পায়, সিস্টেম সেটা কীভাবে নিশ্চিত করে?"
+    },
+    {
+      "id": "xl-14",
+      "pairs": "in-07",
+      "language": "banglish",
+      "question": "ek student jate arek student er notes retrieve korte na pare, system eta kivabe thekay?"
+    },
+    {
+      "id": "xl-15",
+      "pairs": "in-09",
+      "language": "bn",
+      "question": "উপকরণে উত্তর না থাকলে শিক্ষার্থী কী পায়?"
+    },
+    {
+      "id": "xl-16",
+      "pairs": "in-09",
+      "language": "banglish",
+      "question": "material e answer na thakle student ki pay?"
+    },
+    {
+      "id": "xl-17",
+      "pairs": "in-10",
+      "language": "bn",
+      "question": "RAG-এর এখনো কী কী সীমাবদ্ধতা আছে?"
+    },
+    {
+      "id": "xl-18",
+      "pairs": "in-10",
+      "language": "banglish",
+      "question": "RAG er ki ki limitation ache ekhono?"
+    },
+    {
+      "id": "xl-19",
+      "pairs": "in-11",
+      "language": "bn",
+      "question": "বেইজের উপপাদ্যটা কী? এর চারটা পদের নাম কী?"
+    },
+    {
+      "id": "xl-20",
+      "pairs": "in-11",
+      "language": "banglish",
+      "question": "Bayes theorem ta ki? er char ta term er naam ki?"
+    },
+    {
+      "id": "xl-21",
+      "pairs": "in-12",
+      "language": "bn",
+      "question": "মেডিকেল টেস্ট পজিটিভ এলেই রোগ হওয়ার সম্ভাবনা বেশি নয় কেন?"
+    },
+    {
+      "id": "xl-22",
+      "pairs": "in-12",
+      "language": "banglish",
+      "question": "medical test positive ashle o rog thakar chance beshi na keno?"
+    },
+    {
+      "id": "xl-23",
+      "pairs": "in-13",
+      "language": "bn",
+      "question": "নাইভ বেইজের 'নাইভ' অংশটা দিয়ে কী বোঝায়?"
+    },
+    {
+      "id": "xl-24",
+      "pairs": "in-13",
+      "language": "banglish",
+      "question": "naive bayes e naive bolte ki bujhay?"
+    },
+    {
+      "id": "xl-25",
+      "pairs": "in-15",
+      "language": "bn",
+      "question": "নাইভ বেইজ কখন ভালো কাজ করে, আর টেক্সটের জন্য কোন দুটি ধরন ব্যবহার হয়?"
+    },
+    {
+      "id": "xl-26",
+      "pairs": "in-15",
+      "language": "banglish",
+      "question": "naive bayes kokhon bhalo kaj kore? text er jonno kon duita variant use hoy?"
+    },
+    {
+      "id": "xl-27",
+      "pairs": "in-16",
+      "language": "bn",
+      "question": "জিরো-ফ্রিকোয়েন্সি সমস্যা কী, আর এটা কীভাবে সমাধান করা হয়?"
+    },
+    {
+      "id": "xl-28",
+      "pairs": "in-16",
+      "language": "banglish",
+      "question": "zero frequency problem ki ar eta kivabe solve kora hoy?"
+    },
+    {
+      "id": "xl-29",
+      "pairs": "in-21",
+      "language": "bn",
+      "question": "ইনভার্টেড ইনডেক্স কী, আর এটা কীভাবে কোয়েরির উত্তর দেয়?"
+    },
+    {
+      "id": "xl-30",
+      "pairs": "in-21",
+      "language": "banglish",
+      "question": "inverted index ki? query er answer kivabe dey?"
+    },
+    {
+      "id": "xl-31",
+      "pairs": "in-22",
+      "language": "bn",
+      "question": "ইনডেক্স করার আগে টোকেনাইজেশন আর স্টেমিং কী করে? এর ট্রেড-অফটা কী?"
+    },
+    {
+      "id": "xl-32",
+      "pairs": "in-22",
+      "language": "banglish",
+      "question": "index korar age tokenisation ar stemming ki kore? trade-off ta ki?"
+    },
+    {
+      "id": "xl-33",
+      "pairs": "in-23",
+      "language": "bn",
+      "question": "TF-IDF এর পূর্ণরূপ কী, আর এটা কোন শব্দকে বেশি গুরুত্ব দেয়?"
+    },
+    {
+      "id": "xl-34",
+      "pairs": "in-23",
+      "language": "banglish",
+      "question": "TF-IDF er full form ki? eta ki reward kore?"
+    },
+    {
+      "id": "xl-35",
+      "pairs": "in-25",
+      "language": "bn",
+      "question": "প্রিসিশন, রিকল আর F1 কী? বেশি প্যাসেজ রিট্রিভ করলে কী হয়?"
+    },
+    {
+      "id": "xl-36",
+      "pairs": "in-25",
+      "language": "banglish",
+      "question": "precision recall ar F1 ki? beshi passage retrieve korle ki hoy?"
+    },
+    {
+      "id": "xl-37",
+      "pairs": "in-27",
+      "language": "bn",
+      "question": "সিমান্টিক আর লেক্সিক্যাল রিট্রিভালের মধ্যে পার্থক্য কী?"
+    },
+    {
+      "id": "xl-38",
+      "pairs": "in-27",
+      "language": "banglish",
+      "question": "semantic ar lexical retrieval er parthokko ki?"
+    },
+    {
+      "id": "xl-39",
+      "pairs": "in-28",
+      "language": "bn",
+      "question": "হাইব্রিড সার্চ কী, আর কখন এর বাড়তি খরচ করা লাভজনক?"
+    },
+    {
+      "id": "xl-40",
+      "pairs": "in-28",
+      "language": "banglish",
+      "question": "hybrid search ki jinish? kokhon extra cost ta worth it?"
+    },
+    {
+      "id": "xl-41",
+      "pairs": "in-29",
+      "language": "bn",
+      "question": "র‍্যাঙ্ক করা ফলাফলের তালিকা কীভাবে মাপা হয়, আর mean reciprocal rank কী দেখে?"
+    },
+    {
+      "id": "xl-42",
+      "pairs": "in-29",
+      "language": "banglish",
+      "question": "ranked result list kivabe measure kora hoy? mean reciprocal rank ki dekhe?"
+    },
+    {
+      "id": "xl-43",
+      "pairs": "in-31",
+      "language": "bn",
+      "question": "একটি ভালো মাল্টিপল চয়েস প্রশ্নের বৈশিষ্ট্য কী?"
+    },
+    {
+      "id": "xl-44",
+      "pairs": "in-31",
+      "language": "banglish",
+      "question": "bhalo multiple choice question er boishishto ki?"
+    },
+    {
+      "id": "xl-45",
+      "pairs": "in-33",
+      "language": "bn",
+      "question": "একটা ডিস্ট্র্যাক্টরকে ভালো বলা হয় কখন?"
+    },
+    {
+      "id": "xl-46",
+      "pairs": "in-33",
+      "language": "banglish",
+      "question": "distractor kokhon bhalo hoy?"
+    },
+    {
+      "id": "xl-47",
+      "pairs": "in-38",
+      "language": "bn",
+      "question": "ফর্মেটিভ অ্যাসেসমেন্ট কী, আর এর ফিডব্যাক কীসে কাজে লাগে?"
+    },
+    {
+      "id": "xl-48",
+      "pairs": "in-38",
+      "language": "banglish",
+      "question": "formative assessment ki? er feedback useful hoy kivabe?"
+    },
+    {
+      "id": "xl-49",
+      "pairs": "in-39",
+      "language": "bn",
+      "question": "আইটেম ব্যাংক কী, আর একটি আইটেমের এক্সপোজার বলতে কী বোঝায়?"
+    },
+    {
+      "id": "xl-50",
+      "pairs": "in-39",
+      "language": "banglish",
+      "question": "item bank ki ar item er exposure mane ki?"
+    },
+    {
+      "id": "xl-51",
+      "pairs": "in-40",
+      "language": "bn",
+      "question": "পরীক্ষার ব্লুপ্রিন্ট কী, আর এটা কী কাজে লাগে?"
+    },
+    {
+      "id": "xl-52",
+      "pairs": "in-40",
+      "language": "banglish",
+      "question": "exam er blueprint ki? eta ki kaje lage?"
+    }
+  ]
+}

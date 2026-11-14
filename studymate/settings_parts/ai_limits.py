@@ -131,7 +131,27 @@ def apply(ns: dict) -> None:
     #: Optional ``HTTP-Referer`` sent to OpenRouter (the public site URL).
     ns["OPENROUTER_SITE_URL"] = os.getenv("OPENROUTER_SITE_URL", "").strip()
     #: Proxy for outbound AI calls, e.g. ``socks5h://127.0.0.1:9050``.
-    ns["AI_HTTP_PROXY"] = os.getenv("AI_HTTP_PROXY", "").strip()
+    # Blank in tests: no test may reach a real provider through the proxy.
+    ns["AI_HTTP_PROXY"] = "" if running_tests else os.getenv("AI_HTTP_PROXY", "").strip()
+
+    # Which embedder builds the vector index: ``auto`` uses Gemini embeddings
+    # when a Gemini key is set (local otherwise), ``gemini`` / ``local`` pin
+    # it. The index holds vectors of ONE embedder: after changing this (or
+    # adding a Gemini key under ``auto``) run ``manage.py reindex_vectors``.
+    embeddings = "auto" if running_tests else (os.getenv("AI_EMBEDDINGS", "auto").strip().lower() or "auto")
+    if embeddings not in ("auto", "gemini", "local"):
+        logger.warning("Ignoring invalid AI_EMBEDDINGS %r; using auto.", embeddings)
+        embeddings = "auto"
+    ns["AI_EMBEDDINGS"] = embeddings
+    # With a SOCKS proxy (Tor): when Google answers with its HTML 403 page (a
+    # blocked exit node), retry on a new circuit instead of failing.
+    ns["AI_PROXY_ROTATE_ON_BLOCK"] = ns["env_bool"]("AI_PROXY_ROTATE_ON_BLOCK", False)
+    ns["AI_PROXY_MAX_ROTATIONS"] = max(0, env_int("AI_PROXY_MAX_ROTATIONS", 8))
+    # Seconds: one Gemini HTTP request, and one whole call including retries
+    # and proxy circuit changes. Past the deadline the answer falls back to the
+    # local provider (0 = no limit).
+    ns["GEMINI_REQUEST_TIMEOUT"] = max(0.0, env_float("GEMINI_REQUEST_TIMEOUT", 60.0))
+    ns["GEMINI_CALL_DEADLINE"] = max(0.0, env_float("GEMINI_CALL_DEADLINE", 90.0))
 
     # -- self-checking tutor ------------------------------------------------
     #: Verify every tutor answer sentence by sentence after it was streamed.

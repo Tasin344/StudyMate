@@ -133,9 +133,10 @@ export function NotificationBell() {
                     className="relative w-9 h-9 rounded-lg flex items-center justify-center text-ink-muted hover:text-ink hover:bg-white/5 transition">
                 <i className={`bi ${count ? 'bi-bell-fill text-ink' : 'bi-bell'}`} />
             </button>
-            {/* Outside the button: "9+" is not part of its name ("Notifications, 12 unread"). */}
+            {/* Outside the button: "9+" is not part of its name ("Notifications, 12 unread").
+                A darker rose than the brand one: white 10px text needs 4.5:1 (the brand rose gives 3.7). */}
             {count > 0 && (
-                <span aria-hidden="true" className="pop-in pointer-events-none absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose text-white text-[10px] font-bold leading-[18px] text-center">{badge}</span>
+                <span aria-hidden="true" className="pop-in pointer-events-none absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#be123c] text-white text-[10px] font-bold leading-[18px] text-center">{badge}</span>
             )}
             {open && (
                 <div role="dialog" aria-label={t('common.notifications')}

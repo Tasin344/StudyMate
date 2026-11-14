@@ -178,9 +178,28 @@ ANSWER_STYLE_INSTRUCTIONS = {
 
 LANGUAGE_INSTRUCTIONS = {
     "en": "Answer in English.",
-    "bn": "উত্তর প্রমিত বাংলায় (বাংলাদেশ) দিন। (Answer in standard Bangladeshi Bangla. "
-          "Keep technical terms in English where that is the standard usage, and keep "
-          "every citation marker such as [1] exactly as given.)",
+    "bn": "উত্তর প্রমিত বাংলায় (বাংলাদেশ) দিন। (Answer in standard Bangladeshi Bangla written "
+          "in Bengali script, also when the question is in Banglish (Bangla in Latin letters). "
+          "The material is in English: write technical terms in Bangla or Bengali script, "
+          "followed by the English term from the material in brackets the first time each "
+          "appears, e.g. সালোকসংশ্লেষণ (photosynthesis); keep formulas, symbols and names as "
+          "they are. End each sentence with । and keep every citation marker such as [1] "
+          "exactly as given.)",
+}
+
+#: Hint mode adapted to the student's mastery of the concepts asked about
+#: (see apps.learner.hinting).  ``gentle``: low mastery, ``nudge``: high.
+HINT_DEPTH_INSTRUCTIONS = {
+    "gentle": (
+        "The student's mastery of {concepts} is still low ({mastery}). Give ONE small first "
+        "step only: the single most basic idea they need, with its citation, then one simple "
+        "guiding question about that step. Use plain words and no more than three sentences."
+    ),
+    "nudge": (
+        "The student already knows {concepts} well ({mastery}). Give a brief nudge: one short "
+        "hint that points at the right passage, with its citation, and no guiding questions "
+        "unless they are essential."
+    ),
 }
 
 
@@ -458,9 +477,26 @@ def build_tutor_system_prompt(
     language: str = "en",
     *,
     nonce: str = "",
+    hint_depth: dict | None = None,
 ) -> str:
-    """Assemble the tutor's system instruction."""
+    """Assemble the tutor's system instruction.
+
+    ``hint_depth`` (hint mode only) is ``{"depth": "gentle"|"nudge",
+    "concepts": [...], "mastery": {name: p}}`` from the learner model.
+    """
     style = ANSWER_STYLE_INSTRUCTIONS.get(answer_style, ANSWER_STYLE_INSTRUCTIONS["simple"])
+    depth = (hint_depth or {}).get("depth")
+    if answer_style == "hint" and depth in HINT_DEPTH_INSTRUCTIONS:
+        mastery = hint_depth.get("mastery") or {}
+        concepts = [str(name) for name in (hint_depth.get("concepts") or [])][:3]
+        style += " " + HINT_DEPTH_INSTRUCTIONS[depth].format(
+            # Concept names come from the material: untrusted text.
+            concepts=", ".join(
+                _single_line(strip_delimiters(sanitize_injected_text(name, max_length=80))) for name in concepts
+            ) or "this topic",
+            mastery=", ".join(f"{round(100 * float(mastery[name]))}%" for name in concepts if name in mastery)
+            or "estimated",
+        )
     language_note = LANGUAGE_INSTRUCTIONS.get(language, LANGUAGE_INSTRUCTIONS["en"])
     material_open, material_close = material_markers(nonce)
     return TUTOR_SYSTEM.format(
@@ -561,6 +597,7 @@ def build_tutor_prompt(
     not_found_marker: str = "NOT_FOUND",
     *,
     nonce: str = "",
+    search_query: str = "",
 ) -> str:
     """Assemble the user prompt for the tutor.
 
@@ -570,13 +607,22 @@ def build_tutor_prompt(
         not_found_marker: the line the model should emit when the material
             does not answer the question.
         nonce: a per-request nonce that makes the delimiters unguessable.
+        search_query: the English query a Bengali-script question was
+            searched with; it tells the model (and the local fallback) which
+            terms of the English material the question is about.
     """
     material_open, material_close = material_markers(nonce)
+    question = strip_delimiters(sanitize_injected_text(question, max_length=4000))
+    if search_query:
+        # Short on purpose: the local fallback reads this line as part of the question.
+        question += "\n(i.e. " + _single_line(
+            strip_delimiters(sanitize_injected_text(search_query, max_length=300))
+        ) + ")"
     return TUTOR_PROMPT.format(
         material_open=material_open,
         material_close=material_close,
         context=build_context_block(contexts),
-        question=strip_delimiters(sanitize_injected_text(question, max_length=4000)),
+        question=question,
         not_found_marker=not_found_marker,
     )
 

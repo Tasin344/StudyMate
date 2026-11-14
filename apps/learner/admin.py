@@ -9,6 +9,7 @@ from .models import (
     ConceptMastery,
     DocumentExtraction,
     FlashcardConcept,
+    GlossaryEntry,
     MasteryEvent,
     QuestionConcept,
 )
@@ -115,4 +116,16 @@ class DocumentExtractionAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
     raw_id_fields = ("document",)
     readonly_fields = ("id", "extracted_at")
     date_hierarchy = "extracted_at"
+    list_per_page = 50
+
+
+@admin.register(GlossaryEntry)
+class GlossaryEntryAdmin(admin.ModelAdmin):
+    list_display = ("term_en", "term_bn", "course", "method", "model_name", "updated_at")
+    list_filter = ("method",)
+    search_fields = ("term_en", "term_bn", "explanation_bn", "course__code", "course__title")
+    list_select_related = ("course",)
+    raw_id_fields = ("concept", "course")
+    readonly_fields = ("id", "source_hash", "created_at", "updated_at")
+    date_hierarchy = "updated_at"
     list_per_page = 50

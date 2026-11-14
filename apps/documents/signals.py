@@ -15,8 +15,9 @@ from django.db import transaction
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 
+from apps.ai_engine.vector_store import VectorStore
+
 from .models import Document
-from .services import DocumentIndexer
 
 logger = logging.getLogger("studymate.documents")
 
@@ -51,13 +52,18 @@ def delete_document_vectors(sender, instance: Document, **kwargs) -> None:
     """
     if getattr(instance, "_vectors_removed", False):
         return
+    # The id is read now: Django clears the primary key of every deleted
+    # instance before the commit callbacks run, so a callback that asked the
+    # instance would delete the vectors of document "None" and leave these.
+    # The row is gone, so there is no ``embedded`` flag left to clear.
+    document_id = str(instance.pk)
 
     def _remove() -> None:
         try:
-            DocumentIndexer().remove_from_index(instance)
+            VectorStore().delete_document(document_id)
         except Exception as exc:  # noqa: BLE001
             logger.warning(
-                "Could not remove vectors for document %s: %s", instance.pk, exc
+                "Could not remove vectors for document %s: %s", document_id, exc
             )
 
     transaction.on_commit(_remove)

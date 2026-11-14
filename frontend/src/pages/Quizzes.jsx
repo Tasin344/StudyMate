@@ -9,6 +9,7 @@ import {
 import { PracticeMistakesButton } from '../learning/practice';
 import { ShareModal } from '../learning/sharing';
 import { t } from '../lib/i18n';
+import { GlossaryText } from '../bilingual/glossary';
 
 // ─── Quizzes ───────────────────────────────────────────────────────────────────
 export function QuizzesPage({ quizId }) {
@@ -133,7 +134,7 @@ export function DailyReviewPage() {
             const due = list.filter(d => (d.due_count || 0) > 0);
             const batches = await Promise.all(due.map(d => (navigator.onLine === false ? Promise.reject(new TypeError('offline')) : fetchDueCards(d))
                 .catch((e) => (isNetworkError(e) ? cachedDueCards(d.id) : []))
-                .then(cards => cards.map(c => ({ ...c, deckTitle: d.title, courseCode: d.course_code })))));
+                .then(cards => cards.map(c => ({ ...c, deckTitle: d.title, courseCode: d.course_code, courseId: d.course })))));
             const cards = [].concat(...batches).slice(0, 50);
             if (!cards.length) { ui.toast(navigator.onLine === false ? t('quizzes.noDueCardsAreSaved') : t('quizzes.noCardsAreDueRight'), 'info'); return; }
             setRun({ cards, index: 0, flipped: false, reviewed: 0, again: 0, queued: 0, busy: false });
@@ -205,15 +206,16 @@ export function DailyReviewPage() {
                 <AnimatedBar value={(run.index / run.cards.length) * 100} tone="violet" />
                 <div className="flip-scene">
                     <div className={`flip-card ${run.flipped ? 'is-flipped' : ''}`}>
-                        <button type="button" onClick={() => setRun(r => ({ ...r, flipped: true }))} aria-label={t('quizzes.revealTheAnswer')} tabIndex={run.flipped ? -1 : 0}
+                        <button type="button" onClick={() => setRun(r => ({ ...r, flipped: true }))} tabIndex={run.flipped ? -1 : 0}
                                 className="flip-face rounded-3xl p-8 flex flex-col text-left">
+                            <span className="sr-only">{t('quizzes.revealTheAnswer')}</span>
                             <span className="text-xs font-mono uppercase tracking-widest text-accent">{[card.courseCode, card.topic].filter(Boolean).join(' · ')}</span>
                             <span className="flex-1 flex items-center justify-center text-center font-display text-2xl md:text-3xl font-semibold leading-snug py-6">{card.front}</span>
                             <span className="text-xs text-ink-muted text-center">{t('quizzes.tapOrPressSpaceTo')}</span>
                         </button>
                         <div className="flip-face flip-back rounded-3xl p-8 flex flex-col" aria-hidden={!run.flipped}>
                             <span className="text-xs font-mono uppercase tracking-widest text-emerald">{t('quizzes.answer')}</span>
-                            <div className="flex-1 flex items-center justify-center text-center text-lg md:text-xl leading-relaxed py-6">{card.back}</div>
+                            <div className="flex-1 flex items-center justify-center text-center text-lg md:text-xl leading-relaxed py-6">{run.flipped ? <span><GlossaryText text={card.back} courseId={card.courseId} /></span> : card.back}</div>
                             {(card.source_citation || card.source_page) && <span className="text-xs text-ink-muted text-center"><i className="bi bi-file-earmark-text mr-1" />{card.source_citation || t('quizzes.pageSourcePage', { source_page: card.source_page })}</span>}
                         </div>
                     </div>
@@ -223,7 +225,7 @@ export function DailyReviewPage() {
                         {RATINGS.map((r, i) => (
                             <button key={r.label} onClick={() => rate(r.quality)} disabled={run.busy} className={`rounded-2xl border py-3 transition disabled:opacity-50 ${r.cls}`}>
                                 <span className="block font-semibold text-sm">{r.label}</span>
-                                <span className="block text-[11px] opacity-80">{r.hint} · {i + 1}</span>
+                                <span className="block text-[11px]">{r.hint} · {i + 1}</span>
                             </button>
                         ))}
                     </div>

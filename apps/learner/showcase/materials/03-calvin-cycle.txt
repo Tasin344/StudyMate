@@ -1,0 +1,25 @@
+# BIO 101 Lecture 3: The Calvin cycle
+
+## The Calvin cycle
+- The Calvin cycle (also called the light-independent reactions) is the second stage of photosynthesis.
+- It runs in the stroma of the chloroplast.
+- The Calvin cycle builds on the light-dependent reactions: it spends the ATP and NADPH that they produce.
+- It has three phases: carbon fixation, reduction and regeneration.
+
+## Carbon fixation
+- Carbon fixation is the first phase of the Calvin cycle, in which carbon dioxide is attached to an organic molecule.
+- Ribulose bisphosphate (RuBP) is the five-carbon sugar that accepts carbon dioxide.
+- RuBisCO is the enzyme that catalyses carbon fixation. It is the most abundant protein on Earth.
+- Carbon fixation requires RuBisCO and carbon dioxide.
+
+## Reduction and regeneration
+- In the reduction phase, ATP and NADPH turn 3-phosphoglycerate into glyceraldehyde 3-phosphate (G3P).
+- G3P is a three-carbon sugar and the direct product of the Calvin cycle.
+- For every three molecules of carbon dioxide fixed, the cycle spends 9 ATP and 6 NADPH and releases one G3P.
+- In the regeneration phase, more ATP is spent to rebuild RuBP, so the cycle can turn again.
+
+## From G3P to glucose
+- Glucose is a six-carbon sugar made from two G3P molecules.
+- The Calvin cycle has to turn six times to make one glucose molecule.
+- Making glucose therefore requires the Calvin cycle.
+- Plants use glucose for cellular respiration or store it as starch.

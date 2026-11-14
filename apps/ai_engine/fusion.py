@@ -121,6 +121,58 @@ def rrf_fuse(
     return fused_chunks
 
 
+def rrf_fuse_many(
+    ranked_lists: Sequence[Sequence[Any]],
+    *,
+    k: int = RRF_K,
+    top_k: int | None = None,
+    dense_lists: int = 0,
+) -> list:
+    """Fuse any number of ranked lists with Reciprocal Rank Fusion.
+
+    Used when a question is searched twice (as asked and translated), each
+    with dense and lexical retrieval.  The first ``dense_lists`` lists hold
+    dense (cosine) scores: a chunk they found keeps its best-scoring copy
+    from them, so the similarity shown for it stays a dense score, as with
+    :func:`rrf_fuse`; any other chunk keeps the copy seen first.
+    ``metadata["rrf_score"]`` and ``metadata["rrf_lists"]`` (how many lists
+    found it) are set on the returned chunks.
+    """
+    scores: dict[str, float] = {}
+    chunks: dict[str, Any] = {}
+    dense: set[str] = set()
+    found_in: dict[str, int] = {}
+    for position, hits in enumerate(ranked_lists):
+        is_dense = position < dense_lists
+        for rank, chunk in enumerate(hits or [], start=1):
+            cid = _chunk_id(chunk)
+            scores[cid] = scores.get(cid, 0.0) + rrf_score(rank, k)
+            found_in[cid] = found_in.get(cid, 0) + 1
+            kept = chunks.get(cid)
+            better = kept is None or (
+                is_dense
+                and (cid not in dense or float(getattr(chunk, "similarity", 0.0) or 0.0)
+                     > float(getattr(kept, "similarity", 0.0) or 0.0))
+            )
+            if better:
+                chunks[cid] = chunk
+                if is_dense:
+                    dense.add(cid)
+    # Ties keep first-seen order (the question's own lists come first).
+    ordered = sorted(scores, key=lambda cid: scores[cid], reverse=True)
+    if top_k is not None:
+        ordered = ordered[: max(1, int(top_k))]
+    fused = []
+    for cid in ordered:
+        chunk = chunks[cid]
+        metadata = getattr(chunk, "metadata", None)
+        if isinstance(metadata, dict):
+            metadata["rrf_score"] = scores[cid]
+            metadata["rrf_lists"] = found_in[cid]
+        fused.append(chunk)
+    return fused
+
+
 # Aliases
 fuse = rrf_fuse
 reciprocal_rank_fusion = rrf_fuse
