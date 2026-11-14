@@ -42,6 +42,7 @@ urlpatterns = [
     path("auth/login/", views_auth.login_view, name="login"),
     path("auth/logout/", views_auth.logout_view, name="logout"),
     path("auth/profile/", views_auth.profile_view, name="profile"),
+    path("auth/avatar/<uuid:user_id>/", views_auth.avatar_view, name="avatar"),
     path(
         "auth/change-password/",
         views_auth.change_password_view,

@@ -22,6 +22,7 @@ User = get_user_model()
 class UserSerializer(serializers.ModelSerializer):
     display_name = serializers.CharField(read_only=True)
     course_count = serializers.SerializerMethodField()
+    avatar = serializers.SerializerMethodField()
     timezone = serializers.SerializerMethodField()
 
     class Meta:
@@ -43,6 +44,19 @@ class UserSerializer(serializers.ModelSerializer):
             "timezone",
         )
         read_only_fields = ("id", "role", "streak_days", "date_joined", "is_staff", "timezone")
+
+    def get_avatar(self, obj) -> str | None:
+        """The picture's URL: an authenticated view, since uploads are private.
+
+        The ``v`` parameter changes with every new picture, so browsers do not
+        keep showing a cached old one.
+        """
+        if not obj.avatar:
+            return None
+        import hashlib
+
+        version = hashlib.sha1(obj.avatar.name.encode("utf-8")).hexdigest()[:10]
+        return f"/api/auth/avatar/{obj.pk}/?v={version}"
 
     def get_timezone(self, obj) -> str:
         """The zone dates and quotas use (set via notification preferences)."""
@@ -114,10 +128,47 @@ class RegistrationSerializer(serializers.ModelSerializer):
         return user
 
 
+#: Profile pictures are stored at most this many pixels wide and high.
+AVATAR_SIZE = 256
+
+
 class ProfileUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ("full_name", "email", "institution", "preferred_language", "avatar")
+
+    def validate_avatar(self, value):
+        """Store a small copy: a phone photo is several megabytes and the
+        picture is shown at 40 px on every page."""
+        if not value:
+            return value
+        import io
+        import uuid
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from PIL import Image, ImageOps, UnidentifiedImageError
+
+        try:
+            image = Image.open(value)
+            image = ImageOps.exif_transpose(image)
+            image.thumbnail((AVATAR_SIZE, AVATAR_SIZE))
+        except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+            raise serializers.ValidationError("Upload a JPEG, PNG or WebP picture.") from exc
+        buffer = io.BytesIO()
+        if image.mode in ("RGBA", "LA", "P"):
+            image.convert("RGBA").save(buffer, format="PNG", optimize=True)
+            extension, content_type = "png", "image/png"
+        else:
+            image.convert("RGB").save(buffer, format="JPEG", quality=88, optimize=True)
+            extension, content_type = "jpg", "image/jpeg"
+        return SimpleUploadedFile(f"{uuid.uuid4().hex[:12]}.{extension}", buffer.getvalue(), content_type=content_type)
+
+    def update(self, instance, validated_data):
+        old = instance.avatar.name if instance.avatar else ""
+        instance = super().update(instance, validated_data)
+        if old and "avatar" in validated_data and (not instance.avatar or instance.avatar.name != old):
+            instance.avatar.storage.delete(old)  # the replaced picture
+        return instance
 
 
 class ChangePasswordSerializer(serializers.Serializer):

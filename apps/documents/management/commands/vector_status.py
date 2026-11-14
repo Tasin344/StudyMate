@@ -40,6 +40,11 @@ class Command(BaseCommand):
             default=50,
             help="How many vectors of the whole collection to check (default: 50).",
         )
+        parser.add_argument(
+            "--repair",
+            action="store_true",
+            help="Re-tag vectors whose owner/course disagrees with their document.",
+        )
 
     def handle(self, *args, **options):
         from django.conf import settings
@@ -79,8 +84,48 @@ class Command(BaseCommand):
             )
 
         healthy = not missing and self._report_against_the_database(collection, total)
+        healthy = self._check_tags(store, repair=options["repair"]) and healthy
         if healthy:
             self.stdout.write(self.style.SUCCESS("The index looks healthy."))
+
+    def _check_tags(self, store, *, repair: bool) -> bool:
+        """Vectors whose owner/course tags disagree with their document.
+
+        The tutor's search is filtered by these tags, so such vectors are
+        invisible to the document's owner (every question about that
+        material is answered "not found") although they are stored and
+        findable. ``--repair`` re-tags them in place.
+        """
+        from apps.documents.models import Document
+
+        documents = {
+            str(pk): (str(owner), str(course), title)
+            for pk, owner, course, title in Document.objects.values_list("id", "owner_id", "course_id", "title")
+        }
+        metadatas = store.collection.get(include=["metadatas"]).get("metadatas") or []
+        wrong: dict[str, int] = {}
+        for metadata in metadatas:
+            expected = documents.get(str(metadata.get("document_id")))
+            if expected and (metadata.get("user_id"), metadata.get("course_id")) != expected[:2]:
+                wrong[str(metadata["document_id"])] = wrong.get(str(metadata["document_id"]), 0) + 1
+        if not wrong:
+            self.stdout.write("Owner tags : every vector matches its document's owner and course")
+            return True
+        count = sum(wrong.values())
+        if not repair:
+            self.stdout.write(self.style.ERROR(
+                f"{count} vectors are mis-tagged: their owner/course differs from their document, so the "
+                f"owner's searches never see them. Fix with 'manage.py vector_status --repair'."
+            ))
+            for document_id in sorted(wrong, key=lambda d: documents[d][2]):
+                self.stdout.write(f"  mis-tagged: {documents[document_id][2]} ({wrong[document_id]} vectors)")
+            return False
+        fixed = sum(
+            store.retag_document(document_id, user_id=documents[document_id][0], course_id=documents[document_id][1])
+            for document_id in wrong
+        )
+        self.stdout.write(self.style.SUCCESS(f"Re-tagged {fixed} vectors of {len(wrong)} documents."))
+        return True
 
     def _report_against_the_database(self, collection, total: int) -> None:
         """Check the vectors of the chunks that are in the database.

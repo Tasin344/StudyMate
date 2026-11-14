@@ -21,6 +21,7 @@ from django.conf import settings
 
 from .exceptions import AIEngineError
 from .gemini_client import GeminiClient
+from .intents import OVERVIEW, QUESTION, SMALLTALK, Intent, classify_intent, smalltalk_reply, title_matches
 from .language import Lexicon, QueryUnderstanding, detect_language, normalize_text, understand_query
 from .prompts import (
     build_context_block,
@@ -56,6 +57,9 @@ class SearchResult:
     threshold: float = 0.55
     #: The question's language and the English query it was searched with.
     understanding: QueryUnderstanding | None = None
+    #: question | smalltalk | overview (see apps.ai_engine.intents).
+    intent: str = QUESTION
+    small_talk: Intent | None = None
 
     @property
     def retrieval_query(self) -> str:
@@ -75,12 +79,16 @@ class SearchResult:
     @property
     def query_info(self) -> dict:
         """``{text, language, method}`` for the client and the stored trace."""
-        if self.understanding is None:
-            return {"text": "", "language": "en", "method": "none"}
-        return self.understanding.as_dict()
+        info = {"text": "", "language": "en", "method": "none"} if self.understanding is None else self.understanding.as_dict()
+        if self.intent != QUESTION:
+            info = {**info, "intent": self.intent}
+        return info
 
     @property
     def is_confident(self) -> bool:
+        if self.intent == OVERVIEW:
+            # Passages chosen to cover the requested documents, not scored.
+            return bool(self.chunks)
         return self.top_similarity >= self.threshold
 
     @property
@@ -239,6 +247,21 @@ class RAGService:
         candidates = max(top_k, top_k * 2)
         scope_course = str(course_id) if course_id else None
 
+        if understanding is None and translate:
+            intent = classify_intent(question)
+            if intent.kind == SMALLTALK:
+                return SearchResult(threshold=self.threshold, intent=SMALLTALK, small_talk=intent)
+            if intent.kind == OVERVIEW and scope_course:
+                overview = self._overview_chunks(intent, user_id=str(user_id), course_id=scope_course,
+                                                 document_ids=document_ids, top_k=top_k)
+                if overview:
+                    logger.info("RAG overview user=%s course=%s documents=%d chunks=%d", user_id, course_id,
+                                len({c.document_id for c in overview}), len(overview))
+                    return SearchResult(
+                        chunks=overview, threshold=self.threshold, intent=OVERVIEW,
+                        latency_ms=int((time.perf_counter() - started) * 1000),
+                    )
+
         index = self.lexical_index(user_id, course_id)
 
         if understanding is None and translate:
@@ -290,6 +313,62 @@ class RAGService:
             threshold=self.threshold,
             understanding=understanding,
         )
+
+    def _overview_chunks(self, intent: Intent, *, user_id: str, course_id: str,
+                         document_ids: list[str] | None, top_k: int) -> list[RetrievedChunk]:
+        """Passages spread over the requested documents, in reading order.
+
+        The documents are the ones the request names ("proposal" ~ "SDP
+        Proposal.pdf"); with no name - or one that is no title, but at most
+        two words - every document of the course. A longer unmatched topic
+        ("summarize how chlorophyll absorbs light") is a topic, not a
+        document: [] sends it to the normal search.
+        """
+        try:
+            chunks = self.store.chunks_in_scope(user_id=user_id, course_id=course_id, document_ids=document_ids)
+        except AIEngineError:
+            logger.warning("Could not read the course's passages for an overview", exc_info=True)
+            return []
+        by_document: dict[str, list[RetrievedChunk]] = {}
+        for chunk in chunks:
+            by_document.setdefault(chunk.document_id, []).append(chunk)
+        if not by_document:
+            return []
+        titles = {doc: items[0].document_title for doc, items in by_document.items()}
+        named = [doc for doc, title in titles.items() if intent.topic and title_matches(intent.topic, title)]
+        if named:
+            chosen = named
+        elif len(intent.topic) <= 2:
+            chosen = list(by_document)
+        else:
+            return []
+        chosen.sort(key=lambda doc: titles[doc].lower())
+        budget = max(8, top_k + 2)
+        per_document = max(2, budget // len(chosen))
+        picked: list[RetrievedChunk] = []
+        for doc in chosen:
+            ordered = sorted(by_document[doc], key=lambda c: int(c.metadata.get("chunk_index", 0) or 0))
+            if len(ordered) <= per_document:
+                picked.extend(ordered)
+                continue
+            step = (len(ordered) - 1) / (per_document - 1)
+            positions = sorted({round(i * step) for i in range(per_document)})
+            picked.extend(ordered[p] for p in positions)
+        return picked
+
+    def smalltalk_reply(self, search: "SearchResult", *, user_id: str, course_id: str, language: str) -> str:
+        """The tutor's reply to small talk: what it can do with this course."""
+        from apps.courses.models import Course
+        from apps.documents.models import Document
+
+        course = Course.objects.filter(pk=course_id).first()
+        label = (getattr(course, "code", "") or getattr(course, "title", "") or "this course") if course else "this course"
+        titles = list(
+            Document.objects.filter(owner_id=user_id, course_id=course_id, status=Document.Status.READY)
+            .order_by("title").values_list("title", flat=True)
+        )
+        return smalltalk_reply(search.small_talk or classify_intent(""), language=language,
+                               course_label=label, titles=titles)
 
     @staticmethod
     def _fuse(dense_lists: list[list], lexical_lists: list[list], top_k: int) -> list:
@@ -365,6 +444,16 @@ class RAGService:
 
         safety = safety_report(question_flagged, search.contexts)
         injection_detected = safety["injection_detected"]
+
+        if search.intent == SMALLTALK:
+            return TutorAnswer(
+                answer=self.smalltalk_reply(search, user_id=user_id, course_id=course_id, language=language),
+                status="conversation",
+                latency_ms=int((time.perf_counter() - started) * 1000),
+                safety=safety,
+                prompt_version=PROMPT_VERSION,
+                retrieval_query=search.query_info,
+            )
 
         # --- below-threshold: refuse rather than hallucinate -----------
         if not search.is_confident or not search.chunks:

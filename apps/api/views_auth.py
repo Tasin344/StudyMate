@@ -263,6 +263,33 @@ def profile_view(request):
     return Response(AccountUserSerializer(request.user).data)
 
 
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def avatar_view(request, user_id):
+    """A profile picture, for its owner (and staff) only.
+
+    Uploads live in the private upload root, which is never served directly.
+    """
+    import mimetypes
+
+    from django.http import FileResponse, Http404
+
+    if str(request.user.pk) != str(user_id) and not request.user.is_staff:
+        raise Http404
+    owner = get_user_model().objects.filter(pk=user_id).only("avatar").first()
+    if owner is None or not owner.avatar:
+        raise Http404
+    try:
+        handle = owner.avatar.open("rb")
+    except (FileNotFoundError, OSError) as exc:
+        raise Http404 from exc
+    content_type = mimetypes.guess_type(owner.avatar.name)[0] or "application/octet-stream"
+    response = FileResponse(handle, content_type=content_type)
+    response["Cache-Control"] = "private, max-age=86400"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def change_password_view(request):

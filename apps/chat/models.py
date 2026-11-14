@@ -77,6 +77,8 @@ class Message(models.Model):
         NOT_FOUND = "not_found", "Not found in material"
         WEB_SOURCE = "web_source", "From web sources"
         ERROR = "error", "Error"
+        #: Small talk ("are you there?", "thanks"): a reply, not an answer.
+        CONVERSATION = "conversation", "Conversation"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     session = models.ForeignKey(

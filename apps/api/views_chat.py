@@ -67,6 +67,10 @@ def _message_metadata(safety: dict) -> dict:
     }
 
 
+class _SkipUsage(Exception):
+    """Raised inside the usage block to skip recording (small talk)."""
+
+
 def _should_verify(status_value: str, style: str) -> bool:
     """Is this answer checked sentence by sentence against the material?
 
@@ -352,7 +356,9 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
 
         # Record audit events outside the transaction so a transient failure
         # recording them cannot roll back the persisted turn.
-        _record_hint(request.user, course, plan)
+        small_talk = assistant_message.answer_status == Message.AnswerStatus.CONVERSATION
+        if not small_talk:
+            _record_hint(request.user, course, plan)
         if used_web_fallback:
             try:
                 UsageEvent.objects.create(
@@ -365,6 +371,9 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                 logger.warning("Could not record web-search usage event", exc_info=True)
 
         try:
+            if small_talk:
+                # No model was asked: small talk is not one of the day's AI questions.
+                raise _SkipUsage
             # Bills every model call of this request (query embedding,
             # answer, web summary) to the question.
             record_ai_usage(
@@ -377,6 +386,8 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                 ),
                 collector=current_collector(),
             )
+        except _SkipUsage:
+            pass
         except Exception:  # noqa: BLE001
             logger.warning("Could not record chat usage event", exc_info=True)
 
@@ -499,7 +510,16 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                 if search.retrieval_query:
                     # "Searched your material for: ..." before the first token.
                     yield _sse({"retrieval_query": search.query_info})
-                if not search.is_confident or not search.chunks:
+                if search.intent == "smalltalk":
+                    text = service.smalltalk_reply(
+                        search, user_id=str(request.user.id), course_id=str(course.id), language=language,
+                    )
+                    final_status = Message.AnswerStatus.CONVERSATION
+                    for token in _tokens(text):
+                        accumulated.append(token)
+                        yield _sse({"token": token, "delta": token})
+                    final_content = text
+                elif not search.is_confident or not search.chunks:
                     text = service._build_not_found_message(language)
                     final_status = Message.AnswerStatus.NOT_FOUND
                     for token in _tokens(text):
@@ -606,16 +626,18 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                         logger.warning("Could not record web-search usage event", exc_info=True)
 
                 try:
-                    record_ai_usage(
-                        request.user,
-                        UsageEvent.EventType.CHAT_QUESTION,
-                        course=course,
-                        description=question[:200],
-                        metadata=_event_metadata(
-                            assistant_message.answer_status, search.top_similarity, safety
-                        ),
-                        collector=collector,
-                    )
+                    if final_status != Message.AnswerStatus.CONVERSATION:
+                        # Small talk asks no model, so it is not one of the day's AI questions.
+                        record_ai_usage(
+                            request.user,
+                            UsageEvent.EventType.CHAT_QUESTION,
+                            course=course,
+                            description=question[:200],
+                            metadata=_event_metadata(
+                                assistant_message.answer_status, search.top_similarity, safety
+                            ),
+                            collector=collector,
+                        )
                 except Exception:  # noqa: BLE001
                     logger.warning("Could not record chat usage event", exc_info=True)
 
@@ -635,8 +657,10 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                         "retrieval_query": search.query_info if search.retrieval_query else None,
                     }
                 )
-                # After the answer, so it never delays the hint.
-                _record_hint(request.user, course, plan)
+                # After the answer, so it never delays the hint. Small talk
+                # is no request for help with a concept.
+                if final_status != Message.AnswerStatus.CONVERSATION:
+                    _record_hint(request.user, course, plan)
             except Exception as exc:  # noqa: BLE001
                 try:
                     user_message.delete()

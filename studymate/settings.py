@@ -709,6 +709,11 @@ LOGGING = {
     },
 }
 
+if _running_tests():
+    # Tests log deliberate failures (fake models, invalid ids, rejected
+    # requests); they must not end up in the server's log file.
+    LOGGING["handlers"]["file"] = {"class": "logging.NullHandler"}
+
 
 # --------------------------------------------------------------------------
 # Feature areas

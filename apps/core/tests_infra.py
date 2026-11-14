@@ -359,3 +359,13 @@ class ConnMaxAgeTests(SimpleTestCase):
         self.assertEqual(default_conn_max_age(["manage.py", "runserver"], "30"), 30)
         self.assertEqual(default_conn_max_age(["gunicorn"], "0"), 0)
 
+
+class TestLoggingTests(SimpleTestCase):
+    def test_tests_do_not_write_to_the_servers_log_file(self):
+        # Test runs used to append ~1200 lines of deliberate failures (fake
+        # models, invalid ids, rejected requests) to logs/studymate.log,
+        # burying the real server's warnings.
+        from django.conf import settings
+
+        self.assertEqual(settings.LOGGING["handlers"]["file"]["class"], "logging.NullHandler")
+

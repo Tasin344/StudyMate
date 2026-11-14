@@ -315,6 +315,38 @@ class VectorStore:
             raise VectorStoreError(f"Failed to delete vectors: {exc}") from exc
         return _delete_count(result)
 
+    def retag_document(self, document_id: str, *, user_id: str, course_id: str) -> int:
+        """Point a document's vectors at its (new) owner and course.
+
+        Searches are filtered by these tags, so a vector whose tags disagree
+        with its document is invisible to the document's owner. The vectors
+        themselves are unchanged; only the metadata is rewritten.
+
+        Returns:
+            The number of vectors whose tags changed.
+        """
+        try:
+            with chroma_lock(self.path):
+                found = self.collection.get(where={"document_id": str(document_id)}, include=["metadatas"])
+                ids, metadatas = [], []
+                for vector_id, metadata in zip(found.get("ids") or [], found.get("metadatas") or []):
+                    metadata = dict(metadata or {})
+                    if metadata.get("user_id") == str(user_id) and metadata.get("course_id") == str(course_id):
+                        continue
+                    metadata["user_id"], metadata["course_id"] = str(user_id), str(course_id)
+                    ids.append(vector_id)
+                    metadatas.append(metadata)
+                if ids:
+                    self.collection.update(ids=ids, metadatas=metadatas)
+                    token = _bump_generation(self.path)
+                else:
+                    token = None
+            if token:
+                self._note_generation(self.path, token)
+        except Exception as exc:  # noqa: BLE001
+            raise VectorStoreError(f"Failed to re-tag vectors: {exc}") from exc
+        return len(ids)
+
     def delete_course(self, course_id: str) -> int:
         """Remove every vector belonging to one course."""
         try:
@@ -477,6 +509,26 @@ class VectorStore:
                 )
             )
         return chunks
+
+    def chunks_in_scope(self, *, user_id: str, course_id: str, document_ids: list[str] | None = None) -> list[RetrievedChunk]:
+        """Every stored chunk of one student's course (optionally some documents).
+
+        Scoped like :meth:`query`; the chunks are unscored (similarity 0).
+        """
+        filters: list[dict] = [{"user_id": str(user_id)}, {"course_id": str(course_id)}]
+        if document_ids:
+            filters.append({"document_id": {"$in": [str(d) for d in document_ids]}})
+        try:
+            found = self.collection.get(where=_combine_filters(filters), include=["documents", "metadatas"])
+        except Exception as exc:  # noqa: BLE001
+            raise VectorStoreError(f"Failed to read chunks: {exc}") from exc
+        result = {
+            "ids": [found.get("ids") or []],
+            "documents": [found.get("documents") or []],
+            "metadatas": [found.get("metadatas") or []],
+            "distances": [[1.0] * len(found.get("ids") or [])],
+        }
+        return self._parse_results(result)
 
     # -- maintenance ----------------------------------------------------
     def count(self) -> int:
