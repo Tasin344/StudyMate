@@ -11,6 +11,9 @@ from .models import (
     FlashcardConcept,
     GlossaryEntry,
     MasteryEvent,
+    PastPaper,
+    PastQuestion,
+    PastQuestionConcept,
     QuestionConcept,
     TeachBackAttempt,
 )
@@ -141,4 +144,58 @@ class TeachBackAttemptAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
     raw_id_fields = ("user", "concept", "course")
     readonly_fields = ("id", "created_at")
     date_hierarchy = "created_at"
+    list_per_page = 50
+
+
+class PastQuestionInline(admin.TabularInline):
+    model = PastQuestion
+    extra = 0
+    fields = ("number", "marks", "text")
+    readonly_fields = ("number", "marks", "text")
+    can_delete = False
+    show_change_link = True
+
+
+@admin.register(PastPaper)
+class PastPaperAdmin(admin.ModelAdmin):
+    list_display = ("__str__", "owner", "year", "term", "status", "segmenter", "question_count", "total_marks",
+                    "created_at")
+    list_filter = ("status", "segmenter", "file_type")
+    search_fields = ("owner__username", "course__code", "course__title", "term", "original_filename")
+    list_select_related = ("owner", "course")
+    raw_id_fields = ("owner", "course")
+    readonly_fields = ("id", "file_size", "question_count", "total_marks", "linked_at", "processed_at", "created_at",
+                       "updated_at")
+    date_hierarchy = "created_at"
+    inlines = [PastQuestionInline]
+    list_per_page = 50
+
+
+class PastQuestionConceptInline(admin.TabularInline):
+    model = PastQuestionConcept
+    extra = 0
+    fields = ("concept", "confidence", "method")
+    raw_id_fields = ("concept",)
+
+
+@admin.register(PastQuestion)
+class PastQuestionAdmin(admin.ModelAdmin):
+    list_display = ("__str__", "course", "number", "marks", "created_at")
+    search_fields = ("text", "context", "course__code", "paper__term")
+    list_select_related = ("paper", "paper__course", "course")
+    raw_id_fields = ("paper", "course")
+    readonly_fields = ("id", "created_at")
+    date_hierarchy = "created_at"
+    inlines = [PastQuestionConceptInline]
+    list_per_page = 50
+
+
+@admin.register(PastQuestionConcept)
+class PastQuestionConceptAdmin(admin.ModelAdmin):
+    list_display = ("question", "concept", "confidence", "method")
+    list_filter = ("method",)
+    search_fields = ("concept__name", "question__text")
+    list_select_related = ("question", "question__paper", "question__paper__course", "concept")
+    raw_id_fields = ("question", "concept")
+    readonly_fields = ("id",)
     list_per_page = 50

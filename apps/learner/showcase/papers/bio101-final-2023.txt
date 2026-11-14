@@ -1,0 +1,18 @@
+Department of Biological Sciences
+BIO 101: Photosynthesis - Final Examination 2023
+Full marks: 60. Time: 3 hours. Answer any FIVE questions. Marks are shown in brackets.
+
+Q1. (a) Draw and explain the Z-scheme of the light-dependent reactions. [8]
+(b) What is the role of photosystem II? [4]
+Q2. (a) Describe the electron transport chain in the thylakoid membrane. [6]
+(b) How does ATP synthase make ATP? [6]
+Q3. (a) What is photolysis? Write its equation. [4]
+(b) Where does the oxygen released in photosynthesis come from? [4]
+(c) What is reducing power, and which molecule carries it to the Calvin cycle? [4]
+Q4. (a) Explain the effect of light intensity on the rate of photosynthesis. [6]
+(b) Explain the effect of carbon dioxide concentration on the rate of photosynthesis. [6]
+Q5. Describe the Calvin cycle and the role of RuBisCO in it. [12]
+Q6. (a) What is a limiting factor? [4]
+(b) A greenhouse crop photosynthesises slowly on a bright, warm winter day. Which limiting factor is the most likely, and how would you raise the rate? [8]
+Q7. (a) Why are the light-dependent reactions called light-dependent? [4]
+(b) How is a chlorophyll molecule in a photosystem raised to an excited state, and what happens to the excited electron? [8]

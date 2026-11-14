@@ -33,3 +33,20 @@ def document_deleted(sender, instance, **kwargs):
     if instance.course_id and instance.status == Document.Status.READY:
         course_id = instance.course_id
         transaction.on_commit(lambda: _rebuild_after_commit(course_id))
+
+
+@receiver(post_delete, sender="learner.PastPaper", dispatch_uid="learner_past_paper_deleted")
+def past_paper_deleted(sender, instance, **kwargs):
+    """Remove a deleted past paper's file once the deletion is committed."""
+    name = instance.file.name if instance.file else ""
+    if not name:
+        return
+    storage = instance.file.storage
+
+    def _remove() -> None:
+        try:
+            storage.delete(name)
+        except Exception:  # noqa: BLE001 - a leftover file must not break the deletion
+            logger.warning("Could not delete the past-paper file %s", name, exc_info=True)
+
+    transaction.on_commit(_remove)

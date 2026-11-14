@@ -1,0 +1,17 @@
+CSE 4207 Final Examination 2024
+Full marks: 60   Time: 3 hours   Answer any FIVE questions. Marks are given in brackets.
+
+Q1. (a) Draw the pipeline of Retrieval-Augmented Generation and explain each step. [8]
+(b) Why should a RAG system refuse when no passage is above the threshold? [4]
+Q2. (a) What is top-k retrieval? How does the choice of k trade precision against recall? [6]
+(b) How large should a chunk be, and why do chunks overlap? [6]
+Q3. (a) Explain how a lexical search engine ranks documents with TF-IDF. [6]
+(b) Compare a lexical search engine with embedding-based search. [6]
+Q4. (a) What is precision? Compute it for the ranking given below. [6]
+(b) What does a test collection contain? [6]
+Q5. (a) What is Bloom's taxonomy? Write one question at each of two different levels about naive Bayes. [6]
+(b) What is the difficulty index of a question? [6]
+Q6. Write short notes on any two of the following: [2×6=12]
+(a) Threshold
+(b) Independence assumption
+(c) Zero-frequency problem

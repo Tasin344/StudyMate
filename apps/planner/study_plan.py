@@ -142,6 +142,12 @@ def collect_topics(user, course=None) -> list[tuple[str, float]]:
     from apps.learner.services import mastery_for
 
     weighted += [(name, CONCEPT_WEIGHT * (1.0 - p)) for name, p in sorted(mastery_for(user, course).items())]
+    # The past-paper forecast: concepts likely to cost marks in the exam weigh more.
+    from django.conf import settings
+
+    from apps.learner.forecast import exam_weights
+
+    weighted += [(name, settings.FORECAST_PLAN_WEIGHT * risk) for name, risk in exam_weights(user, course)]
     topics = rank_topics(weighted) or rank_topics(titles)
     if not topics:
         topics = [(_clean(course.title) if course is not None else "Course material", 1.0)]

@@ -1,0 +1,19 @@
+Department of Computer Science and Engineering
+CSE 4207: Information Retrieval and Intelligent Tutoring
+Final Examination 2023
+Time: 3 hours                                   Full marks: 60
+[Figures in the right margin indicate full marks. Answer any FIVE questions.]
+
+1. (a) What is Retrieval-Augmented Generation? Why does it reduce made-up answers? 6
+(b) List the six steps of a RAG pipeline. 6
+2. (a) Why are documents split into chunks before they are embedded? 4
+(b) How is top-k chosen, and what goes wrong when it is too large? 4
+(c) What is the purpose of a similarity threshold? 4
+3. (a) Explain the score of a document in the vector space model. Why is cosine used rather than the dot product? 8
+(b) What is a lexical search engine? 4
+4. (a) Define precision at k. 4
+(b) How is a test collection built? 8
+5. (a) Explain the zero-frequency problem in naive Bayes. 6
+(b) What is the prior in a naive Bayes classifier? 6
+6. (a) What makes a good distractor? 6
+(b) When should partial credit be given? 6

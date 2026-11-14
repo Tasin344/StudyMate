@@ -1703,5 +1703,364 @@
     "historyAria": "Scores of your last {count} attempts: from {from} to {to}",
     "viewAttempt": "View",
     "viewAttemptAria": "View attempt from {date}"
+  },
+  "forecast": {
+    "nav": "Exam forecast",
+    "openForecast": "Exam forecast",
+    "eyebrow": "Exam forecast",
+    "title": "What will cost you marks",
+    "subtitle": "Past papers show what the exam asks; your mastery shows what you can already answer.",
+    "backToCourse": "Back to {code}",
+    "course": "Course",
+    "noCourses": "No courses yet",
+    "noCoursesDesc": "Create a course and add its material, then upload its past papers.",
+    "goToCourses": "Go to courses",
+    "courseNotFound": "Course not found",
+    "chooseCourse": "Choose a course",
+    "loadFailed": "Could not load the forecast.",
+    "openCourse": "Open the course",
+    "noConcepts": "No concepts to match yet",
+    "noConceptsDesc": "The questions were found, but this course has no concept map yet. Add its lecture material so StudyMate can tell which concepts each question asks about.",
+    "upload": {
+      "title": "Add a past paper",
+      "drop": "Drop a past paper here or click to choose",
+      "types": "PDF, Word (.docx) or text. Scanned photos cannot be read yet.",
+      "year": "Year",
+      "term": "Exam",
+      "termPlaceholder": "Final, Midterm, Class test…",
+      "submit": "Upload paper",
+      "uploading": "Uploading…",
+      "chooseFile": "Choose a paper to upload.",
+      "done": "{label} uploaded. Splitting it into questions…"
+    },
+    "papers": {
+      "title": "Past papers",
+      "count": {
+        "one": "{count} paper",
+        "other": "{count} papers"
+      }
+    },
+    "paper": {
+      "pending": "Waiting to be read…",
+      "processing": "Splitting into questions…",
+      "ready": {
+        "one": "{count} question · {marks} marks",
+        "other": "{count} questions · {marks} marks"
+      },
+      "failed": "This paper could not be read.",
+      "retry": "Try again",
+      "remove": "Delete {label}",
+      "removeTitle": "Delete this past paper?",
+      "removeBody": "{label} and its questions will be removed from the forecast.",
+      "removed": "Past paper deleted"
+    },
+    "empty": {
+      "title": "Upload past papers to see your forecast",
+      "desc": "StudyMate splits each paper into questions with their marks, finds the concepts of your own material that each question asks about, and ranks them by how many marks you are likely to lose.",
+      "step1": "Upload past papers of this course: the more years, the better the forecast.",
+      "step2": "Give each one its year and exam, for example 2023 Final.",
+      "step3": "Practise the concepts at the top of the list first."
+    },
+    "ranking": {
+      "title": "Likely to cost you marks",
+      "hint": "Marks share in past papers (newer papers count more) × what you have not mastered yet."
+    },
+    "summary": {
+      "atRisk": "≈ {marks} of {total} marks at risk",
+      "papers": {
+        "one": "{count} paper · {years}",
+        "other": "{count} papers · {years}"
+      },
+      "questions": {
+        "one": "{count} question",
+        "other": "{count} questions"
+      }
+    },
+    "risk": {
+      "high": "High risk",
+      "medium": "Medium risk",
+      "low": "Low risk"
+    },
+    "row": {
+      "share": "Marks share",
+      "shareValue": "{pct} of an exam · ≈ {marks} marks",
+      "mastery": "Your mastery",
+      "frequency": {
+        "one": "Asked in {count} of {total} papers",
+        "other": "Asked in {count} of {total} papers"
+      },
+      "lastSeen": "last in {label}",
+      "riskMarks": "≈ {marks} marks at risk",
+      "showQuestions": {
+        "one": "Show the past question",
+        "other": "Show {count} past questions"
+      },
+      "hideQuestions": {
+        "one": "Hide the past question",
+        "other": "Hide the past questions"
+      },
+      "question": "{label} · Q{number}",
+      "marks": {
+        "one": "{count} mark",
+        "other": "{count} marks"
+      },
+      "more": {
+        "one": "and {count} more question",
+        "other": "and {count} more questions"
+      },
+      "onMap": "See it on the concept map",
+      "teach": "Explain it back",
+      "practise": "Practise this"
+    },
+    "unlinked": {
+      "title": "Not in your material",
+      "desc": "These questions ({pct} of the marks) match no concept of your uploaded material. Add the chapter they come from, or study them from another source."
+    },
+    "practice": {
+      "button": "Practise these",
+      "building": "Building your practice set…",
+      "generated": {
+        "one": "Practice set ready: {count} new question in the style of your past papers.",
+        "other": "Practice set ready: {count} new questions in the style of your past papers."
+      },
+      "past": {
+        "one": "Practice set ready: {count} past question, marked against your material.",
+        "other": "Practice set ready: {count} past questions, marked against your material."
+      }
+    }
+  },
+  "research": {
+    "navLabel": "Studies",
+    "eyebrow": "Classmate study",
+    "listTitle": "Studies",
+    "intro": "Help find out which study suggestions work best. Taking part is voluntary and never affects your marks.",
+    "factsLabel": "About this study",
+    "factDays": {
+      "one": "{count} day of normal studying",
+      "other": "{count} days of normal studying"
+    },
+    "factTests": {
+      "one": "Two short tests of {count} question",
+      "other": "Two short tests of {count} questions"
+    },
+    "factPrivate": "Stored under a study number, not your name",
+    "consentTitle": "Consent form",
+    "consentVersion": "Version {version}",
+    "consentCheckbox": "I have read the consent form, I am 18 or older, and I agree to take part.",
+    "join": "Join the study",
+    "joining": "Joining…",
+    "joined": "Thank you for joining. First, a short test.",
+    "joinFailed": "Could not join the study. Please try again.",
+    "notNow": "Not now",
+    "goToCourses": "Go to my courses",
+    "ineligible": {
+      "closed": "This study is not taking new students.",
+      "no_course": "You need a course in this study with a concept map first: upload your material and build the map.",
+      "other_study": "You are already taking part in another study.",
+      "enrolled": "You have already joined this study."
+    },
+    "preTitle": "Pre-test",
+    "postTitle": "Post-test",
+    "testIntro": "Answer every question on your own, without notes. Your score does not count for anything; it only measures what you know now.",
+    "preDone": "Pre-test saved. Study as usual from now on.",
+    "postDone": "Post-test saved. Thank you for taking part!",
+    "postFailed": "Could not open the post-test. Please try again.",
+    "activeTitle": "You are in the study",
+    "activeText": {
+      "one": "Study with StudyMate as you normally would. Your post-test opens in {count} day.",
+      "other": "Study with StudyMate as you normally would. Your post-test opens in {count} days."
+    },
+    "postDueOn": "Post-test opens on {date}.",
+    "preScore": "Your pre-test score: {score}%",
+    "postReadyTitle": "Your post-test is ready",
+    "postReadyText": "One more short test of the same kind, and the study is done.",
+    "startPost": "Start the post-test",
+    "completedTitle": "Study complete - thank you!",
+    "completedText": "Your answers are saved. The results are reported only for groups, never for one person.",
+    "bothScores": "Pre-test {pre}% · post-test {post}%",
+    "withdrawnTitle": "You left this study",
+    "withdrawnText": "Your test answers, scores and activity log were deleted. Only a note that a participant withdrew is kept.",
+    "closedTitle": "This study has ended",
+    "closedText": "Thank you for your interest. The study no longer takes tests.",
+    "readConsentAgain": "Read the consent form again (version {version})",
+    "withdraw": "Leave the study",
+    "withdrawTitle": "Leave the study?",
+    "withdrawBody": "Your test answers, scores and activity log will be deleted straight away. You cannot join this study again.",
+    "withdrawConfirm": "Leave and delete my data",
+    "withdrawn": "You left the study and your research data was deleted.",
+    "withdrawFailed": "Could not leave the study. Please try again.",
+    "notFound": "Study not found",
+    "notFoundDesc": "This study does not exist or is not taking students.",
+    "allStudies": "All studies",
+    "noStudies": "No studies right now",
+    "noStudiesDesc": "When a study is looking for students, you will see it here and on your dashboard.",
+    "state": {
+      "open": "Open to join",
+      "pretest": "Pre-test to finish",
+      "active": "In progress",
+      "posttest": "Post-test ready",
+      "completed": "Completed",
+      "withdrawn": "Withdrawn",
+      "closed": "Ended"
+    },
+    "invite": {
+      "title": "Take part in a study: {title}",
+      "text": {
+        "one": "Two short tests and {count} day of normal studying. Voluntary, and it never affects your marks.",
+        "other": "Two short tests and {count} days of normal studying. Voluntary, and it never affects your marks."
+      },
+      "readMore": "Read more",
+      "dismiss": "Hide this invitation",
+      "preTitle": "Finish your study pre-test",
+      "preText": "You joined the study; the short pre-test is waiting.",
+      "finishPre": "Continue the pre-test",
+      "postTitle": "Your study post-test is ready",
+      "postText": "One last short test and the study is done.",
+      "takePost": "Take the post-test"
+    },
+    "test": {
+      "number": "Q{n}",
+      "progress": "{answered} of {total} answered",
+      "submit": "Submit answers",
+      "submitting": "Submitting…",
+      "submitFailed": "Could not submit your answers. Please try again."
+    },
+    "item": {
+      "describe": "Which statement describes “{name}”?",
+      "identify": "Which concept does this statement describe?",
+      "statement": "True or false: this statement describes “{name}”.",
+      "true": "True",
+      "false": "False"
+    },
+    "plain": {
+      "eyebrow": "Suggested review",
+      "title": "Review your weakest topic: {name}",
+      "text": "One of the topics you know least so far. Review its flashcards or take a quiz on it.",
+      "review": "Review flashcards",
+      "quiz": "Take a quiz",
+      "ringLabel": "{name}: {mastery}% mastery",
+      "percent": "{value}%"
+    },
+    "staff": {
+      "tab": "Study",
+      "intro": "Run the classmate study: does the root-cause repair make students learn more than a plain review suggestion? Every change here is audited.",
+      "new": "New study",
+      "newTitle": "New study",
+      "editTitle": "Edit study",
+      "empty": "No studies yet",
+      "emptyDesc": "Create a study, check its consent text, then open it for recruiting.",
+      "studies": "Studies",
+      "fTitle": "Title",
+      "fDescription": "Short description for students",
+      "fScope": "Courses",
+      "scopeCodes": "Courses with these codes",
+      "scopeAny": "Any course with a concept map",
+      "fCodes": "Course codes (comma separated)",
+      "codesPlaceholder": "BIO 101, CSE 220",
+      "fDuration": "Days between the tests",
+      "fConcepts": "Concepts per test",
+      "fItems": "Items per concept",
+      "fStarts": "First day to join",
+      "fEnds": "Last day to join",
+      "fVersion": "Consent version",
+      "fConsentEn": "Consent text (English, Markdown)",
+      "fConsentBn": "Consent text (Bangla, Markdown)",
+      "preview": "Preview",
+      "hidePreview": "Edit text",
+      "versionHint": "Raise the version whenever you change the consent text: every enrolment records the version the student agreed to.",
+      "designLocked": "The design (courses, duration, test size) is fixed once students can join.",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Study saved.",
+      "saveFailed": "Could not save the study.",
+      "loadFailed": "Could not load the studies.",
+      "actionFailed": "That did not work. Please try again.",
+      "summaryLine": "{scope} · {days} days between the tests · {items} items per test",
+      "seedLine": "Randomisation seed {seed} · consent version {version}",
+      "postOpen": "Post-test opened early",
+      "export": "Export anonymised CSV",
+      "edit": "Edit",
+      "open": "Open for recruiting",
+      "reopen": "Reopen recruiting",
+      "stopRecruiting": "Stop recruiting",
+      "openPost": "Open the post-test now",
+      "close": "Close the study",
+      "closeTitle": "Close this study?",
+      "closeBody": "Students can no longer join or take tests, and the arm switch ends for everyone. This cannot be undone.",
+      "delete": "Delete",
+      "deleteTitle": "Delete this draft?",
+      "deleteBody": "The draft study and its settings are deleted.",
+      "status": {
+        "draft": "Draft",
+        "recruiting": "Recruiting",
+        "running": "Running",
+        "closed": "Closed"
+      },
+      "enrolment": "Enrolment",
+      "refresh": "Refresh",
+      "count": {
+        "consented": "Consented",
+        "awaiting": "Waiting for the pre-test",
+        "completed": "Completed both tests",
+        "withdrawn": "Withdrew"
+      },
+      "byArmCaption": "Randomised students by arm and pre-test stratum",
+      "colArm": "Arm",
+      "colRandomised": "Randomised",
+      "colAttrition": "Attrition",
+      "stratum": {
+        "low": "Low pre-test",
+        "mid": "Middle",
+        "high": "High pre-test"
+      },
+      "arm": {
+        "repair": "Repair",
+        "control": "Control"
+      },
+      "percent": "{value}%",
+      "results": "Live results",
+      "resultsNote": "Aggregates of the students who took both tests. The analysis command writes the full report.",
+      "resultsCaption": "Test scores by arm (mean ± SD)",
+      "colN": "n",
+      "colPre": "Pre-test %",
+      "colPost": "Post-test %",
+      "colGain": "Gain (points)",
+      "colNormGain": "Normalised gain",
+      "meanSd": "{mean} ± {sd}",
+      "gainDiff": "Difference in mean gain (repair - control, points)",
+      "effect": "Effect size",
+      "effectValue": "Hedges' g {g} {ci} · Cohen's d {d}",
+      "ci": "[{low}, {high}]",
+      "welch": "Welch's t-test",
+      "welchValue": "t({df}) = {t}, p = {p}",
+      "mwu": "Mann-Whitney U",
+      "mwuValue": "U = {u}, p = {p}",
+      "pTiny": "< 0.001",
+      "notEnough": "Not enough students have finished both tests yet (at least two per arm).",
+      "exposure": "Exposure (mean per student)",
+      "exposureCaption": "Mean study activities per student by arm",
+      "colActivity": "Activity",
+      "event": {
+        "repair_started": "Repair sessions started",
+        "repair_finished": "Repair quizzes finished",
+        "review": "Flashcard reviews",
+        "quiz": "Other quizzes",
+        "teachback": "Teach-back explanations"
+      },
+      "participants": "Participants",
+      "participantsNote": "Pseudonyms only: no names, emails or answers.",
+      "noParticipants": "Nobody has joined yet.",
+      "colCode": "Participant",
+      "colStratum": "Stratum",
+      "colStatus": "Status",
+      "colEvents": "Activities",
+      "consentPreview": "Consent text",
+      "consentLanguage": "Consent text language",
+      "lang": {
+        "en": "English",
+        "bn": "বাংলা"
+      }
+    }
   }
 }

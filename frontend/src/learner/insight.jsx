@@ -6,12 +6,17 @@ import { API } from '../lib/api';
 import { t } from '../lib/i18n';
 import { BandBadge, ConceptGraph, bandOf, deltaText, pct, pctText } from './ConceptMap';
 import { teachLink } from '../teachback/links';
+import { PlainReviewCard, weakestFocus, weakestOf } from '../research/ArmSwitch';
+import { useStudyArm } from '../research/arm';
 
 export const mapLink = (courseId, conceptId) => `#/knowledge-map?course=${encodeURIComponent(courseId)}${conceptId ? `&concept=${conceptId}` : ''}`;
 export const repairLink = (conceptId) => `#/repair/${conceptId}`;
 
 export function RootCauseCard({ cause, courseId, headingId = 'root-cause-h', className = '' }) {
-    if (!cause) return null;
+    // Classmate study: the control arm sees a plain weakest-topic suggestion instead.
+    const arm = useStudyArm();
+    if (!cause || arm === undefined) return null;
+    if (arm === 'control') return <PlainReviewCard concept={weakestOf(cause)} courseId={courseId} headingId={headingId} className={className} />;
     const main = (cause.dependents || [])[0];
     const strong = (text) => <strong className="text-ink">{text}</strong>;
     const prerequisite = cause.kind === 'prerequisite' && main;
@@ -130,13 +135,15 @@ const REASON_KEY = {
 /** Dashboard: the concept to study next (across courses). Renders nothing until there is a concept map. */
 export function FocusCard() {
     const [items, setItems] = useState(null);
+    const arm = useStudyArm();
     useEffect(() => {
         let alive = true;
         API.get('/learner/focus/').then(d => { if (alive) setItems((d && d.results) || []); }).catch(() => { if (alive) setItems([]); });
         return () => { alive = false; };
     }, []);
-    if (!items || !items.length) return null;
+    if (!items || !items.length || arm === undefined) return null;
     const top = items[0];
+    if (arm === 'control') return <PlainReviewCard concept={weakestFocus(top)} courseId={top.course.id} courseCode={top.course.code} headingId="focus-h" />;
     const step = top.next_step;
     const cause = top.root_cause;
     const dependent = cause && cause.dependents && cause.dependents[0];

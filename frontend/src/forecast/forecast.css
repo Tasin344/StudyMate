@@ -1,0 +1,21 @@
+/* Exam forecast: risk badges carry an icon and a word (never colour alone). */
+.fc-risk { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.125rem 0.5rem; border-radius: 0.375rem;
+    font-size: 11px; font-weight: 600; border: 1px solid transparent; }
+.fc-risk-high { color: #fda4af; background: rgba(244, 63, 94, 0.12); border-color: rgba(244, 63, 94, 0.3); }
+.fc-risk-medium { color: #fcd34d; background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.3); }
+.fc-risk-low { color: #6ee7b7; background: rgba(16, 185, 129, 0.12); border-color: rgba(16, 185, 129, 0.3); }
+.light .fc-risk-high { color: #9f1239; }
+.light .fc-risk-medium { color: #92400e; }
+.light .fc-risk-low { color: #065f46; }
+
+.fc-rank { width: 2rem; height: 2rem; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 0.75rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem;
+    background: rgba(249, 115, 22, 0.1); color: #fdba74; }
+.light .fc-rank { color: #c2410c; }
+
+/* The heat strip: each concept's share of the marks, coloured by its risk (decorative; the list says it in words). */
+.fc-heat { display: flex; height: 0.75rem; border-radius: 9999px; overflow: hidden; gap: 2px; background: rgba(255, 255, 255, 0.04); }
+.fc-heat-cell { display: block; min-width: 3px; height: 100%; }
+.fc-heat-high { background: rgba(244, 63, 94, 0.75); }
+.fc-heat-medium { background: rgba(245, 158, 11, 0.7); }
+.fc-heat-low { background: rgba(16, 185, 129, 0.55); }

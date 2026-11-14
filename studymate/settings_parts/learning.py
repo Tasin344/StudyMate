@@ -102,3 +102,8 @@ def apply(ns: dict) -> None:
     from . import teachback
 
     teachback.apply(ns)
+
+    # The past-paper exam forecast keeps its own settings (studymate/settings_parts/forecast.py).
+    from . import forecast
+
+    forecast.apply(ns)

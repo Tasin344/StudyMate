@@ -62,6 +62,7 @@ urlpatterns = [
     path("", include("apps.api.urls_notifications")),
     path("", include("apps.api.urls_learning")),
     path("", include("apps.api.urls_infra")),
+    path("", include("apps.api.urls_research")),
     # Router-generated endpoints
     path("", include(router.urls)),
 ]

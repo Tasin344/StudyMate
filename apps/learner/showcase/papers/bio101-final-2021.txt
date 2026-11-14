@@ -1,0 +1,24 @@
+Department of Biological Sciences
+BIO 101: Photosynthesis
+Final Examination 2021
+Time: 3 hours                                   Full marks: 60
+[The figures in the right margin indicate full marks. Answer any FIVE questions.]
+
+1. (a) Define photosynthesis and write its balanced overall equation. 3
+(b) Describe the structure of a chloroplast, naming the thylakoids, granum and stroma. 6
+(c) Why is the chloroplast called the site of photosynthesis? 3
+2. (a) What is a pigment? Name the main photosynthetic pigments of a green leaf. 4
+(b) Explain why chlorophyll looks green to our eyes. 4
+(c) What are carotenoids? State their role in photosynthesis. 4
+3. (a) Compare the absorption spectrum of chlorophyll a with that of the carotenoids. 6
+(b) What happens to a chlorophyll molecule when it absorbs light energy and reaches an excited state? 6
+4. Describe the Calvin cycle under the headings carbon fixation, reduction and regeneration of RuBP. 12
+5. (a) What is RuBisCO? Why is it often called the most abundant protein on Earth? 4
+(b) How is G3P from the Calvin cycle used to make glucose? 4
+(c) Why must RuBP be regenerated in every turn of the cycle? 4
+6. (a) What is a limiting factor? 4
+(b) Explain with a graph how light intensity limits the rate of photosynthesis. 8
+7. Write short notes on any two of the following: 2×6=12
+(a) ATP
+(b) NADPH
+(c) Stroma

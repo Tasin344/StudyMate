@@ -230,6 +230,10 @@ def seed(user, *, reset: bool = False, use_model: bool = False, log=logger.info)
         if not _has_history(user, course):
             _make_history(user, course, documents, log)
             result.history = "created"
+        # Past exam papers for the exam forecast (apps/learner/showcase/past_papers.py).
+        from .past_papers import ensure_past_papers
+
+        ensure_past_papers(user, course, log)
     result.concepts = Concept.objects.filter(course=course).count()
     result.edges = ConceptEdge.objects.filter(course=course).count()
     return result

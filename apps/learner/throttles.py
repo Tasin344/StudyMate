@@ -15,3 +15,11 @@ class LearnerRepairThrottle(UserRateThrottle):
 
 class TeachBackThrottle(UserRateThrottle):
     scope = "teachback"
+
+
+class PastPaperUploadThrottle(UserRateThrottle):
+    scope = "past_paper_upload"
+
+
+class ForecastPracticeThrottle(UserRateThrottle):
+    scope = "forecast_practice"

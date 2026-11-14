@@ -6,8 +6,9 @@ import * as planner from './planner';
 import * as notifications from './notifications';
 import * as learning from './learning';
 import * as infra from './infra';
+import * as research from './research';
 
-const all = [accounts, staff, aiLimits, planner, notifications, learning, infra];
+const all = [accounts, staff, aiLimits, planner, notifications, learning, infra, research];
 const pick = (key) => all.flatMap((m) => m[key] || []);
 
 export const extensionRoutes = pick('routes');

@@ -1,0 +1,20 @@
+CSE 4207 - Final Examination - Spring 2022
+Duration: 3 hours. Full marks: 60.
+
+Question 1
+(a) Apply naive Bayes to the weather data in Table 1 and predict whether the match is played. (8 marks)
+(b) What happens to the independence assumption when two features are copies of each other? (4 marks)
+Question 2
+(a) Explain how a lexical search engine builds an inverted index. (6 marks)
+(b) Explain TF-IDF weighting and the score of a document in the vector space model. (6 marks)
+Question 3
+(a) Define precision and recall. (4 marks)
+(b) Why does stemming increase recall but lower precision? (4 marks)
+(c) What is a test collection, and what are relevance judgements? (4 marks)
+Question 4
+(a) What is the difficulty index of an item that 30 of 120 students answered correctly? (4 marks)
+(b) Why is a question with a negative discrimination index rewritten? (4 marks)
+(c) What is the exposure of an item, and why does it matter for a question bank? (4 marks)
+Question 5
+(a) State Bayes' theorem. (4 marks)
+(b) Why is the prior important when a condition is rare? (8 marks)

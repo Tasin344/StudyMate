@@ -35,3 +35,14 @@ from . import views_teachback  # noqa: E402 - teach-back routes are appended to 
 urlpatterns += [
     path("learner/teachback/", views_teachback.TeachBackView.as_view(), name="learner-teachback"),
 ]
+
+from . import views_forecast  # noqa: E402 - past-paper forecast routes are appended to the learning area
+
+urlpatterns += [
+    path("learner/papers/", views_forecast.PastPaperListView.as_view(), name="learner-papers"),
+    path("learner/papers/<int:pk>/", views_forecast.PastPaperDetailView.as_view(), name="learner-paper"),
+    path("learner/papers/<int:pk>/reprocess/", views_forecast.PastPaperReprocessView.as_view(),
+         name="learner-paper-reprocess"),
+    path("learner/forecast/", views_forecast.ForecastView.as_view(), name="learner-forecast"),
+    path("learner/forecast/practice/", views_forecast.ForecastPracticeView.as_view(), name="learner-forecast-practice"),
+]

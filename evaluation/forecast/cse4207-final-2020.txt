@@ -1,0 +1,23 @@
+Department of Computer Science and Engineering
+CSE 4207: Information Retrieval and Intelligent Tutoring
+Final Examination 2020
+Time: 3 hours                                   Full marks: 60
+[Figures in the right margin indicate full marks. Answer any FIVE questions.]
+
+1. (a) State Bayes' theorem and name each of its terms. 4
+(b) What is a prior? How does it differ from the posterior? 4
+(c) A medical test is 99% sensitive for a disease that affects one person in a thousand. Explain why most positive results can still be false. 4
+2. (a) Why is the naive Bayes classifier called naive? Explain the independence assumption. 6
+(b) Describe the zero-frequency problem and how Laplace smoothing solves it. 6
+3. (a) Train a naive Bayes spam filter on the four messages given below and classify the new message. 8
+(b) Why are the probabilities of naive Bayes usually added as logarithms? 4
+4. (a) What is the difficulty index of a question? 4
+(b) What makes a good distractor in a multiple-choice question? 4
+(c) Why should an exam spread its questions over the levels of Bloom's taxonomy? 4
+5. (a) What is a lexical search engine? 4
+(b) Explain precision with an example. 4
+(c) What is a test collection? 4
+6. Write short notes on any two of the following: 2×6=12
+(a) Partial credit
+(b) Prior probability
+(c) Evidence in Bayes' theorem

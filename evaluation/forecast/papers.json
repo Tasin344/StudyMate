@@ -1,0 +1,12 @@
+{
+  "course": {"code": "CSE 4207", "title": "Information Retrieval and Intelligent Tutoring"},
+  "material": "evaluation/corpus/*.txt",
+  "note": "Synthetic finals written for the forecast evaluation. Topics drift from Bayes' theorem and naive Bayes (2020-2021) towards information retrieval and RAG (2023-2024); assessment design stays throughout. 'questions' and 'marks' are the hand-counted gold of each paper (leaf questions; short notes count every option).",
+  "papers": [
+    {"file": "cse4207-final-2020.txt", "year": 2020, "term": "Final", "questions": 16, "marks": 78, "full_marks": 60},
+    {"file": "cse4207-final-2021.txt", "year": 2021, "term": "Final", "questions": 13, "marks": 72, "full_marks": 60},
+    {"file": "cse4207-final-2022.txt", "year": 2022, "term": "Final", "questions": 12, "marks": 60, "full_marks": 60},
+    {"file": "cse4207-final-2023.txt", "year": 2023, "term": "Final", "questions": 13, "marks": 72, "full_marks": 60},
+    {"file": "cse4207-final-2024.txt", "year": 2024, "term": "Final", "questions": 13, "marks": 78, "full_marks": 60}
+  ]
+}

@@ -327,6 +327,7 @@ export function CourseDetailPage({ courseId }) {
                     </div>
                     <div className="flex flex-wrap gap-2 shrink-0">
                         <MenuButton label={t('courses.addMaterial')} icon="bi-plus-lg" items={addItems} />
+                        <a href={`#/forecast/${courseId}`} className={btn('ghost')}><i className="bi bi-graph-up-arrow" aria-hidden="true" />{t('forecast.openForecast')}</a>
                         <button onClick={generateQuiz} disabled={generating} className={btn('ai')}>
                             {generating ? <><span className="spinner" aria-hidden="true" />{t('courses.generating')}</> : <><i className="bi bi-stars" />{t('courses.generateQuiz')}</>}
                         </button>

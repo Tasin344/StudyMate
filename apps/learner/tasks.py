@@ -157,3 +157,7 @@ def on_document_processed(document) -> None:
         queue_concept_map(document.course_id)
     except Exception:  # noqa: BLE001 - the map is a bonus; processing already succeeded
         logger.exception("Could not queue the concept map after processing %s", document.pk)
+
+
+# Registers the past-paper processing task with Celery (defined with its pipeline).
+from .papers import process_past_paper_task  # noqa: E402,F401

@@ -17,6 +17,9 @@ import { t } from '../lib/i18n';
 const ReaderPage = lazy(() => import('../learning/Reader').then(m => ({ default: m.ReaderPage })));
 // Teach-back mode (#/teach/<concept>) loads on first use.
 const TeachBackPage = lazy(() => import('../teachback/TeachBack').then(m => ({ default: m.TeachBackPage })));
+// The past-paper exam forecast (#/forecast/<course>) loads on first use.
+const ForecastPage = lazy(() => import('../forecast/Forecast').then(m => ({ default: m.ForecastPage })));
+const COURSE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const routes = [
     { path: 'read', render: ({ seg }) => (seg[1]
@@ -31,8 +34,15 @@ export const routes = [
     { path: 'teach', render: ({ seg }) => (/^\d+$/.test(seg[1] || '')
         ? <Suspense fallback={<LoadingSkeleton />}><TeachBackPage key={seg[1]} conceptId={seg[1]} /></Suspense>
         : <NotFoundPage />) },
+    // Exam forecast: past papers -> concepts likely to cost marks (#/forecast picks a course).
+    { path: 'forecast', render: ({ seg }) => (!seg[1] || COURSE_ID.test(seg[1])
+        ? <Suspense fallback={<LoadingSkeleton />}><ForecastPage key={seg[1] || 'any'} courseId={seg[1] || ''} /></Suspense>
+        : <NotFoundPage />) },
 ];
-export const nav = [{ path: '#/groups', icon: 'bi-people', get label() { return t('common.studyGroups'); } }];
+export const nav = [
+    { path: '#/groups', icon: 'bi-people', get label() { return t('common.studyGroups'); } },
+    { path: '#/forecast', icon: 'bi-graph-up-arrow', get label() { return t('forecast.nav'); } },
+];
 export const headerItems = [];
 const announceSynced = (n) => ui.toast(t('nav.syncedCountOfflineReviews', { count: n }), 'success');
 function OfflineReviewGlobal({ user }) { return <OfflineReviewSync user={user} notifySynced={announceSynced} />; }

@@ -3,6 +3,7 @@ import { AnimatedBar, CountUp, DueChip, EYEBROW, EmptyState, H1, KIND_ICON, Load
 import { API, getAll } from '../lib/api';
 import { OnboardingCard } from '../account/Onboarding';
 import { FocusCard } from '../learner/insight';
+import { StudyInvite } from '../research/StudyInvite';
 import { locale, t, tEnum } from '../lib/i18n';
 
 export function DashboardPage({ user }) {
@@ -56,6 +57,7 @@ export function DashboardPage({ user }) {
             </header>
 
             <OnboardingCard />
+            <StudyInvite />
             <FocusCard />
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

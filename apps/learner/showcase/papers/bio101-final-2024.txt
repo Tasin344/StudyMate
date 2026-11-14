@@ -1,0 +1,23 @@
+Department of Biological Sciences
+BIO 101: Photosynthesis
+Final Examination 2024
+Time: 3 hours                                   Full marks: 60
+[The figures in the right margin indicate full marks. Answer any FIVE questions.]
+
+1. (a) Explain how the light-dependent reactions convert light energy into chemical energy. 8
+(b) What is the role of photosystem II in photolysis? 4
+2. (a) Describe the electron transport chain of the light-dependent reactions. 6
+(b) Explain how ATP synthase uses the proton gradient across the thylakoid membrane to make ATP. 6
+3. (a) What are limiting factors of photosynthesis? 4
+(b) Describe an experiment to show the effect of light intensity on the rate of photosynthesis. 8
+4. (a) How does carbon dioxide concentration limit the rate of photosynthesis? 6
+(b) How does temperature affect the enzymes of the Calvin cycle? 6
+5. (a) What is the role of NADPH in the Calvin cycle? 4
+(b) Why is RuBP regenerated in the Calvin cycle? 4
+(c) What is G3P, and what is it used for? 4
+6. (a) Why are carotenoids called accessory pigments? 6
+(b) Describe the structure of a granum. 6
+7. Write short notes on any two of the following: 2×6=12
+(a) Photolysis
+(b) Reducing power
+(c) Excited state

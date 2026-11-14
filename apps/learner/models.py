@@ -16,6 +16,9 @@
   concept definition (``apps.learner.glossary``).
 * ``TeachBackAttempt`` is a student's own explanation of a concept, checked
   sentence by sentence against the material (``apps.learner.teachback``).
+* ``PastPaper`` / ``PastQuestion`` are a course's past exam papers split into
+  questions with marks, linked to concepts (``PastQuestionConcept``) for the
+  exam forecast (``apps.learner.papers``, ``apps.learner.forecast``).
 """
 
 from __future__ import annotations
@@ -297,3 +300,93 @@ class TeachBackAttempt(models.Model):
     def __str__(self) -> str:
         score = "-" if self.score is None else self.score
         return f"{self.user} · {self.concept} · {score}"
+
+
+class PastPaper(models.Model):
+    """A past exam paper of a course, split into questions (``apps.learner.papers``).
+
+    A past paper is not study material: it is never indexed for the tutor and
+    does not appear among the course's documents.  Its questions feed the
+    exam forecast (``apps.learner.forecast``).
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        PROCESSING = "processing", "Processing"
+        READY = "ready", "Ready"
+        FAILED = "failed", "Failed"
+
+    class Segmenter(models.TextChoices):
+        LLM = "llm", "Language model"
+        HEURISTIC = "heuristic", "Numbering patterns"
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="past_papers")
+    course = models.ForeignKey("courses.Course", on_delete=models.CASCADE, related_name="past_papers")
+    year = models.PositiveSmallIntegerField(help_text="The year the exam was sat.")
+    term = models.CharField(max_length=100, blank=True, help_text='Exam or term name, e.g. "Final" or "Midterm".')
+    original_filename = models.CharField(max_length=255)
+    file = models.FileField(upload_to="past_papers/%Y/%m/")
+    file_type = models.CharField(max_length=10)
+    file_size = models.PositiveIntegerField(default=0, help_text="Size in bytes.")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    status_message = models.CharField(max_length=255, blank=True)
+    text = models.TextField(blank=True, help_text="The extracted text (kept to split the paper again).")
+    segmenter = models.CharField(max_length=10, choices=Segmenter.choices, blank=True)
+    model_name = models.CharField(max_length=100, blank=True)
+    question_count = models.PositiveIntegerField(default=0)
+    total_marks = models.FloatField(default=0.0, help_text="Sum of the questions' marks.")
+    full_marks = models.FloatField(null=True, blank=True, help_text='"Full marks" printed on the paper, if any.')
+    linked_at = models.DateTimeField(null=True, blank=True, help_text="When its questions were last linked.")
+    processed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["course", "-year", "-created_at"]
+        indexes = [models.Index(fields=["owner", "course", "year"])]
+
+    def __str__(self) -> str:
+        return f"{self.course} · {self.year} {self.term}".strip()
+
+    @property
+    def label(self) -> str:
+        return f"{self.year} {self.term}".strip()
+
+
+class PastQuestion(models.Model):
+    """One (sub-)question of a past paper with its marks and concepts."""
+
+    paper = models.ForeignKey(PastPaper, on_delete=models.CASCADE, related_name="questions")
+    course = models.ForeignKey("courses.Course", on_delete=models.CASCADE, related_name="past_questions")
+    number = models.CharField(max_length=30, help_text='As printed, normalised: "2(b)(ii)".')
+    order = models.PositiveIntegerField(default=0)
+    text = models.TextField()
+    context = models.TextField(blank=True, help_text="The stem of the main question it belongs to.")
+    marks = models.FloatField(null=True, blank=True, help_text="Empty when the paper does not say.")
+    concepts = models.ManyToManyField(Concept, through="PastQuestionConcept", related_name="past_questions",
+                                      blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["paper", "order"]
+        indexes = [models.Index(fields=["course", "paper"])]
+
+    def __str__(self) -> str:
+        return f"{self.paper.label} Q{self.number}"
+
+
+class PastQuestionConcept(models.Model):
+    """``question`` asks about ``concept`` (``confidence`` 0..1)."""
+
+    question = models.ForeignKey(PastQuestion, on_delete=models.CASCADE, related_name="concept_links")
+    concept = models.ForeignKey(Concept, on_delete=models.CASCADE, related_name="past_question_links")
+    confidence = models.FloatField(default=1.0)
+    method = models.CharField(max_length=12, choices=LinkMethod.choices, default=LinkMethod.TERM)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["question", "concept"], name="learner_past_question_concept_unique"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.question_id} ~ {self.concept}"
