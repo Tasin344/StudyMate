@@ -1,0 +1,2142 @@
+{
+ "011681f6b184e7d2f437": {
+  "explanation": "tb-01",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You accurately explained the core definition of RAG, how passages are used, and the importance of the retrieval step. To improve, try including details about the pipeline steps and the similarity threshold.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E1",
+     "point": "RAG makes a language model answer from a collection of documents instead of its memory alone."
+    },
+    {
+     "covered": false,
+     "evidence": "E4",
+     "point": "The pipeline consists of six steps including text extraction, chunking, and similarity search."
+    },
+    {
+     "covered": true,
+     "evidence": "E5",
+     "point": "The retrieval step decides the quality of the system because the model can only use provided passages."
+    },
+    {
+     "covered": false,
+     "evidence": "E13",
+     "point": "A threshold is applied to filter the similarity score to decide between answering and refusing."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E1",
+     "reason": "RAG makes a language model answer from documents instead of memory alone.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E2",
+     "reason": "Retrieved passages are given to the model to base its answer on.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 3,
+     "evidence": "E3",
+     "reason": "Because the answer points at a passage, the student can check it.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 4,
+     "evidence": "E5",
+     "reason": "Retrieval decides system quality since the model uses what is handed.",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "0175cb6014cafa7afdaf": {
+  "explanation": "tb-47",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You have accurately explained what a blueprint is, when it is created, and its role in designing and reviewing an exam. Your explanation fully covers the main points from the material. To improve further, you could also mention how the blueprint ensures topics are not examined multiple times.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E6",
+     "point": "A blueprint is created before the exam to outline topics, mark weights, and expected cognitive levels."
+    },
+    {
+     "covered": true,
+     "evidence": "E7",
+     "point": "Questions are written against the blueprint, which later shows that every topic was examined without duplication."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E6",
+     "reason": "The material states that a blueprint is drawn up before the exam is written.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E6",
+     "reason": "It lists the topics, their mark weights, and the expected cognitive levels.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 3,
+     "evidence": "E7",
+     "reason": "Questions are written against it, and afterwards it shows that every topic was examined.",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "04d0d1a7020aa759982a": {
+  "explanation": "tb-11",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You correctly explained how cosine similarity compares vectors using the angle and mentioned the top-k search concept. However, your statement about negative cosine similarity is not supported by your course material. Make sure to review what the material specifically says about the 0 and 1 bounds.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E9",
+     "point": "Cosine similarity is the cosine of the angle between two vectors."
+    },
+    {
+     "covered": false,
+     "evidence": "E9",
+     "point": "A similarity of 1 means vectors point in the same direction, and 0 means they are unrelated."
+    },
+    {
+     "covered": true,
+     "evidence": "E9",
+     "point": "Cosine similarity measures the similarity between two embeddings."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E9",
+     "reason": "The material states that cosine similarity measures the angle between two vectors.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E10",
+     "reason": "The material states the search returns k chunks with highest similarity, called top-k.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 3,
+     "evidence": null,
+     "reason": "The material does not mention negative cosine similarity for vectors pointing in opposite directions.",
+     "verdict": "unsupported"
+    }
+   ]
+  }
+ },
+ "05ffe1fbfd6dfd231b53": {
+  "explanation": "tb-24",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You have done an excellent job explaining Naive Bayes, its independence assumption, log space computation, and its use cases. To improve further, you can mention the zero-frequency problem and how smoothing is applied to handle unseen words.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E8",
+     "point": "Naive Bayes applies Bayes theorem to every feature and multiplies the results."
+    },
+    {
+     "covered": true,
+     "evidence": "E9",
+     "point": "It is called naive because it assumes features are independent given the class."
+    },
+    {
+     "covered": true,
+     "evidence": "E11",
+     "point": "Scores are computed in log space because the probability products are tiny."
+    },
+    {
+     "covered": true,
+     "evidence": "E12",
+     "point": "It is a strong baseline for text classification, spam filtering, and sentiment analysis."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E8",
+     "reason": "Naive Bayes applies Bayes theorem to every feature and multiplies the results.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E9",
+     "reason": "It assumes features are independent of each other given the class.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 3,
+     "evidence": "E11",
+     "reason": "Scores are computed in log space because the products are tiny.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 4,
+     "evidence": "E12",
+     "reason": "It is a strong baseline for spam filtering and sentiment analysis.",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "119056fb398caa44b16c": {
+  "explanation": "tb-34",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You correctly explained how stemming groups different word forms together as a single term. However, you inverted the effect on precision and recall: stemming actually improves recall while reducing precision.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E4",
+     "point": "Stemming reduces words to a stem or a lemma so that words like running, runs and ran are treated as one term."
+    },
+    {
+     "covered": false,
+     "evidence": "E5",
+     "point": "Stemming improves the recall of a lexical search at the price of a lower precision."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E4",
+     "reason": "Stemming reduces words like running and runs to a single term.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E5",
+     "reason": "Stemming improves recall at the price of lower precision, not the reverse.",
+     "verdict": "contradicted"
+    }
+   ]
+  }
+ },
+ "15a1acfb70878f51a7e0": {
+  "explanation": "tb-42",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You have accurately explained item analysis and its two main indices based on the material. Your statements are completely correct. To improve further, you can include details about questions that everyone gets right or wrong.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E3",
+     "point": "Item analysis tells the teacher whether a question works."
+    },
+    {
+     "covered": true,
+     "evidence": "E4",
+     "point": "The difficulty index is the share of students who answered the question correctly."
+    },
+    {
+     "covered": true,
+     "evidence": "E4",
+     "point": "The discrimination index is the difference between the share among strong and weak students."
+    },
+    {
+     "covered": true,
+     "evidence": "E5",
+     "point": "A question answered better by weak students than strong ones must be rewritten."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E3",
+     "reason": "Item analysis tells the teacher whether a question works.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E4",
+     "reason": "The difficulty index is the share of students answering correctly.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 3,
+     "evidence": "E4",
+     "reason": "The discrimination index is the difference between strong and weak students.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 4,
+     "evidence": "E5",
+     "reason": "Questions answered better by weak students must be rewritten.",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "1bd277d6cb79786fbb95": {
+  "explanation": "tb-10",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You correctly defined cosine similarity as the cosine of the angle between two vectors. However, you swapped the meaning of 0, and you stated the opposite regarding the dot product since cosine is preferred precisely to prevent length from dominating the score. Review the details about what different cosine values mean and why cosine is chosen over the dot product.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E9",
+     "point": "Cosine similarity measures the cosine of the angle between two vectors."
+    },
+    {
+     "covered": false,
+     "evidence": "E9",
+     "point": "A cosine similarity of 1 means vectors point in the same direction, and 0 means they are unrelated."
+    },
+    {
+     "covered": false,
+     "evidence": "E30",
+     "point": "Cosine is used instead of the dot product so document length does not dominate the score."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E9",
+     "reason": "Cosine similarity is the cosine of the angle between two vectors.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E9",
+     "reason": "A cosine of 0 means the vectors are unrelated, not the same direction.",
+     "verdict": "contradicted"
+    },
+    {
+     "claim": 3,
+     "evidence": "E30",
+     "reason": "Cosine is used instead of the dot product to avoid length dominance.",
+     "verdict": "contradicted"
+    }
+   ]
+  }
+ },
+ "22bed1a10ee7c0988637": {
+  "explanation": "tb-18",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You correctly stated the general definition of Bayes' theorem in your first sentence. However, you swapped the definitions of the prior and the posterior probabilities in your second and third sentences. Review the roles of priors and posteriors in the material to strengthen your understanding.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E1",
+     "point": "Bayes theorem relates the probability of an event to the conditions under which it occurs."
+    },
+    {
+     "covered": false,
+     "evidence": "E3",
+     "point": "The prior represents previous belief, likelihood fits evidence, and posterior is updated belief."
+    },
+    {
+     "covered": false,
+     "evidence": "E8",
+     "point": "Naive Bayes applies Bayes theorem to features and multiplies the results."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E1",
+     "reason": "Bayes theorem relates an event probability to the conditions under which it occurs.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E3",
+     "reason": "The prior is what was believed before, whereas posterior is the updated belief.",
+     "verdict": "contradicted"
+    },
+    {
+     "claim": 3,
+     "evidence": "E3",
+     "reason": "The prior is the belief before evidence; the posterior is the updated belief.",
+     "verdict": "contradicted"
+    }
+   ]
+  }
+ },
+ "2ac0e3500d0349fb1a4d": {
+  "explanation": "tb-39",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You have accurately explained precision, recall, their relationship to F1, and the trade-offs of retrieving few documents based on your material. Your understanding of these retrieval metrics is completely correct. To improve further, you can mention how changing the number of retrieved passages moves the system along this trade-off.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E11",
+     "point": "Precision is the share of the retrieved documents that are relevant."
+    },
+    {
+     "covered": true,
+     "evidence": "E11",
+     "point": "Recall is the share of the relevant documents that were retrieved."
+    },
+    {
+     "covered": true,
+     "evidence": "E12",
+     "point": "F1 is their harmonic mean and the measure punishes both extremes."
+    },
+    {
+     "covered": true,
+     "evidence": "E12",
+     "point": "A system that retrieves little has high precision and low recall."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E11",
+     "reason": "Precision is the share of retrieved documents that are relevant.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E11",
+     "reason": "Recall is the share of relevant documents retrieved.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 3,
+     "evidence": "E12",
+     "reason": "F1 is their harmonic mean and punishes extremes.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 4,
+     "evidence": "E12",
+     "reason": "Retrieving little gives high precision and low recall.",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "2db06f8821e03be0dc7e": {
+  "explanation": "tb-04",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "আপনার ব্যাখ্যাটি খুবই সুন্দর হয়েছে এবং ম্যাটেরিয়ালের তথ্যগুলো সঠিকভাবেই তুলে ধরেছেন। আপনি RAG-এর মূল সংজ্ঞা এবং এর কাজের প্রক্রিয়া সঠিকভাবে ব্যাখ্যা করতে পেরেছেন। পরবর্তী সময়ে RAG পাইপলাইনের ধাপগুলো এবং chunking বা similarity threshold-এর মতো সম্পর্কিত ধারণাগুলো যুক্ত করে আপনার ব্যাখ্যা আরও সমৃদ্ধ করতে পারেন।",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E1",
+     "point": "Retrieval-Augmented Generation (RAG) language model-কে নিজের মেমরি ছাড়াও ডকুমেন্টের সংগ্রহ থেকে উত্তর দিতে সাহায্য করে।"
+    },
+    {
+     "covered": false,
+     "evidence": "E4",
+     "point": "RAG সিস্টেমে টেক্সট chunking, embedding, similarity search এবং prompt-এ passage যুক্ত করার মতো ছয়টি ধাপ থাকে।"
+    },
+    {
+     "covered": false,
+     "evidence": "E9",
+     "point": "Cosine similarity ব্যবহার করে embedding গুলোর মধ্যে মিল মাপা হয়।"
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E1",
+     "reason": "ম্যাটেরিয়ালে বলা হয়েছে RAG হলো language model-কে নিজের মেমরি থেকে নয় বরং ডকুমেন্টের সংগ্রহ থেকে উত্তর দিতে বলা।",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E2",
+     "reason": "ম্যাটেরিয়ালে উল্লেখ আছে যে retrieved passage-গুলোর ওপর ভিত্তি করে উত্তর দিতে বলা হয়।",
+     "verdict": "supported"
+    },
+    {
+     "claim": 3,
+     "evidence": "E3",
+     "reason": "ম্যাটেরিয়ালে বলা হয়েছে উত্তরটি passage নির্দেশ করার কারণে শিক্ষার্থী তা যাচাই করতে পারে।",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "3419df454f81ca00d824": {
+  "explanation": "tb-49",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "আপনার ব্যাখ্যাটি একদম সঠিক হয়েছে। আপনি blueprint-এর সংজ্ঞা এবং এর উপাদানগুলো সঠিকভাবে তুলে ধরেছেন। পরবর্তীতে blueprint-এর অন্যান্য কাজগুলোও যোগ করতে পারেন।",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E6",
+     "point": "পরীক্ষা লেখার আগে blueprint তৈরি করা হয় যাতে কোর্সের topic, marks-এর weight এবং cognitive level থাকে।"
+    },
+    {
+     "covered": false,
+     "evidence": "E7",
+     "point": "blueprint-এর বিরুদ্ধে প্রশ্নগুলো লেখা হয়।"
+    },
+    {
+     "covered": false,
+     "evidence": "E7",
+     "point": "blueprint দেখায় যে প্রতিটি topic পরীক্ষা করা হয়েছে।"
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E6",
+     "reason": "পরীক্ষা লেখার আগে blueprint তৈরি করা হয়।",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E6",
+     "reason": "এতে কোর্সের topic, marks-এর weight এবং cognitive level থাকে।",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "42ad6a97509a9e2b7a3b": {
+  "explanation": "tb-38",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "আপনি TF-IDF-এর term frequency সম্পর্কে সঠিকভাবে বলেছেন। কিন্তু আপনার দ্বিতীয় বাক্যটি ম্যাটেরিয়লে নেই। অতএব, IDF-এর ব্যাখ্যা এবং এটা কে঵েল ক্লাসিক্যাল সার্চ ইঞ্জিনের র্যাংকিং ফাংশন সেটা যোগ করুন।",
+   "key_points": [
+    {
+     "covered": false,
+     "evidence": "E6",
+     "point": "TF-IDF হলো ক্লাসিক্যাল সার্চ ইঞ্জিনের র্যাংকিং ফাংশন।"
+    },
+    {
+     "covered": true,
+     "evidence": "E7",
+     "point": "টার্ম ফ্রেকোট্ঝি গণনৎ করে একটি টার্ম ডোকুমেন্টে কতবার আসে।"
+    },
+    {
+     "covered": false,
+     "evidence": "E7",
+     "point": "ইনভার্স ডোকুমেন্ট ফ্রেকোট্ঝি গণনৎ করে টার্টি কলেকশনে কতরার বর্তে হয়।"
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E7",
+     "reason": "ক্যাঁপ্টারে বলা হেচে যে টার্ম ফ্রেকোট্ঝি গণনা করে তা ডোকুমেন্টে কতবার আসে।",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": null,
+     "reason": "ম্যাটেরিয়লে এরকম কোনো সালের উল্লেখ নেই।",
+     "verdict": "unsupported"
+    }
+   ]
+  }
+ },
+ "486cbfde12fffb2f3363": {
+  "explanation": "tb-23",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You correctly stated that a positive test result does not necessarily mean the disease is likely. However, you mentioned that doctors should repeat tests, which is not covered in your course material. Try to focus on the base rate problem and how test results relate to disease prevalence.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E5",
+     "point": "A positive test result does not mean the disease is likely because the outcome depends on rarity."
+    },
+    {
+     "covered": false,
+     "evidence": "E7",
+     "point": "The base rate problem means a test must be read with the condition's prevalence."
+    },
+    {
+     "covered": false,
+     "evidence": "E6",
+     "point": "Most positive results are false positives when a disease affects one in a thousand."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E5",
+     "reason": "The material states that a positive result does not mean the disease is likely.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": null,
+     "reason": "The material does not mention repeating a positive test twice.",
+     "verdict": "unsupported"
+    }
+   ]
+  }
+ },
+ "52c9f3da82c2a7dc944d": {
+  "explanation": "tb-41",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You correctly defined precision as the share of retrieved documents that are relevant. However, your second claim is incorrect because retrieving a lot of documents actually leads to low precision rather than high precision. To improve, review how the amount of retrieved documents affects precision and recall.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E11",
+     "point": "Precision is the share of the retrieved documents that are relevant."
+    },
+    {
+     "covered": false,
+     "evidence": "E12",
+     "point": "A system that retrieves little has high precision and low recall."
+    },
+    {
+     "covered": false,
+     "evidence": "E12",
+     "point": "A system that retrieves a lot has low precision and high recall."
+    },
+    {
+     "covered": false,
+     "evidence": "E5",
+     "point": "Stemming improves recall at the price of a lower precision."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E11",
+     "reason": "Precision is the share of retrieved documents that are relevant.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E12",
+     "reason": "A system that retrieves a lot has low precision.",
+     "verdict": "contradicted"
+    }
+   ]
+  }
+ },
+ "54447733183978e2ca94": {
+  "explanation": "tb-43",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You correctly understood that item analysis checks if a question works. However, you confused the difficulty index with the wrong answers and thought universal-correctness is informative, whereas the material states the opposite. Review how difficulty and discrimination indices are defined.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E3",
+     "point": "Item analysis tells the teacher whether a question works."
+    },
+    {
+     "covered": false,
+     "evidence": "E4",
+     "point": "The difficulty index is the share of students who answered the question correctly."
+    },
+    {
+     "covered": false,
+     "evidence": "E4",
+     "point": "The discrimination index is the difference between the correct share among strong and weak students."
+    },
+    {
+     "covered": false,
+     "evidence": "E5",
+     "point": "Questions that everyone gets right or wrong carry no information."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E3",
+     "reason": "The material states that item analysis tells whether a question works.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E4",
+     "reason": "The difficulty index is the share of students who answered correctly.",
+     "verdict": "contradicted"
+    },
+    {
+     "claim": 3,
+     "evidence": "E5",
+     "reason": "A question everybody gets right carries no information.",
+     "verdict": "contradicted"
+    }
+   ]
+  }
+ },
+ "56de2f207fb5c2d83544": {
+  "explanation": "tb-25",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You correctly stated how Naive Bayes applies Bayes' theorem to features. However, you swapped the definitions of the Bernoulli and multinomial variants, and you misidentified why the classifier is called naive. Review the independence assumption and text variants to improve your explanation.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E8",
+     "point": "Naive Bayes applies Bayes' theorem to every feature and multiplies the results."
+    },
+    {
+     "covered": false,
+     "evidence": "E9",
+     "point": "It assumes features are independent of each other given the class."
+    },
+    {
+     "covered": false,
+     "evidence": "E13",
+     "point": "The multinomial variant counts word frequency, while Bernoulli records if a word appears."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E8",
+     "reason": "Naive Bayes applies Bayes' theorem to every feature and multiplies the results.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E9",
+     "reason": "It is called naive because it assumes features are independent.",
+     "verdict": "contradicted"
+    },
+    {
+     "claim": 3,
+     "evidence": "E13",
+     "reason": "Multinomial variant counts word frequency, Bernoulli records presence.",
+     "verdict": "contradicted"
+    }
+   ]
+  }
+ },
+ "57209e46708800308ea0": {
+  "explanation": "tb-30",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You gave a complete and accurate explanation of the inverted index concept based on your material. You correctly identified its definition, its role in lexical search, and how queries are processed using posting lists. To expand your knowledge next, you could look into how text is tokenised, stopped, and stemmed before being indexed.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E1",
+     "point": "An inverted index is a table mapping collection terms to document lists and positions."
+    },
+    {
+     "covered": true,
+     "evidence": "E1",
+     "point": "It is the classic structure of a lexical search engine."
+    },
+    {
+     "covered": true,
+     "evidence": "E2",
+     "point": "Querying the index involves intersecting posting lists of query terms."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E1",
+     "reason": "The material states it maps every term to documents and positions.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E1",
+     "reason": "The material calls it the classic structure of a lexical search engine.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 3,
+     "evidence": "E2",
+     "reason": "Querying is a matter of intersecting posting lists.",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "5c0aa5395f3630201e55": {
+  "explanation": "tb-16",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You correctly stated that the search applies a filter on the owner and the course. However, you need to correct your understanding about the filter being just a convenience and being applied by the calling code, because the material states it is a security measure applied by the store itself. To improve, review how and where metadata filters are executed.",
+   "key_points": [
+    {
+     "covered": false,
+     "evidence": "E14",
+     "point": "Every vector carries owner, course, and document metadata."
+    },
+    {
+     "covered": true,
+     "evidence": "E14",
+     "point": "The search always applies a filter on the owner and the course."
+    },
+    {
+     "covered": false,
+     "evidence": "E15",
+     "point": "The filter is not a convenience and prevents retrieving another student's notes."
+    },
+    {
+     "covered": false,
+     "evidence": "E15",
+     "point": "The filter is applied by the store itself rather than the calling code."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E14",
+     "reason": "The search always applies a filter on the owner and the course.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E15",
+     "reason": "The filter is not a convenience; it prevents retrieving other student's notes.",
+     "verdict": "contradicted"
+    },
+    {
+     "claim": 3,
+     "evidence": "E15",
+     "reason": "It is applied by the store itself rather than by the calling code.",
+     "verdict": "contradicted"
+    }
+   ]
+  }
+ },
+ "5c9c04cbda473f9fc494": {
+  "explanation": "tb-35",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You correctly stated that stemming treats running, runs, and ran as one term. However, your mention of the Porter algorithm is not found in your course material. Make sure to review how stemming affects recall and precision according to the text.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E4",
+     "point": "Stemming reduces words to a stem or lemma so that words like running, runs, and ran are treated as one term."
+    },
+    {
+     "covered": false,
+     "evidence": "E5",
+     "point": "Stemming improves recall in lexical search at the price of lower precision."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E4",
+     "reason": "Stemming treats running, runs, and ran as one term.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": null,
+     "reason": "The material does not mention the Porter algorithm.",
+     "verdict": "unsupported"
+    }
+   ]
+  }
+ },
+ "5fc4fa7804b088ab2074": {
+  "explanation": "tb-46",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You correctly identified what a distractor is in a multiple-choice question. However, you contradicted the material by stating that the best distractors are obviously wrong; the material actually states that the best ones are mistakes students actually make.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E6",
+     "point": "A distractor is an option in a multiple-choice question that is not the right answer."
+    },
+    {
+     "covered": false,
+     "evidence": "E6",
+     "point": "The best distractors are actual student mistakes, misconceptions, near misses, or generally true statements."
+    },
+    {
+     "covered": false,
+     "evidence": "E8",
+     "point": "Distractors that are obviously wrong make the question easier."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E6",
+     "reason": "A distractor is an option that is not the right answer.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E6",
+     "reason": "The best distractors are mistakes students actually make, not obviously wrong ones.",
+     "verdict": "contradicted"
+    }
+   ]
+  }
+ },
+ "69e1b5577353bd0e11f2": {
+  "explanation": "tb-27",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "আপনার ব্যাখ্যায় প্রথম দুটি পয়েন্ট সঠিক হয়েছে। তবে তৃতীয় পয়েন্টে গুণফল বড় হওয়ার কথা বলেছেন, যা মেটেরিয়াল অনুযায়ী ছোট হওয়ার কারণে log space ব্যবহার করা হয়। সামনের পড়াশোনায় এই ছোট ভুলগুলো এড়িয়ে চললে উত্তর আরও নিখুঁত হবে।",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E8",
+     "point": "Naive Bayes হলো একটি classifier যা প্রতি feature-এ Bayes' theorem প্রয়োগ করে ফলগুলো গুণ করে।"
+    },
+    {
+     "covered": true,
+     "evidence": "E9",
+     "point": "একে naive বলা হয় কারণ এটি ধরে নেয় feature গুলো class সাপেক্ষে স্বাধীন।"
+    },
+    {
+     "covered": false,
+     "evidence": "E11",
+     "point": "গুণফল ছোট হওয়ার কারণে স্কোর log space-এ হিসাব করা হয়।"
+    },
+    {
+     "covered": false,
+     "evidence": "E16",
+     "point": "Zero-frequency problem সমাধানের জন্য count-এ ছোট মান যোগ করে smoothing করা হয়।"
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E8",
+     "reason": "Naive Bayes একটি classifier যা Bayes' theorem প্রয়োগ করে ফল গুণ করে।",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E9",
+     "reason": "Feature গুলো স্বাধীন ধরা হয় বলেই একে naive বলা হয়।",
+     "verdict": "supported"
+    },
+    {
+     "claim": 3,
+     "evidence": "E11",
+     "reason": "গুণফল ছোট হয় বলে স্কোর log space-এ হিসাব করা হয়।",
+     "verdict": "contradicted"
+    }
+   ]
+  }
+ },
+ "6fad6f64810b136aa16c": {
+  "explanation": "tb-28",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You accurately explained the zero-frequency problem and how smoothing is applied by adding a small value to every count. Your explanation covers all the key points from the material. Keep up the good work and consider looking into how smoothing affects overall classification next.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E16",
+     "point": "The zero-frequency problem occurs when an unseen word in training results in a probability of zero."
+    },
+    {
+     "covered": true,
+     "evidence": "E16",
+     "point": "Counts are smoothed by adding a small value to every count to fix this problem."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E16",
+     "reason": "The material states that a word never seen in training gives a zero probability.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E16",
+     "reason": "The material explains that counts are smoothed by adding a small value.",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "72942dff06563f5528dc": {
+  "explanation": "tb-40",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You correctly identified that F1 is the harmonic mean, but you swapped the definitions of precision and recall. Precision is the share of retrieved documents that are relevant, while recall is the share of relevant documents that were retrieved. Review these definitions carefully before moving on.",
+   "key_points": [
+    {
+     "covered": false,
+     "evidence": "E11",
+     "point": "Precision is the share of the retrieved documents that are relevant."
+    },
+    {
+     "covered": false,
+     "evidence": "E11",
+     "point": "Recall is the share of the relevant documents that were retrieved."
+    },
+    {
+     "covered": true,
+     "evidence": "E11",
+     "point": "F1 is the harmonic mean of precision and recall."
+    },
+    {
+     "covered": false,
+     "evidence": "E5",
+     "point": "Stemming improves recall but lowers precision."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E11",
+     "reason": "This is actually the definition of recall, not precision.",
+     "verdict": "contradicted"
+    },
+    {
+     "claim": 2,
+     "evidence": "E11",
+     "reason": "This is actually the definition of precision, not recall.",
+     "verdict": "contradicted"
+    },
+    {
+     "claim": 3,
+     "evidence": "E11",
+     "reason": "F1 is the harmonic mean of precision and recall.",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "81aece2db5b67849e158": {
+  "explanation": "tb-15",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You explained the concept of metadata filtering correctly and covered all the main points accurately. Your explanation matches the course material very well. To improve further, you can mention how the store itself applies this filter.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E14",
+     "point": "Every vector carries owner, course, and document identifiers as metadata."
+    },
+    {
+     "covered": true,
+     "evidence": "E14",
+     "point": "The search always applies a filter on the owner and the course."
+    },
+    {
+     "covered": true,
+     "evidence": "E15",
+     "point": "The filter prevents students from accessing other students notes and is applied by the store."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E14",
+     "reason": "Every vector carries its owner, course, and document as metadata.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E14",
+     "reason": "The search always applies a filter on the owner and the course.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 3,
+     "evidence": "E15",
+     "reason": "The filter keeps one student from retrieving another student's notes.",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "823525ea9f7dbb7f587e": {
+  "explanation": "tb-33",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You explained stemming very well and correctly covered all the key details from your material, including its definition and its effect on precision and recall. Your explanation is complete and accurate. Next, you could explore how stemming affects inverted index querying or how it compares to other text processing steps.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E4",
+     "point": "Stemming reduces words to a stem or a lemma so running, runs, and ran are treated as one term."
+    },
+    {
+     "covered": true,
+     "evidence": "E5",
+     "point": "Stemming improves the recall of a lexical search at the price of a lower precision."
+    },
+    {
+     "covered": true,
+     "evidence": "E5",
+     "point": "Precision is lower because the terms no longer match what the document really said."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E4",
+     "reason": "Stemming reduces words to a stem or lemma like running, runs and ran.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E5",
+     "reason": "It improves recall of a lexical search and lowers precision.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 3,
+     "evidence": "E5",
+     "reason": "Precision drops because terms no longer match what the document said.",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "86f9532dfa6ede06fc37": {
+  "explanation": "tb-19",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You stated the formula for Bayes' theorem correctly, which is great. However, you mentioned historical details about Thomas Bayes that are not in your course material. Try to stick strictly to the provided text and include definitions of the formula terms next.",
+   "key_points": [
+    {
+     "covered": false,
+     "evidence": "E1",
+     "point": "Bayes' theorem relates an event's probability to the conditions under which it occurs."
+    },
+    {
+     "covered": true,
+     "evidence": "E2",
+     "point": "The formula is P(A|B) = P(B|A) * P(A) / P(B) with posterior, likelihood, prior, and evidence terms."
+    },
+    {
+     "covered": false,
+     "evidence": "E8",
+     "point": "Naive Bayes applies Bayes' theorem to features and multiplies the results."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E2",
+     "reason": "The material states the formula P(A|B) = P(B|A) * P(A) / P(B).",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": null,
+     "reason": "The material does not mention Thomas Bayes or when it was published.",
+     "verdict": "unsupported"
+    }
+   ]
+  }
+ },
+ "896f93006047661489e6": {
+  "explanation": "tb-05",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You have done an excellent job capturing all the key details about chunking from your material, including the exact sizing, overlap purpose, and page numbering. Every point you made is fully supported. To continue, you could explain how these chunks are transformed into embedding vectors for the similarity search.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E6",
+     "point": "Chunking splits a long document into pieces that are small enough to fit in the prompt and large enough to keep a fact with its context."
+    },
+    {
+     "covered": true,
+     "evidence": "E7",
+     "point": "A chunk of about 900 characters with an overlap of about 150 characters is a reasonable starting point."
+    },
+    {
+     "covered": true,
+     "evidence": "E7",
+     "point": "The overlap keeps a sentence that straddles a boundary retrievable."
+    },
+    {
+     "covered": true,
+     "evidence": "E7",
+     "point": "Chunks are cut per page so that every chunk keeps the page number it came from."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E6",
+     "reason": "Material states chunking splits documents into pieces fitting the prompt while keeping context.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E7",
+     "reason": "Material confirms 900 characters with 150 characters overlap as a starting point.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 3,
+     "evidence": "E7",
+     "reason": "Material states the overlap keeps boundary-straddling sentences retrievable.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 4,
+     "evidence": "E7",
+     "reason": "Material mentions chunks are cut per page to keep the page number.",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "95f6f4218bb8522244ea": {
+  "explanation": "tb-29",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You correctly identified what causes the zero-frequency problem in your first sentence. However, your second sentence is incorrect because the material explains that counts are smoothed by adding a small value rather than removing the words. Make sure to review how smoothing is applied in Naive Bayes.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E16",
+     "point": "The zero-frequency problem occurs when a word is never seen in the training data, resulting in a probability of zero."
+    },
+    {
+     "covered": false,
+     "evidence": "E16",
+     "point": "Counts are smoothed by adding a small value to every count to fix the zero-frequency problem."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E16",
+     "reason": "The material states that a word never seen in training causes the zero-frequency problem.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E16",
+     "reason": "The material states that counts are smoothed by adding a small value instead of removal.",
+     "verdict": "contradicted"
+    }
+   ]
+  }
+ },
+ "97e7d268d6bedb58560f": {
+  "explanation": "tb-45",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You explained the concept of a distractor very well, covering its definition, the best sources for distractors, and the effect of obviously wrong options. Your statements accurately reflect the course material. To learn more, you can read about item analysis and how questions are evaluated.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E6",
+     "point": "A distractor is an option in a multiple-choice question that is not the right answer."
+    },
+    {
+     "covered": true,
+     "evidence": "E6",
+     "point": "The best distractors are actual student mistakes like misconceptions or swapped steps."
+    },
+    {
+     "covered": true,
+     "evidence": "E8",
+     "point": "Distractors that are obviously wrong make the question easier."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E6",
+     "reason": "A distractor is an option that is not the right answer.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E6",
+     "reason": "The best distractors are student mistakes, misconceptions, and swapped steps.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 3,
+     "evidence": "E8",
+     "reason": "Obviously wrong distractors make the question easier.",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "97f45abd920b3ea2b704": {
+  "explanation": "tb-31",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You correctly connected the inverted index to lexical search engines. However, remember that the index maps terms to documents (not documents to terms) and queries are answered by intersecting posting lists.",
+   "key_points": [
+    {
+     "covered": false,
+     "evidence": "E1",
+     "point": "An inverted index is a table mapping every term to the list of documents it appears in."
+    },
+    {
+     "covered": false,
+     "evidence": "E2",
+     "point": "Querying the index involves intersecting the posting lists of the query terms."
+    },
+    {
+     "covered": true,
+     "evidence": "E1",
+     "point": "The inverted index is the classic structure of a lexical search engine."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E1",
+     "reason": "The material states it maps terms to documents, not documents to terms.",
+     "verdict": "contradicted"
+    },
+    {
+     "claim": 2,
+     "evidence": "E2",
+     "reason": "It intersects posting lists, not embeddings.",
+     "verdict": "contradicted"
+    },
+    {
+     "claim": 3,
+     "evidence": "E1",
+     "reason": "Lexical search engines use the inverted index.",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "983d376d5b4bdcbdc852": {
+  "explanation": "tb-48",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You correctly noted that the blueprint lists course topics and their weights. However, you stated that it is drawn up after the exam, whereas the material explicitly states it is created before the exam is written.",
+   "key_points": [
+    {
+     "covered": false,
+     "evidence": "E6",
+     "point": "A blueprint is drawn up before the exam is written."
+    },
+    {
+     "covered": true,
+     "evidence": "E6",
+     "point": "It includes the topics, their weight in marks, and expected cognitive levels."
+    },
+    {
+     "covered": false,
+     "evidence": "E7",
+     "point": "Questions are written against the blueprint."
+    },
+    {
+     "covered": false,
+     "evidence": "E7",
+     "point": "It shows afterwards that every topic was examined appropriately."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E6",
+     "reason": "A blueprint is drawn up before the exam, not after.",
+     "verdict": "contradicted"
+    },
+    {
+     "claim": 2,
+     "evidence": "E6",
+     "reason": "It lists course topics and the weight of each topic.",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "996347cfba8dd046ede9": {
+  "explanation": "tb-36",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You have done a great job explaining TF-IDF accurately based on your course material. Every part of your explanation is fully supported by the text. To build on this, you could next explore how TF-IDF is used within the vector space model to score documents using cosine similarity.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E6",
+     "point": "TF-IDF is the ranking function of a classical search engine."
+    },
+    {
+     "covered": true,
+     "evidence": "E7",
+     "point": "Term frequency counts how often a term appears in a document."
+    },
+    {
+     "covered": true,
+     "evidence": "E7",
+     "point": "Inverse document frequency counts how rare a term is in the collection."
+    },
+    {
+     "covered": true,
+     "evidence": "E7",
+     "point": "Multiplying term frequency and inverse document frequency makes terms frequent in a document but rare in the collection count for a lot."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E6",
+     "reason": "The material states TF-IDF is the usual ranking function of a classical search engine.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E7",
+     "reason": "Term frequency counts appearance in a document and inverse document frequency counts rarity.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 3,
+     "evidence": "E7",
+     "reason": "They are multiplied so terms frequent in a document but rare overall count more.",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "a7742e91bd115ffc3eb3": {
+  "explanation": "tb-08",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "আপনার প্রথম লাইনটি মেটেরিয়ালের সাথে মিলে গেছে এবং সঠিক হয়েছে। তবে দ্বিতীয় লাইনে সাইজ এবং overlap-এর তথ্য ভুল দিয়েছেন, কারণ chunk সাধারণত প্রায় ৯০০ অক্ষরের হয় এবং overlap থাকে। পরবর্তীতে মেটেরিয়ালের নির্দিষ্ট সংখ্যা ও পরিমাপগুলো ভালোভাবে লক্ষ্য করবেন।",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E6",
+     "point": "Chunking একটি বড় ডকুমেন্টকে ছোট ছোট অংশে ভাগ করে যা prompt-এ আঁটে।"
+    },
+    {
+     "covered": false,
+     "evidence": "E7",
+     "point": "প্রতিটি chunk প্রায় ৯০০ অক্ষরের হয় এবং প্রায় ১৫০ অক্ষরের একটি overlap থাকে।"
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E6",
+     "reason": "মেটেরিয়ালে বলা হয়েছে যে chunking বড় ডকুমেন্টকে prompt-এ আঁটার মতো ছোট অংশে ভাগ করে।",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E7",
+     "reason": "মেটেরিয়াল অনুযায়ী প্রতিটি chunk প্রায় ৯০ নয়, বরং ৯০০ অক্ষরের হয় এবং overlap থাকে।",
+     "verdict": "contradicted"
+    }
+   ]
+  }
+ },
+ "ad2cde6c38b079d138c0": {
+  "explanation": "tb-09",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You have a complete and accurate understanding of cosine similarity and why it is preferred over the dot product based on your material. All of your claims are fully supported by the text. To expand your knowledge further, you could review how cosine similarity is applied within Retrieval-Augmented Generation.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E9",
+     "point": "Cosine similarity measures the similarity between two embeddings as the cosine of the angle between the vectors."
+    },
+    {
+     "covered": true,
+     "evidence": "E9",
+     "point": "A score of 1 means the vectors point in the same direction, while 0 means they are unrelated."
+    },
+    {
+     "covered": true,
+     "evidence": "E30",
+     "point": "Cosine is used instead of the dot product to prevent document length from dominating the score."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E9",
+     "reason": "The material states cosine similarity is the cosine of the angle between two vectors.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E9",
+     "reason": "The material states 1 means they point in the same direction and 0 means unrelated.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 3,
+     "evidence": "E30",
+     "reason": "The material states cosine is used so document length does not dominate the score.",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "b55d02e5812e0962e3e1": {
+  "explanation": "tb-03",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You correctly stated the definition of RAG in your first sentence. However, your second sentence mentions industry usage which is not covered in your material. To improve, try adding details about the six-step RAG pipeline and similarity thresholds.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E1",
+     "point": "RAG allows language models to answer from document collections instead of memory alone."
+    },
+    {
+     "covered": false,
+     "evidence": "E4",
+     "point": "The pipeline consists of six specific steps including extraction, chunking, and retrieval."
+    },
+    {
+     "covered": false,
+     "evidence": "E9",
+     "point": "Cosine similarity measures the angle between embedding vectors."
+    },
+    {
+     "covered": false,
+     "evidence": "E12",
+     "point": "A threshold is applied to filter out low-similarity passages and avoid wrong answers."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E1",
+     "reason": "RAG enables language models to answer from document collections.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": null,
+     "reason": "The material does not mention industry usage by companies.",
+     "verdict": "unsupported"
+    }
+   ]
+  }
+ },
+ "bfb991c1289387233820": {
+  "explanation": "tb-12",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You explained the concept of similarity threshold and its effects when tuned too high or too low very accurately. You covered all the key points from the material completely. To improve next time, try connecting how this relates to retrieval quality or similarity searches.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E12",
+     "point": "A threshold is applied to the best similarity to decide if an answer is produced."
+    },
+    {
+     "covered": true,
+     "evidence": "E13",
+     "point": "It acts as the switch between answering and refusing and needs tuning."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E12",
+     "reason": "A threshold is applied to the best similarity when producing answers.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E13",
+     "reason": "It acts as a switch between answering and refusing and needs tuning.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 3,
+     "evidence": "E13",
+     "reason": "Too low leads to answering questions outside material.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 4,
+     "evidence": "E13",
+     "reason": "Too high leads to refusing answerable questions.",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "cab7f96bf668fc526392": {
+  "explanation": "tb-13",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You correctly noted that the similarity threshold is applied before an answer is produced. However, you inverted the effects of having the threshold set too high or too low. Make sure to review how the threshold balances answering and refusing.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E12",
+     "point": "A threshold is applied to the best similarity to decide when to answer."
+    },
+    {
+     "covered": false,
+     "evidence": "E12",
+     "point": "An answer is produced only when the best passage scores above the threshold."
+    },
+    {
+     "covered": false,
+     "evidence": "E13",
+     "point": "Too low threshold answers uncovered questions, too high refuses answerable ones."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E12",
+     "reason": "The material states that a threshold is applied to the best similarity.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E13",
+     "reason": "A low threshold makes the system answer questions it cannot cover.",
+     "verdict": "contradicted"
+    },
+    {
+     "claim": 3,
+     "evidence": "E13",
+     "reason": "A high threshold makes the system refuse questions it could answer.",
+     "verdict": "contradicted"
+    }
+   ]
+  }
+ },
+ "cdcc20f60ce6af35fcfd": {
+  "explanation": "tb-20",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "আপনি Bayes' theorem এর সংজ্ঞা এবং prior ও posterior এর ধারণা দারুণভাবে ব্যাখ্যা করেছেন। তবে likelihood এবং evidence এর সংজ্ঞা গুলিয়ে ফেলেছেন; মেটেরিয়াল অনুযায়ী evidence হলো normalising factor, likelihood নয়। সামনের বার এই অংশটি সংশোধন করে নিতে পারেন।",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E1",
+     "point": "Bayes' theorem ঘটনার সম্ভাবনাকে শর্তগুলোর সম্ভাবনার সঙ্গে সম্পর্কিত করে।"
+    },
+    {
+     "covered": true,
+     "evidence": "E3",
+     "point": "Prior হলো প্রমাণ আসার আগের বিশ্বাস এবং posterior হলো হালনাগাদ করা বিশ্বাস।"
+    },
+    {
+     "covered": false,
+     "evidence": "E3",
+     "point": "Evidence হলো normalising factor যা likelihood ও prior-কে সম্ভাবনায় পরিণত করে।"
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E1",
+     "reason": "মেটেরিয়ালে Bayes' theorem-এর সংজ্ঞায় বলা হয়েছে এটি শর্তগুলোর সম্ভাবনার সঙ্গে ঘটনার সম্ভাবনাকে সম্পর্কিত করে।",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E3",
+     "reason": "প্রমাণ আসার আগের বিশ্বাস হলো prior এবং হালনাগাদ বিশ্বাস হলো posterior।",
+     "verdict": "supported"
+    },
+    {
+     "claim": 3,
+     "evidence": "E3",
+     "reason": "মেটেরিয়াল অনুযায়ী evidence হলো সেই normalising factor, likelihood নয়।",
+     "verdict": "contradicted"
+    }
+   ]
+  }
+ },
+ "cdf9e5eecbe6d7d378a4": {
+  "explanation": "tb-44",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "আপনি Item analysis সম্পর্কে অত্যন্ত নির্ভুলভাবে মূল ধারণাগুলো তুলে ধরেছেন। আপনার ব্যাখ্যায় difficulty index এবং প্রশ্নটির কার্যকারিতা সম্পর্কে সঠিক তথ্য রয়েছে। তবে সম্পূর্ণ ধারণা পেতে discrimination index এবং এটি কীভাবে কাজ করে তা যোগ করতে পারেন।",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E3",
+     "point": "Item analysis শিক্ষককে জানায় প্রশ্নটি কাজ করছে কি না।"
+    },
+    {
+     "covered": true,
+     "evidence": "E4",
+     "point": "Difficulty index হলো সঠিক উত্তর দেওয়া শিক্ষার্থীদের অনুপাত।"
+    },
+    {
+     "covered": false,
+     "evidence": "E4",
+     "point": "Discrimination index হলো শক্তিশালী ও দুর্বল শিক্ষার্থীদের অনুপাতের পার্থক্য।"
+    },
+    {
+     "covered": true,
+     "evidence": "E5",
+     "point": "সবাই বা কেউ সঠিক উত্তর না দিলে প্রশ্নটি কোনো তথ্য দেয় না।"
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E3",
+     "reason": "আইটেম অ্যানালাইসিস শিক্ষককে বলে যে প্রশ্নটি কাজ করছে কি না।",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E4",
+     "reason": "ডিফিকাল্টি ইনডেক্স হলো সঠিক উত্তর প্রদানকারী শিক্ষার্থীদের অংশ।",
+     "verdict": "supported"
+    },
+    {
+     "claim": 3,
+     "evidence": "E5",
+     "reason": "সবাই বা কেউ সঠিক উত্তর না দিলে তা কোনো তথ্য বহন করে না।",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "cf7bb529e0d531b642cf": {
+  "explanation": "tb-21",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You have done an excellent job explaining the base rate problem and its key details. Your sentences accurately capture the definition, the example with false positives, and the need to consider disease prevalence. To continue your study, you could explore how Bayes' theorem formalizes these probabilities.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E5",
+     "point": "A positive test result does not mean the disease is likely because the evidence depends on how rare the disease is."
+    },
+    {
+     "covered": true,
+     "evidence": "E6",
+     "point": "When a disease affects one in a thousand and the test has a high false-positive rate, most positive results are false positives."
+    },
+    {
+     "covered": true,
+     "evidence": "E7",
+     "point": "The base rate problem means a test must be read together with the prevalence of the condition."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E5",
+     "reason": "The material states that a positive result does not mean the disease is likely because evidence depends on rarity.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E6",
+     "reason": "The material explains that when the disease affects one in a thousand, most positive results are false positives.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 3,
+     "evidence": "E7",
+     "reason": "The material states this is the base rate problem and a test must be read with prevalence.",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "d3b16b35b6061bbb9938": {
+  "explanation": "tb-17",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You accurately stated the definition, formula, and meanings of the prior, posterior, and likelihood terms based on the material. To improve further, you could explain the evidence term and the base rate problem next.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E1",
+     "point": "Bayes' theorem relates the probability of an event to the probabilities of the conditions under which it occurs."
+    },
+    {
+     "covered": true,
+     "evidence": "E2",
+     "point": "The theorem is formulated as P(A|B) = P(B|A) * P(A) / P(B) involving posterior, likelihood, prior, and evidence."
+    },
+    {
+     "covered": true,
+     "evidence": "E3",
+     "point": "The components include prior belief, likelihood of evidence, updated posterior belief, and the evidence normalising factor."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E1",
+     "reason": "Bayes' theorem relates event probability to conditions.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E2",
+     "reason": "The formula matches the material.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 3,
+     "evidence": "E3",
+     "reason": "Prior and posterior definitions are correct.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 4,
+     "evidence": "E3",
+     "reason": "The likelihood definition matches the text.",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "d7c8a195cbf76d20426d": {
+  "explanation": "tb-22",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You stated the exact opposite of what the base rate problem teaches. A positive result does not make a rare disease likely because most positive results turn out to be false positives. Review how prevalence affects test interpretation.",
+   "key_points": [
+    {
+     "covered": false,
+     "evidence": "E5",
+     "point": "A positive test result does not mean the disease is likely because of rarity."
+    },
+    {
+     "covered": false,
+     "evidence": "E6",
+     "point": "When a disease is rare and the false-positive rate is high, most positive results are false."
+    },
+    {
+     "covered": false,
+     "evidence": "E7",
+     "point": "The base rate problem requires reading a test together with disease prevalence."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E5",
+     "reason": "The material states a positive result does not mean the disease is likely.",
+     "verdict": "contradicted"
+    },
+    {
+     "claim": 2,
+     "evidence": "E6",
+     "reason": "The material states that most positive results are false positives.",
+     "verdict": "contradicted"
+    }
+   ]
+  }
+ },
+ "e2e7ccb524ece2f275d5": {
+  "explanation": "tb-14",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "আপনার উত্তরটি সঠিক এবং মূল উপাদানের সাথে মিলে গেছে। আপনি threshold-এর সংজ্ঞা এবং কম হওয়ার প্রভাব সঠিকভাবে তুলে ধরেছেন। পরের বার threshold বেশি হওয়ার প্রভাব সম্পর্কেও যোগ করতে পারেন।",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E12",
+     "point": "Threshold হলো সেরা similarity-র ওপর প্রয়োগ করা একটি সীমা।"
+    },
+    {
+     "covered": true,
+     "evidence": "E12",
+     "point": "সেরা passage স্কোর করলে তবেই উত্তর তৈরি করা হয়।"
+    },
+    {
+     "covered": false,
+     "evidence": "E13",
+     "point": "Threshold খুব কম হলে সিস্টেম কভার না করা প্রশ্নের উত্তর দেয় এবং খুব বেশি হলে যোগ্য প্রশ্ন প্রত্যাখ্যান করে।"
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E12",
+     "reason": "সেরা similarity-র ওপর threshold প্রয়োগ করা হয় এবং সেরা passage স্কোর করলে উত্তর দেওয়া হয়।",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E13",
+     "reason": "threshold খুব কম হলে সিস্টেম উপকরণে নেই এমন প্রশ্নেরও উত্তর দেয়।",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "e5c5f4897dfadb5c28d3": {
+  "explanation": "tb-02",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You correctly stated the basic definition of RAG in your first point. However, your second and third points contradicted the material, which actually states that retrieval determines the system quality and that RAG only moves model errors rather than removing them. Next, review how the RAG pipeline processes documents through chunking and similarity search.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E1",
+     "point": "RAG enables language models to answer using a collection of documents rather than memory alone."
+    },
+    {
+     "covered": false,
+     "evidence": "E5",
+     "point": "The retrieval step determines the overall system quality because the model relies entirely on retrieved passages."
+    },
+    {
+     "covered": false,
+     "evidence": "E18",
+     "point": "RAG does not eliminate language model errors, but rather shifts them."
+    },
+    {
+     "covered": false,
+     "evidence": "E4",
+     "point": "The pipeline involves chunking documents, embedding chunks and questions, and performing similarity searches."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E1",
+     "reason": "The material states RAG lets language models answer from documents instead of memory alone.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E5",
+     "reason": "The material states that retrieval decides the quality, because the model can only use provided passages.",
+     "verdict": "contradicted"
+    },
+    {
+     "claim": 3,
+     "evidence": "E18",
+     "reason": "The material explicitly states that RAG does not remove language model errors, it moves them.",
+     "verdict": "contradicted"
+    }
+   ]
+  }
+ },
+ "e73ccf4d965cfeb9493c": {
+  "explanation": "tb-32",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "আপনার ব্যাখ্যাটি সঠিক হয়েছে এবং ইনভার্টেড ইনডেক্স ও এর কুয়েরি করার প্রক্রিয়া সুন্দরভাবে উঠে এসেছে। মেটেরিয়াল অনুযায়ী আপনি ইনডেক্সিংয়ের আগের ধাপ যেমন টোকেনাইজেশন, স্টপ ওয়ার্ড রিমুভাল বা স্টেম্মিং বিষয়গুলো যুক্ত করতে পারেন।",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E1",
+     "point": "Inverted index হলো একটি টেবিল যা প্রতিটি term-কে ডকুমেন্টগুলোর তালিকার সঙ্গে যুক্ত করে।"
+    },
+    {
+     "covered": true,
+     "evidence": "E2",
+     "point": "Querying করার সময় term-গুলোর posting list-এর intersection নেওয়া হয়।"
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E1",
+     "reason": "মেটেরিয়ালে বলা হয়েছে ইনভার্টেড ইনডেক্স হলো এমন একটি টেবিল।",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E2",
+     "reason": "মেটেরিয়ালে বলা হয়েছে পোস্টিং লিস্টগুলোর ইন্টারসেকশন নিয়ে কুয়েরি করা হয়।",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "e9bfb91f068d632a5e9c": {
+  "explanation": "tb-26",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You correctly stated that Naive Bayes is a classifier based on Bayes' theorem and mentioned its use in spam filtering. To improve your explanation, you should include its independence assumption and how it handles zero frequencies.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E8",
+     "point": "Naive Bayes is a classifier that applies Bayes' theorem to every feature and multiplies the results."
+    },
+    {
+     "covered": false,
+     "evidence": "E9",
+     "point": "It assumes features are independent given the class."
+    },
+    {
+     "covered": true,
+     "evidence": "E12",
+     "point": "It is a strong baseline for text classification and spam filtering."
+    },
+    {
+     "covered": false,
+     "evidence": "E16",
+     "point": "The zero-frequency problem is handled by smoothing counts with a small value."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E8",
+     "reason": "Naive Bayes is a classifier applying Bayes' theorem.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E12",
+     "reason": "It works well for text classification and spam filtering.",
+     "verdict": "supported"
+    }
+   ]
+  }
+ },
+ "ee8ee5586863325b4641": {
+  "explanation": "tb-06",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You correctly stated that chunking splits documents to fit the prompt. However, you swapped the numbers for chunk size and overlap, and incorrectly stated that page numbers are lost. Review the exact dimensions and page-cutting details in your material next.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E6",
+     "point": "Chunking splits a long document into pieces that fit in the prompt and keep context."
+    },
+    {
+     "covered": false,
+     "evidence": "E7",
+     "point": "A reasonable chunk size is about 900 characters."
+    },
+    {
+     "covered": false,
+     "evidence": "E7",
+     "point": "A chunk overlap is about 150 characters."
+    },
+    {
+     "covered": false,
+     "evidence": "E7",
+     "point": "Chunks are cut per page so every chunk keeps its page number."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E6",
+     "reason": "Material states chunking splits long documents into pieces fitting the prompt.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E7",
+     "reason": "Chunks are about 900 characters with an overlap of 150 characters.",
+     "verdict": "contradicted"
+    },
+    {
+     "claim": 3,
+     "evidence": "E7",
+     "reason": "Chunks are cut per page to keep the page number.",
+     "verdict": "contradicted"
+    }
+   ]
+  }
+ },
+ "f26b8960497a877a6b90": {
+  "explanation": "tb-37",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You correctly described term frequency, but you made mistakes regarding inverse document frequency and the operation used to combine them. The material states that inverse document frequency measures how rare a term is, and the two values are multiplied rather than added. Make sure to review how TF-IDF combines its components.",
+   "key_points": [
+    {
+     "covered": false,
+     "evidence": "E6",
+     "point": "TF-IDF is the ranking function of a classical search engine."
+    },
+    {
+     "covered": true,
+     "evidence": "E7",
+     "point": "Term frequency counts how often a term appears in a document."
+    },
+    {
+     "covered": false,
+     "evidence": "E7",
+     "point": "Inverse document frequency counts how rare a term is in the whole collection."
+    },
+    {
+     "covered": false,
+     "evidence": "E7",
+     "point": "Term frequency and inverse document frequency are multiplied together."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E7",
+     "reason": "The term frequency counts how often a term appears in a document.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E7",
+     "reason": "The inverse document frequency counts how rare the term is in the collection.",
+     "verdict": "contradicted"
+    },
+    {
+     "claim": 3,
+     "evidence": "E7",
+     "reason": "The two numbers are multiplied, not added.",
+     "verdict": "contradicted"
+    }
+   ]
+  }
+ },
+ "fbb3789a66316e9c6700": {
+  "explanation": "tb-07",
+  "model": "gemini-flash-lite-latest",
+  "output": {
+   "comment": "You correctly explained that chunking makes documents fit in the prompt and that chunks overlap. To improve, you can add details about the recommended size and overlap in characters, as well as how they are cut per page.",
+   "key_points": [
+    {
+     "covered": true,
+     "evidence": "E6",
+     "point": "Chunking splits a long document into pieces that fit in the prompt and keep context."
+    },
+    {
+     "covered": false,
+     "evidence": "E7",
+     "point": "A reasonable starting point is about 900 characters per chunk with a 150-character overlap."
+    },
+    {
+     "covered": false,
+     "evidence": "E7",
+     "point": "Chunks are cut per page so each chunk keeps its page number."
+    }
+   ],
+   "verdicts": [
+    {
+     "claim": 1,
+     "evidence": "E6",
+     "reason": "Chunking splits long documents into pieces small enough for the prompt.",
+     "verdict": "supported"
+    },
+    {
+     "claim": 2,
+     "evidence": "E7",
+     "reason": "Chunks have an overlap of about 150 characters.",
+     "verdict": "supported"
+    }
+   ]
+  }
+ }
+}

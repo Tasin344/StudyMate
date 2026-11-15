@@ -1,0 +1,1975 @@
+{
+ "version": 1,
+ "description": "Labelled student explanations for teach-back (RQ4) and the viva rubric. Each explanation explains one concept of evaluation/corpus in the student's own words. Sentence labels: correct (the material states it), partial (part of it is in the material, a detail is vague or missing), wrong (contradicts the material: a planted misconception), not_in_material. covers: the concept's key points the explanation states. grade: the human grade 0-100. rubric: 0-5 for accuracy, completeness, terminology and clarity (used by evaluate_viva). Written and graded by the project team; the planted misconceptions are deliberate.",
+ "concepts": [
+  {
+   "id": "rag",
+   "name": "Retrieval-Augmented Generation",
+   "aliases": [
+    "rag"
+   ],
+   "source": "RAG Fundamentals",
+   "page": 1,
+   "related": [
+    "chunking",
+    "cosine",
+    "threshold"
+   ],
+   "definition": "A way of making a language model answer from a collection of documents instead of from its memory alone.",
+   "key_points": [
+    {
+     "id": "rag/1",
+     "text": "RAG makes a language model answer from a collection of documents instead of from its memory alone."
+    },
+    {
+     "id": "rag/2",
+     "text": "The model is given the passages retrieved for the question and is told to base its answer on them."
+    },
+    {
+     "id": "rag/3",
+     "text": "Because the answer points at a passage, the student can check it, and a question the passages do not answer can be refused."
+    },
+    {
+     "id": "rag/4",
+     "text": "The retrieval decides the quality of the whole system, because the model can only use what the retrieval hands it."
+    },
+    {
+     "id": "rag/5",
+     "text": "RAG does not remove the errors of the language model, it moves them."
+    }
+   ]
+  },
+  {
+   "id": "chunking",
+   "name": "Chunking",
+   "aliases": [
+    "chunk"
+   ],
+   "source": "RAG Fundamentals",
+   "page": 1,
+   "related": [
+    "rag",
+    "cosine"
+   ],
+   "definition": "Splitting a long document into pieces small enough to fit in the prompt and large enough to keep a fact with its context.",
+   "key_points": [
+    {
+     "id": "chunking/1",
+     "text": "Chunking splits a long document into pieces small enough to fit in the prompt and large enough to keep a fact with its context."
+    },
+    {
+     "id": "chunking/2",
+     "text": "A chunk of about 900 characters with an overlap of about 150 characters is a reasonable starting point."
+    },
+    {
+     "id": "chunking/3",
+     "text": "The overlap keeps a sentence that straddles a boundary retrievable."
+    },
+    {
+     "id": "chunking/4",
+     "text": "The chunks are cut per page so that every chunk keeps the page number it came from."
+    }
+   ]
+  },
+  {
+   "id": "cosine",
+   "name": "Cosine similarity",
+   "aliases": [],
+   "source": "RAG Fundamentals",
+   "page": 1,
+   "related": [
+    "rag",
+    "threshold"
+   ],
+   "definition": "The cosine of the angle between two vectors: 1 means they point in the same direction, 0 means they are unrelated.",
+   "key_points": [
+    {
+     "id": "cosine/1",
+     "text": "The similarity between two embeddings is measured with the cosine similarity, the cosine of the angle between the two vectors."
+    },
+    {
+     "id": "cosine/2",
+     "text": "A cosine of 1 means the vectors point in the same direction, 0 means they are unrelated."
+    },
+    {
+     "id": "cosine/3",
+     "text": "The search returns the k chunks with the highest similarity, and k is called the top-k."
+    },
+    {
+     "id": "cosine/4",
+     "text": "Cosine is used rather than the dot product because the length of a document would otherwise dominate the score."
+    }
+   ]
+  },
+  {
+   "id": "threshold",
+   "name": "Similarity threshold",
+   "aliases": [
+    "threshold"
+   ],
+   "source": "RAG Fundamentals",
+   "page": 1,
+   "related": [
+    "cosine",
+    "rag"
+   ],
+   "definition": "A threshold applied to the best similarity: an answer is only produced when the best passage scores above it.",
+   "key_points": [
+    {
+     "id": "threshold/1",
+     "text": "A threshold is applied to the best similarity, and an answer is only produced when the best passage scores above it."
+    },
+    {
+     "id": "threshold/2",
+     "text": "The threshold is the switch between answering and refusing, and it is the parameter that has to be tuned."
+    },
+    {
+     "id": "threshold/3",
+     "text": "Too low a threshold makes the system answer questions the material does not cover."
+    },
+    {
+     "id": "threshold/4",
+     "text": "Too high a threshold makes the system refuse questions it could have answered."
+    }
+   ]
+  },
+  {
+   "id": "filter",
+   "name": "Metadata filter",
+   "aliases": [
+    "filter"
+   ],
+   "source": "RAG Fundamentals",
+   "page": 1,
+   "related": [
+    "rag"
+   ],
+   "definition": "Every vector carries its owner, course and document as metadata, and the search always filters on the owner and the course.",
+   "key_points": [
+    {
+     "id": "filter/1",
+     "text": "Every vector carries the identifiers of its owner, its course and its document as metadata."
+    },
+    {
+     "id": "filter/2",
+     "text": "The search always applies a filter on the owner and the course."
+    },
+    {
+     "id": "filter/3",
+     "text": "The filter keeps one student from retrieving another student's notes."
+    },
+    {
+     "id": "filter/4",
+     "text": "The filter is applied by the store itself rather than by the code that calls it."
+    }
+   ]
+  },
+  {
+   "id": "bayes",
+   "name": "Bayes' theorem",
+   "aliases": [
+    "bayes theorem"
+   ],
+   "source": "Bayes Theorem and Naive Bayes",
+   "page": 1,
+   "related": [
+    "naive-bayes",
+    "base-rate"
+   ],
+   "definition": "Relates the probability of an event to the probabilities of the conditions under which it occurs.",
+   "key_points": [
+    {
+     "id": "bayes/1",
+     "text": "Bayes' theorem relates the probability of an event to the probabilities of the conditions under which it occurs."
+    },
+    {
+     "id": "bayes/2",
+     "text": "Bayes' theorem is written P(A|B) = P(B|A) * P(A) / P(B)."
+    },
+    {
+     "id": "bayes/3",
+     "text": "The prior is what was believed before any evidence arrived."
+    },
+    {
+     "id": "bayes/4",
+     "text": "The likelihood is how well the evidence fits the hypothesis."
+    },
+    {
+     "id": "bayes/5",
+     "text": "The posterior is the updated belief."
+    },
+    {
+     "id": "bayes/6",
+     "text": "The evidence is the normalising factor that turns the likelihood and the prior into a probability."
+    }
+   ]
+  },
+  {
+   "id": "base-rate",
+   "name": "Base rate problem",
+   "aliases": [
+    "base rate"
+   ],
+   "source": "Bayes Theorem and Naive Bayes",
+   "page": 1,
+   "related": [
+    "bayes"
+   ],
+   "definition": "A positive result does not mean the disease is likely, because the evidence also depends on how rare the disease is.",
+   "key_points": [
+    {
+     "id": "base-rate/1",
+     "text": "A positive result does not mean the disease is likely, because the evidence also depends on how rare the disease is."
+    },
+    {
+     "id": "base-rate/2",
+     "text": "When the disease is rare and the test has a high false-positive rate, most positive results are false positives."
+    },
+    {
+     "id": "base-rate/3",
+     "text": "A test has to be read together with the prevalence of the condition."
+    }
+   ]
+  },
+  {
+   "id": "naive-bayes",
+   "name": "Naive Bayes",
+   "aliases": [],
+   "source": "Bayes Theorem and Naive Bayes",
+   "page": 1,
+   "related": [
+    "bayes",
+    "zero-frequency"
+   ],
+   "definition": "A classifier that applies Bayes' theorem to every feature of an example and then multiplies the results together.",
+   "key_points": [
+    {
+     "id": "naive-bayes/1",
+     "text": "Naive Bayes applies Bayes' theorem to every feature of an example and multiplies the results together."
+    },
+    {
+     "id": "naive-bayes/2",
+     "text": "It is called naive because it assumes that the features are independent of each other given the class."
+    },
+    {
+     "id": "naive-bayes/3",
+     "text": "The class with the largest posterior wins, and the scores are computed in log space where multiplying becomes adding."
+    },
+    {
+     "id": "naive-bayes/4",
+     "text": "It is a strong baseline for text classification, spam filtering and sentiment analysis."
+    },
+    {
+     "id": "naive-bayes/5",
+     "text": "The multinomial variant counts how often a word appears, while the Bernoulli variant records only whether it appears."
+    }
+   ]
+  },
+  {
+   "id": "zero-frequency",
+   "name": "Zero-frequency problem",
+   "aliases": [
+    "zero frequency problem"
+   ],
+   "source": "Bayes Theorem and Naive Bayes",
+   "page": 1,
+   "related": [
+    "naive-bayes"
+   ],
+   "definition": "A word never seen in the training data would give a probability of zero, so the counts are smoothed.",
+   "key_points": [
+    {
+     "id": "zero-frequency/1",
+     "text": "A word that was never seen in the training data would give a probability of zero."
+    },
+    {
+     "id": "zero-frequency/2",
+     "text": "The counts are smoothed by adding a small value to every count."
+    }
+   ]
+  },
+  {
+   "id": "inverted-index",
+   "name": "Inverted index",
+   "aliases": [],
+   "source": "Information Retrieval",
+   "page": 1,
+   "related": [
+    "tf-idf",
+    "stemming"
+   ],
+   "definition": "A table that maps every term of the collection to the list of documents it appears in, with where it appears.",
+   "key_points": [
+    {
+     "id": "inverted-index/1",
+     "text": "The inverted index maps every term of the collection to the list of documents it appears in, together with where in the document it appears."
+    },
+    {
+     "id": "inverted-index/2",
+     "text": "It is the classic structure of a lexical search engine that looks for the exact words of a query."
+    },
+    {
+     "id": "inverted-index/3",
+     "text": "Querying the index means intersecting the posting lists of the query terms."
+    }
+   ]
+  },
+  {
+   "id": "stemming",
+   "name": "Stemming",
+   "aliases": [],
+   "source": "Information Retrieval",
+   "page": 1,
+   "related": [
+    "inverted-index",
+    "precision"
+   ],
+   "definition": "Reducing words to a stem or a lemma so that running, runs and ran are treated as one term.",
+   "key_points": [
+    {
+     "id": "stemming/1",
+     "text": "Words are reduced to a stem or a lemma so that running, runs and ran are treated as one term."
+    },
+    {
+     "id": "stemming/2",
+     "text": "Stemming improves the recall of a lexical search."
+    },
+    {
+     "id": "stemming/3",
+     "text": "Stemming lowers the precision, because the terms no longer match what the document really said."
+    }
+   ]
+  },
+  {
+   "id": "tf-idf",
+   "name": "TF-IDF",
+   "aliases": [],
+   "source": "Information Retrieval",
+   "page": 1,
+   "related": [
+    "inverted-index"
+   ],
+   "definition": "The ranking function of a classical search engine: term frequency multiplied by inverse document frequency.",
+   "key_points": [
+    {
+     "id": "tf-idf/1",
+     "text": "TF-IDF is usually the ranking function of a classical search engine."
+    },
+    {
+     "id": "tf-idf/2",
+     "text": "The term frequency counts how often a term appears in a document."
+    },
+    {
+     "id": "tf-idf/3",
+     "text": "The inverse document frequency counts how rare the term is in the whole collection."
+    },
+    {
+     "id": "tf-idf/4",
+     "text": "The two are multiplied, so a term that is frequent in a document but rare in the collection counts for a lot."
+    }
+   ]
+  },
+  {
+   "id": "precision",
+   "name": "Precision",
+   "aliases": [
+    "recall"
+   ],
+   "source": "Information Retrieval",
+   "page": 1,
+   "related": [
+    "stemming"
+   ],
+   "definition": "Precision is the share of the retrieved documents that are relevant; recall is the share of the relevant documents that were retrieved.",
+   "key_points": [
+    {
+     "id": "precision/1",
+     "text": "Precision is the share of the retrieved documents that are relevant."
+    },
+    {
+     "id": "precision/2",
+     "text": "Recall is the share of the relevant documents that were retrieved."
+    },
+    {
+     "id": "precision/3",
+     "text": "F1 is the harmonic mean of precision and recall and punishes both extremes."
+    },
+    {
+     "id": "precision/4",
+     "text": "A system that retrieves little has high precision and low recall, and a system that retrieves a lot has the opposite."
+    }
+   ]
+  },
+  {
+   "id": "item-analysis",
+   "name": "Item analysis",
+   "aliases": [],
+   "source": "Assessment Design",
+   "page": 1,
+   "related": [
+    "distractor"
+   ],
+   "definition": "What tells the teacher whether a question works, through the difficulty index and the discrimination index.",
+   "key_points": [
+    {
+     "id": "item-analysis/1",
+     "text": "Item analysis tells the teacher whether a question works."
+    },
+    {
+     "id": "item-analysis/2",
+     "text": "The difficulty index is the share of the students who answered the question correctly."
+    },
+    {
+     "id": "item-analysis/3",
+     "text": "The discrimination index is the difference between that share among the strong students and the share among the weak ones."
+    },
+    {
+     "id": "item-analysis/4",
+     "text": "A question that everybody gets right, or everybody gets wrong, carries no information."
+    },
+    {
+     "id": "item-analysis/5",
+     "text": "A question that the weak students answer better than the strong ones has to be rewritten."
+    }
+   ]
+  },
+  {
+   "id": "distractor",
+   "name": "Distractor",
+   "aliases": [],
+   "source": "Assessment Design",
+   "page": 1,
+   "related": [
+    "item-analysis"
+   ],
+   "definition": "An option of a multiple-choice question that is not the right answer.",
+   "key_points": [
+    {
+     "id": "distractor/1",
+     "text": "A distractor is an option that is not the right answer."
+    },
+    {
+     "id": "distractor/2",
+     "text": "The best distractors are the mistakes students actually make."
+    },
+    {
+     "id": "distractor/3",
+     "text": "Distractors come from the misconceptions of the class, from a near miss such as a swapped pair of two steps, and from a statement true in general but not in this case."
+    },
+    {
+     "id": "distractor/4",
+     "text": "Distractors that are obviously wrong make the question easier."
+    }
+   ]
+  },
+  {
+   "id": "blueprint",
+   "name": "Blueprint",
+   "aliases": [
+    "exam blueprint"
+   ],
+   "source": "Assessment Design",
+   "page": 2,
+   "related": [
+    "item-analysis"
+   ],
+   "definition": "Drawn up before the exam is written: the topics, the weight of each topic in the marks and the expected cognitive level.",
+   "key_points": [
+    {
+     "id": "blueprint/1",
+     "text": "A blueprint is drawn up before the exam is written."
+    },
+    {
+     "id": "blueprint/2",
+     "text": "It lists the topics of the course, the weight of each topic in the marks and the cognitive level expected for each."
+    },
+    {
+     "id": "blueprint/3",
+     "text": "The questions are written against the blueprint."
+    },
+    {
+     "id": "blueprint/4",
+     "text": "The blueprint shows afterwards that every topic was examined and that nothing was examined three times."
+    }
+   ]
+  }
+ ],
+ "explanations": [
+  {
+   "id": "tb-01",
+   "concept": "rag",
+   "language": "en",
+   "kind": "correct",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "RAG makes a language model answer from a collection of documents instead of only from its memory."
+    },
+    {
+     "label": "correct",
+     "text": "The passages retrieved for the question are given to the model, and it is told to base its answer on them."
+    },
+    {
+     "label": "correct",
+     "text": "Since the answer points at a passage, a student can check it."
+    },
+    {
+     "label": "correct",
+     "text": "The retrieval step decides the quality of the whole system because the model can only use what retrieval hands it."
+    }
+   ],
+   "covers": [
+    "rag/1",
+    "rag/2",
+    "rag/3",
+    "rag/4"
+   ],
+   "grade": 90,
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 4,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "tb-02",
+   "concept": "rag",
+   "language": "en",
+   "kind": "misconception",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "RAG lets a language model answer from documents instead of from its memory alone."
+    },
+    {
+     "label": "wrong",
+     "text": "The generation step decides the quality of the whole system, because the model can repair a bad retrieval."
+    },
+    {
+     "label": "wrong",
+     "text": "RAG removes the errors of the language model completely."
+    }
+   ],
+   "covers": [
+    "rag/1"
+   ],
+   "grade": 30,
+   "rubric": {
+    "accuracy": 1,
+    "completeness": 1,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-03",
+   "concept": "rag",
+   "language": "en",
+   "kind": "missing",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "RAG means the language model answers from a collection of documents."
+    },
+    {
+     "label": "not_in_material",
+     "text": "It is used by many companies today."
+    }
+   ],
+   "covers": [
+    "rag/1"
+   ],
+   "grade": 35,
+   "rubric": {
+    "accuracy": 3,
+    "completeness": 1,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-04",
+   "concept": "rag",
+   "language": "bn",
+   "kind": "correct",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "RAG হলো এমন একটি পদ্ধতি যেখানে language model নিজের মেমরি থেকে নয়, বরং ডকুমেন্টের সংগ্রহ থেকে উত্তর দেয়।"
+    },
+    {
+     "label": "correct",
+     "text": "প্রশ্নের জন্য যে passage গুলো retrieve করা হয়, সেগুলো model-কে দেওয়া হয় এবং সেগুলোর ওপর ভিত্তি করে উত্তর দিতে বলা হয়।"
+    },
+    {
+     "label": "correct",
+     "text": "উত্তর একটি passage দেখায় বলে শিক্ষার্থী সেটি যাচাই করতে পারে।"
+    }
+   ],
+   "covers": [
+    "rag/1",
+    "rag/2",
+    "rag/3"
+   ],
+   "grade": 80,
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 3,
+    "terminology": 4,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-05",
+   "concept": "chunking",
+   "language": "en",
+   "kind": "correct",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Chunking splits a long document into pieces that fit in the prompt but still keep a fact together with its context."
+    },
+    {
+     "label": "correct",
+     "text": "A good starting point is a chunk of about 900 characters with an overlap of about 150 characters."
+    },
+    {
+     "label": "correct",
+     "text": "The overlap keeps a sentence that straddles a boundary retrievable."
+    },
+    {
+     "label": "correct",
+     "text": "Chunks are cut per page, so every chunk keeps its page number."
+    }
+   ],
+   "covers": [
+    "chunking/1",
+    "chunking/2",
+    "chunking/3",
+    "chunking/4"
+   ],
+   "grade": 95,
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 5,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "tb-06",
+   "concept": "chunking",
+   "language": "en",
+   "kind": "misconception",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Chunking splits a long document into smaller pieces that fit in the prompt."
+    },
+    {
+     "label": "wrong",
+     "text": "A reasonable chunk is about 150 characters with an overlap of about 900 characters."
+    },
+    {
+     "label": "wrong",
+     "text": "Chunks are cut across pages, so they lose the page number they came from."
+    }
+   ],
+   "covers": [
+    "chunking/1"
+   ],
+   "grade": 25,
+   "rubric": {
+    "accuracy": 1,
+    "completeness": 1,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-07",
+   "concept": "chunking",
+   "language": "en",
+   "kind": "missing",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Chunking splits a long document into pieces small enough to fit in the prompt."
+    },
+    {
+     "label": "partial",
+     "text": "The chunks overlap a little."
+    }
+   ],
+   "covers": [
+    "chunking/1"
+   ],
+   "grade": 40,
+   "rubric": {
+    "accuracy": 3,
+    "completeness": 2,
+    "terminology": 3,
+    "clarity": 3
+   }
+  },
+  {
+   "id": "tb-08",
+   "concept": "chunking",
+   "language": "bn",
+   "kind": "misconception",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Chunking একটি বড় ডকুমেন্টকে ছোট ছোট অংশে ভাগ করে যাতে সেগুলো prompt-এ আঁটে।"
+    },
+    {
+     "label": "wrong",
+     "text": "প্রতিটি chunk সাধারণত প্রায় ৯০ অক্ষরের হয় এবং কোনো overlap থাকে না।"
+    }
+   ],
+   "covers": [
+    "chunking/1"
+   ],
+   "grade": 30,
+   "rubric": {
+    "accuracy": 2,
+    "completeness": 1,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-09",
+   "concept": "cosine",
+   "language": "en",
+   "kind": "correct",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Cosine similarity is the cosine of the angle between two embedding vectors."
+    },
+    {
+     "label": "correct",
+     "text": "A value of 1 means the vectors point in the same direction and 0 means they are unrelated."
+    },
+    {
+     "label": "correct",
+     "text": "Cosine is used instead of the dot product because otherwise the length of a document would dominate the score."
+    }
+   ],
+   "covers": [
+    "cosine/1",
+    "cosine/2",
+    "cosine/4"
+   ],
+   "grade": 85,
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 4,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "tb-10",
+   "concept": "cosine",
+   "language": "en",
+   "kind": "misconception",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Cosine similarity is the cosine of the angle between two vectors."
+    },
+    {
+     "label": "wrong",
+     "text": "A cosine of 0 means the vectors point in the same direction."
+    },
+    {
+     "label": "wrong",
+     "text": "The dot product is preferred over cosine because the length of a document should dominate the score."
+    }
+   ],
+   "covers": [
+    "cosine/1"
+   ],
+   "grade": 20,
+   "rubric": {
+    "accuracy": 1,
+    "completeness": 1,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-11",
+   "concept": "cosine",
+   "language": "en",
+   "kind": "partial",
+   "sentences": [
+    {
+     "label": "partial",
+     "text": "Cosine similarity compares two embeddings by the angle between them."
+    },
+    {
+     "label": "correct",
+     "text": "The search returns the k chunks with the highest similarity, called the top-k."
+    },
+    {
+     "label": "not_in_material",
+     "text": "Cosine similarity can also be negative for vectors that point in opposite directions."
+    }
+   ],
+   "covers": [
+    "cosine/3"
+   ],
+   "grade": 50,
+   "rubric": {
+    "accuracy": 3,
+    "completeness": 2,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-12",
+   "concept": "threshold",
+   "language": "en",
+   "kind": "correct",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "The similarity threshold is applied to the best similarity, and the system only answers when the best passage scores above it."
+    },
+    {
+     "label": "correct",
+     "text": "It is the switch between answering and refusing, so it is the parameter that has to be tuned."
+    },
+    {
+     "label": "correct",
+     "text": "If the threshold is too low the system answers questions the material does not cover."
+    },
+    {
+     "label": "correct",
+     "text": "If it is too high the system refuses questions it could have answered."
+    }
+   ],
+   "covers": [
+    "threshold/1",
+    "threshold/2",
+    "threshold/3",
+    "threshold/4"
+   ],
+   "grade": 95,
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 5,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "tb-13",
+   "concept": "threshold",
+   "language": "en",
+   "kind": "misconception",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "The threshold is applied to the best similarity before an answer is produced."
+    },
+    {
+     "label": "wrong",
+     "text": "If the threshold is too low, the system refuses questions it could have answered."
+    },
+    {
+     "label": "wrong",
+     "text": "If the threshold is too high, the system answers questions the material does not cover."
+    }
+   ],
+   "covers": [
+    "threshold/1"
+   ],
+   "grade": 30,
+   "rubric": {
+    "accuracy": 1,
+    "completeness": 1,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-14",
+   "concept": "threshold",
+   "language": "bn",
+   "kind": "correct",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Threshold হলো সবচেয়ে ভালো similarity-র ওপর বসানো একটি সীমা, এবং সেরা passage এর ওপরে স্কোর করলে তবেই উত্তর দেওয়া হয়।"
+    },
+    {
+     "label": "correct",
+     "text": "Threshold খুব কম হলে সিস্টেম এমন প্রশ্নেরও উত্তর দেয় যা উপকরণে নেই।"
+    }
+   ],
+   "covers": [
+    "threshold/1",
+    "threshold/3"
+   ],
+   "grade": 70,
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 3,
+    "terminology": 4,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-15",
+   "concept": "filter",
+   "language": "en",
+   "kind": "correct",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Every vector carries its owner, course and document identifiers as metadata."
+    },
+    {
+     "label": "correct",
+     "text": "The search always filters on the owner and the course."
+    },
+    {
+     "label": "correct",
+     "text": "This filter is what keeps one student from retrieving another student's notes."
+    }
+   ],
+   "covers": [
+    "filter/1",
+    "filter/2",
+    "filter/3"
+   ],
+   "grade": 80,
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 4,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "tb-16",
+   "concept": "filter",
+   "language": "en",
+   "kind": "misconception",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "The search applies a filter on the owner and the course."
+    },
+    {
+     "label": "wrong",
+     "text": "The filter is only a convenience that makes the search faster."
+    },
+    {
+     "label": "wrong",
+     "text": "It is applied by the code that calls the store, not by the store itself."
+    }
+   ],
+   "covers": [
+    "filter/2"
+   ],
+   "grade": 25,
+   "rubric": {
+    "accuracy": 1,
+    "completeness": 1,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-17",
+   "concept": "bayes",
+   "language": "en",
+   "kind": "correct",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Bayes' theorem relates the probability of an event to the probabilities of the conditions under which it occurs."
+    },
+    {
+     "label": "correct",
+     "text": "The theorem is written P(A|B) = P(B|A) * P(A) / P(B)."
+    },
+    {
+     "label": "correct",
+     "text": "The prior is what we believed before any evidence arrived, and the posterior is the updated belief."
+    },
+    {
+     "label": "correct",
+     "text": "The likelihood is how well the evidence fits the hypothesis."
+    }
+   ],
+   "covers": [
+    "bayes/1",
+    "bayes/2",
+    "bayes/3",
+    "bayes/4",
+    "bayes/5"
+   ],
+   "grade": 90,
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 4,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "tb-18",
+   "concept": "bayes",
+   "language": "en",
+   "kind": "misconception",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Bayes' theorem relates the probability of an event to the conditions under which it occurs."
+    },
+    {
+     "label": "wrong",
+     "text": "The posterior is what was believed before any evidence arrived."
+    },
+    {
+     "label": "wrong",
+     "text": "The prior is the updated belief after the evidence."
+    }
+   ],
+   "covers": [
+    "bayes/1"
+   ],
+   "grade": 25,
+   "rubric": {
+    "accuracy": 1,
+    "completeness": 1,
+    "terminology": 2,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-19",
+   "concept": "bayes",
+   "language": "en",
+   "kind": "missing",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Bayes' theorem is written P(A|B) = P(B|A) * P(A) / P(B)."
+    },
+    {
+     "label": "not_in_material",
+     "text": "It was published by Thomas Bayes in the eighteenth century."
+    }
+   ],
+   "covers": [
+    "bayes/2"
+   ],
+   "grade": 30,
+   "rubric": {
+    "accuracy": 3,
+    "completeness": 1,
+    "terminology": 4,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-20",
+   "concept": "bayes",
+   "language": "bn",
+   "kind": "misconception",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Bayes' theorem একটি ঘটনার সম্ভাবনাকে সেই শর্তগুলোর সম্ভাবনার সঙ্গে সম্পর্কিত করে যেগুলোর অধীনে ঘটনাটি ঘটে।"
+    },
+    {
+     "label": "correct",
+     "text": "Prior হলো কোনো প্রমাণ আসার আগে যা বিশ্বাস করা হতো, আর posterior হলো হালনাগাদ করা বিশ্বাস।"
+    },
+    {
+     "label": "wrong",
+     "text": "Likelihood হলো সেই normalising factor যা সবকিছুকে সম্ভাবনায় পরিণত করে।"
+    }
+   ],
+   "covers": [
+    "bayes/1",
+    "bayes/3",
+    "bayes/5"
+   ],
+   "grade": 55,
+   "rubric": {
+    "accuracy": 3,
+    "completeness": 3,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-21",
+   "concept": "base-rate",
+   "language": "en",
+   "kind": "correct",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "The base rate problem is that a positive test result does not mean the disease is likely, because the evidence depends on how rare the disease is."
+    },
+    {
+     "label": "correct",
+     "text": "When the disease affects one person in a thousand and the test has a high false-positive rate, most positive results are false positives."
+    },
+    {
+     "label": "correct",
+     "text": "So a test has to be read together with the prevalence of the condition."
+    }
+   ],
+   "covers": [
+    "base-rate/1",
+    "base-rate/2",
+    "base-rate/3"
+   ],
+   "grade": 95,
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 5,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "tb-22",
+   "concept": "base-rate",
+   "language": "en",
+   "kind": "misconception",
+   "sentences": [
+    {
+     "label": "wrong",
+     "text": "The base rate problem says that a positive result means the disease is very likely."
+    },
+    {
+     "label": "wrong",
+     "text": "When a disease is rare, most positive results are true positives."
+    }
+   ],
+   "covers": [],
+   "grade": 5,
+   "rubric": {
+    "accuracy": 0,
+    "completeness": 0,
+    "terminology": 2,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-23",
+   "concept": "base-rate",
+   "language": "en",
+   "kind": "partial",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "A positive result does not mean the disease is likely."
+    },
+    {
+     "label": "not_in_material",
+     "text": "Doctors should always repeat a positive test twice."
+    }
+   ],
+   "covers": [
+    "base-rate/1"
+   ],
+   "grade": 35,
+   "rubric": {
+    "accuracy": 3,
+    "completeness": 1,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-24",
+   "concept": "naive-bayes",
+   "language": "en",
+   "kind": "correct",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Naive Bayes is a classifier that applies Bayes' theorem to every feature of an example and multiplies the results together."
+    },
+    {
+     "label": "correct",
+     "text": "It is called naive because it assumes that the features are independent of each other given the class."
+    },
+    {
+     "label": "correct",
+     "text": "The class with the largest posterior probability is chosen, and the scores are computed in log space because the products are tiny."
+    },
+    {
+     "label": "correct",
+     "text": "It is still a strong baseline for spam filtering and sentiment analysis."
+    }
+   ],
+   "covers": [
+    "naive-bayes/1",
+    "naive-bayes/2",
+    "naive-bayes/3",
+    "naive-bayes/4"
+   ],
+   "grade": 90,
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 4,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "tb-25",
+   "concept": "naive-bayes",
+   "language": "en",
+   "kind": "misconception",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Naive Bayes applies Bayes' theorem to every feature and multiplies the results."
+    },
+    {
+     "label": "wrong",
+     "text": "It is called naive because it assumes that all features are equally important."
+    },
+    {
+     "label": "wrong",
+     "text": "The Bernoulli variant counts how often a word appears, while the multinomial variant records only whether a word appears."
+    }
+   ],
+   "covers": [
+    "naive-bayes/1"
+   ],
+   "grade": 30,
+   "rubric": {
+    "accuracy": 2,
+    "completeness": 1,
+    "terminology": 2,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-26",
+   "concept": "naive-bayes",
+   "language": "en",
+   "kind": "missing",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Naive Bayes is a classifier based on Bayes' theorem."
+    },
+    {
+     "label": "correct",
+     "text": "It works well for text classification such as spam filtering."
+    }
+   ],
+   "covers": [
+    "naive-bayes/4"
+   ],
+   "grade": 40,
+   "rubric": {
+    "accuracy": 4,
+    "completeness": 2,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-27",
+   "concept": "naive-bayes",
+   "language": "bn",
+   "kind": "misconception",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Naive Bayes একটি classifier যা একটি উদাহরণের প্রতিটি feature-এ Bayes' theorem প্রয়োগ করে ফলগুলো গুণ করে।"
+    },
+    {
+     "label": "correct",
+     "text": "একে naive বলা হয় কারণ এটি ধরে নেয় যে class দেওয়া থাকলে feature গুলো একে অপরের থেকে স্বাধীন।"
+    },
+    {
+     "label": "wrong",
+     "text": "গুণফলগুলো খুব বড় হয় বলে স্কোর log space-এ হিসাব করা হয়।"
+    }
+   ],
+   "covers": [
+    "naive-bayes/1",
+    "naive-bayes/2"
+   ],
+   "grade": 60,
+   "rubric": {
+    "accuracy": 3,
+    "completeness": 3,
+    "terminology": 4,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-28",
+   "concept": "zero-frequency",
+   "language": "en",
+   "kind": "correct",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "The zero-frequency problem is that a word never seen in the training data would get a probability of zero."
+    },
+    {
+     "label": "correct",
+     "text": "To avoid it the counts are smoothed by adding a small value to every count."
+    }
+   ],
+   "covers": [
+    "zero-frequency/1",
+    "zero-frequency/2"
+   ],
+   "grade": 90,
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 5,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "tb-29",
+   "concept": "zero-frequency",
+   "language": "en",
+   "kind": "misconception",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "The zero-frequency problem happens with words that never appeared in the training data."
+    },
+    {
+     "label": "wrong",
+     "text": "Such words are simply removed from the vocabulary before classification."
+    }
+   ],
+   "covers": [
+    "zero-frequency/1"
+   ],
+   "grade": 30,
+   "rubric": {
+    "accuracy": 2,
+    "completeness": 2,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-30",
+   "concept": "inverted-index",
+   "language": "en",
+   "kind": "correct",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "An inverted index is a table that maps every term of the collection to the list of documents it appears in and where it appears."
+    },
+    {
+     "label": "correct",
+     "text": "It is the classic structure of a lexical search engine."
+    },
+    {
+     "label": "correct",
+     "text": "A query is answered by intersecting the posting lists of the query terms."
+    }
+   ],
+   "covers": [
+    "inverted-index/1",
+    "inverted-index/2",
+    "inverted-index/3"
+   ],
+   "grade": 95,
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 5,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "tb-31",
+   "concept": "inverted-index",
+   "language": "en",
+   "kind": "misconception",
+   "sentences": [
+    {
+     "label": "wrong",
+     "text": "An inverted index maps every document to the list of terms it contains."
+    },
+    {
+     "label": "wrong",
+     "text": "A query is answered by merging the embeddings of the query terms."
+    },
+    {
+     "label": "correct",
+     "text": "It is used by lexical search engines."
+    }
+   ],
+   "covers": [
+    "inverted-index/2"
+   ],
+   "grade": 15,
+   "rubric": {
+    "accuracy": 1,
+    "completeness": 1,
+    "terminology": 2,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-32",
+   "concept": "inverted-index",
+   "language": "bn",
+   "kind": "correct",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Inverted index হলো একটি টেবিল যা collection-এর প্রতিটি term-কে সেই ডকুমেন্টগুলোর তালিকার সঙ্গে যুক্ত করে যেখানে term-টি আছে।"
+    },
+    {
+     "label": "correct",
+     "text": "Query-র term গুলোর posting list গুলোর intersection নিয়ে খোঁজা হয়।"
+    }
+   ],
+   "covers": [
+    "inverted-index/1",
+    "inverted-index/3"
+   ],
+   "grade": 80,
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 4,
+    "terminology": 4,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-33",
+   "concept": "stemming",
+   "language": "en",
+   "kind": "correct",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Stemming reduces words to a stem or a lemma, so running, runs and ran become one term."
+    },
+    {
+     "label": "correct",
+     "text": "It improves the recall of a lexical search but lowers its precision."
+    },
+    {
+     "label": "correct",
+     "text": "The precision drops because the terms no longer match what the document really said."
+    }
+   ],
+   "covers": [
+    "stemming/1",
+    "stemming/2",
+    "stemming/3"
+   ],
+   "grade": 95,
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 5,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "tb-34",
+   "concept": "stemming",
+   "language": "en",
+   "kind": "misconception",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Stemming reduces words like running and runs to one term."
+    },
+    {
+     "label": "wrong",
+     "text": "Stemming improves the precision of a lexical search at the price of a lower recall."
+    }
+   ],
+   "covers": [
+    "stemming/1"
+   ],
+   "grade": 30,
+   "rubric": {
+    "accuracy": 2,
+    "completeness": 1,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-35",
+   "concept": "stemming",
+   "language": "en",
+   "kind": "missing",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Stemming treats running, runs and ran as one term."
+    },
+    {
+     "label": "not_in_material",
+     "text": "The Porter algorithm is the most popular stemmer."
+    }
+   ],
+   "covers": [
+    "stemming/1"
+   ],
+   "grade": 35,
+   "rubric": {
+    "accuracy": 3,
+    "completeness": 1,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-36",
+   "concept": "tf-idf",
+   "language": "en",
+   "kind": "correct",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "TF-IDF is the usual ranking function of a classical search engine."
+    },
+    {
+     "label": "correct",
+     "text": "The term frequency counts how often a term appears in a document, and the inverse document frequency counts how rare the term is in the whole collection."
+    },
+    {
+     "label": "correct",
+     "text": "They are multiplied, so a term that is frequent in a document but rare in the collection counts for a lot."
+    }
+   ],
+   "covers": [
+    "tf-idf/1",
+    "tf-idf/2",
+    "tf-idf/3",
+    "tf-idf/4"
+   ],
+   "grade": 95,
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 5,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "tb-37",
+   "concept": "tf-idf",
+   "language": "en",
+   "kind": "misconception",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "The term frequency counts how often a term appears in a document."
+    },
+    {
+     "label": "wrong",
+     "text": "The inverse document frequency counts how common the term is in the whole collection."
+    },
+    {
+     "label": "wrong",
+     "text": "The two numbers are added, so the most common words count the most."
+    }
+   ],
+   "covers": [
+    "tf-idf/2"
+   ],
+   "grade": 25,
+   "rubric": {
+    "accuracy": 1,
+    "completeness": 1,
+    "terminology": 2,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-38",
+   "concept": "tf-idf",
+   "language": "bn",
+   "kind": "missing",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "TF-IDF-এ term frequency গণনা করে একটি term একটি ডকুমেন্টে কতবার আসে।"
+    },
+    {
+     "label": "not_in_material",
+     "text": "এটি ১৯৭২ সালে আবিষ্কৃত হয়েছিল।"
+    }
+   ],
+   "covers": [
+    "tf-idf/2"
+   ],
+   "grade": 30,
+   "rubric": {
+    "accuracy": 3,
+    "completeness": 1,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-39",
+   "concept": "precision",
+   "language": "en",
+   "kind": "correct",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Precision is the share of the retrieved documents that are relevant."
+    },
+    {
+     "label": "correct",
+     "text": "Recall is the share of the relevant documents that were retrieved."
+    },
+    {
+     "label": "correct",
+     "text": "F1 is their harmonic mean, and it punishes both extremes."
+    },
+    {
+     "label": "correct",
+     "text": "A system that retrieves little has high precision but low recall."
+    }
+   ],
+   "covers": [
+    "precision/1",
+    "precision/2",
+    "precision/3",
+    "precision/4"
+   ],
+   "grade": 95,
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 5,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "tb-40",
+   "concept": "precision",
+   "language": "en",
+   "kind": "misconception",
+   "sentences": [
+    {
+     "label": "wrong",
+     "text": "Precision is the share of the relevant documents that were retrieved."
+    },
+    {
+     "label": "wrong",
+     "text": "Recall is the share of the retrieved documents that are relevant."
+    },
+    {
+     "label": "correct",
+     "text": "F1 is the harmonic mean of the two."
+    }
+   ],
+   "covers": [
+    "precision/3"
+   ],
+   "grade": 20,
+   "rubric": {
+    "accuracy": 1,
+    "completeness": 1,
+    "terminology": 1,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-41",
+   "concept": "precision",
+   "language": "en",
+   "kind": "misconception",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Precision is the share of retrieved documents that are relevant."
+    },
+    {
+     "label": "wrong",
+     "text": "A system that retrieves a lot of documents has high precision."
+    }
+   ],
+   "covers": [
+    "precision/1"
+   ],
+   "grade": 30,
+   "rubric": {
+    "accuracy": 2,
+    "completeness": 1,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-42",
+   "concept": "item-analysis",
+   "language": "en",
+   "kind": "correct",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Item analysis tells the teacher whether a question works."
+    },
+    {
+     "label": "correct",
+     "text": "The difficulty index is the share of students who answered the question correctly."
+    },
+    {
+     "label": "correct",
+     "text": "The discrimination index is the difference between that share among the strong students and among the weak students."
+    },
+    {
+     "label": "correct",
+     "text": "A question that the weak students answer better than the strong ones has to be rewritten."
+    }
+   ],
+   "covers": [
+    "item-analysis/1",
+    "item-analysis/2",
+    "item-analysis/3",
+    "item-analysis/5"
+   ],
+   "grade": 90,
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 4,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "tb-43",
+   "concept": "item-analysis",
+   "language": "en",
+   "kind": "misconception",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Item analysis checks whether a question works."
+    },
+    {
+     "label": "wrong",
+     "text": "The difficulty index is the share of students who answered the question wrongly."
+    },
+    {
+     "label": "wrong",
+     "text": "A question that everybody gets right is the most informative one."
+    }
+   ],
+   "covers": [
+    "item-analysis/1"
+   ],
+   "grade": 15,
+   "rubric": {
+    "accuracy": 1,
+    "completeness": 1,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-44",
+   "concept": "item-analysis",
+   "language": "bn",
+   "kind": "correct",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "Item analysis শিক্ষককে জানায় একটি প্রশ্ন কাজ করছে কি না।"
+    },
+    {
+     "label": "correct",
+     "text": "Difficulty index হলো যত শতাংশ শিক্ষার্থী প্রশ্নটির সঠিক উত্তর দিয়েছে।"
+    },
+    {
+     "label": "correct",
+     "text": "যে প্রশ্নের সঠিক উত্তর সবাই দেয় বা কেউই দেয় না, সেটি কোনো তথ্য দেয় না।"
+    }
+   ],
+   "covers": [
+    "item-analysis/1",
+    "item-analysis/2",
+    "item-analysis/4"
+   ],
+   "grade": 75,
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 3,
+    "terminology": 4,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-45",
+   "concept": "distractor",
+   "language": "en",
+   "kind": "correct",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "A distractor is an option that is not the right answer."
+    },
+    {
+     "label": "correct",
+     "text": "The best distractors are the mistakes students actually make, such as their misconceptions or a near miss like two swapped steps."
+    },
+    {
+     "label": "correct",
+     "text": "Distractors that are obviously wrong only make the question easier."
+    }
+   ],
+   "covers": [
+    "distractor/1",
+    "distractor/2",
+    "distractor/3",
+    "distractor/4"
+   ],
+   "grade": 90,
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 5,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "tb-46",
+   "concept": "distractor",
+   "language": "en",
+   "kind": "misconception",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "A distractor is a wrong option in a multiple-choice question."
+    },
+    {
+     "label": "wrong",
+     "text": "The best distractors are obviously wrong so that strong students are not confused."
+    }
+   ],
+   "covers": [
+    "distractor/1"
+   ],
+   "grade": 15,
+   "rubric": {
+    "accuracy": 1,
+    "completeness": 1,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-47",
+   "concept": "blueprint",
+   "language": "en",
+   "kind": "correct",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "A blueprint is drawn up before the exam is written."
+    },
+    {
+     "label": "correct",
+     "text": "It lists the topics, the weight of each topic in the marks and the cognitive level expected for each."
+    },
+    {
+     "label": "correct",
+     "text": "The questions are then written against it, and afterwards it shows that every topic was examined."
+    }
+   ],
+   "covers": [
+    "blueprint/1",
+    "blueprint/2",
+    "blueprint/3",
+    "blueprint/4"
+   ],
+   "grade": 90,
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 5,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "tb-48",
+   "concept": "blueprint",
+   "language": "en",
+   "kind": "misconception",
+   "sentences": [
+    {
+     "label": "wrong",
+     "text": "A blueprint is drawn up after the exam to record which questions were asked."
+    },
+    {
+     "label": "correct",
+     "text": "It lists the topics of the course and the weight of each topic."
+    }
+   ],
+   "covers": [
+    "blueprint/2"
+   ],
+   "grade": 30,
+   "rubric": {
+    "accuracy": 2,
+    "completeness": 2,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "tb-49",
+   "concept": "blueprint",
+   "language": "bn",
+   "kind": "correct",
+   "sentences": [
+    {
+     "label": "correct",
+     "text": "পরীক্ষা লেখার আগে একটি blueprint তৈরি করা হয়।"
+    },
+    {
+     "label": "correct",
+     "text": "এতে কোর্সের topic গুলো, marks-এ প্রতিটি topic-এর weight এবং প্রত্যাশিত cognitive level থাকে।"
+    }
+   ],
+   "covers": [
+    "blueprint/1",
+    "blueprint/2"
+   ],
+   "grade": 70,
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 3,
+    "terminology": 4,
+    "clarity": 4
+   }
+  }
+ ]
+}

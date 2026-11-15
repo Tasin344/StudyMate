@@ -494,6 +494,121 @@ def _concept_swap(claim_text: str, claim_terms: set[str], *, pool: Sequence[tupl
     return {"said": concept.name, "material": other.name}, item
 
 
+#: Clause boundaries for the negation check: punctuation and joining words ("without" opens its clause).
+_CLAUSE_RE = re.compile(r"[,;:\u2013\u2014]\s+|\s+(?:and|but|because|so|while|whereas|although|which)\s+|\s+(?=without\b)",
+                        re.I)
+
+
+def _clauses(text: str) -> list[str]:
+    return [part for part in _CLAUSE_RE.split(text or "") if part and part.strip()]
+
+
+def _clause_negation_conflict(claim_text: str, evidence_text: str) -> bool:
+    """Does a clause of the claim carry the opposite negation of the evidence clause it restates?
+
+    The verifier compares whole sentences, so a material sentence with a "not"
+    in another clause (\"..., and a question the passages do not answer can be
+    refused\") contradicts every paraphrase of its first clause.  Here each
+    clause of the claim (at least two content words) is matched with the
+    evidence clauses sharing most of its words; a conflict needs every best
+    match to differ in negation.
+    """
+    evidence = [(set(vf.terms(part)), vf._negated(part)) for part in _clauses(evidence_text)]
+    for part in _clauses(claim_text):
+        terms_ = set(vf.terms(part))
+        if len(terms_) < 2:
+            continue
+        shared = [len(terms_ & other) for other, _negated in evidence]
+        best = max(shared, default=0)
+        if best < 2 or best / len(terms_) < 0.6:
+            continue
+        negated = vf._negated(part)
+        if all(neg != negated for (_t, neg), count in zip(evidence, shared) if count == best):
+            return True
+    return False
+
+
+def _clause_number_conflict(claim_text: str, evidence_text: str) -> bool:
+    """A clause of the claim restates a clause of the evidence with a different number
+    (\"a cosine of 0 means the vectors point in the same direction\" where the material says
+    \"1 means the vectors point in the same direction, 0 means they are unrelated\")."""
+    evidence = [(set(vf.terms(part)), vf._numbers(part)) for part in _clauses(evidence_text)]
+    for part in _clauses(claim_text):
+        numbers = vf._numbers(part)
+        terms_ = set(vf.terms(part)) - numbers
+        if not numbers or len(terms_) < 2:
+            continue
+        shared = [len(terms_ & (other - other_numbers)) for other, other_numbers in evidence]
+        best = max(shared, default=0)
+        if best < 2 or best / len(terms_) < 0.6:
+            continue
+        matches = [other_numbers for (_t, other_numbers), count in zip(evidence, shared) if count == best]
+        if all(other_numbers and not (numbers & other_numbers) for other_numbers in matches):
+            return True
+    return False
+
+
+def _sequence(text: str) -> list[tuple[str, str]]:
+    """``(term, word)`` for each content word of ``text`` in order."""
+    from apps.ai_engine.stemmer import stem
+
+    return [(vf._conflate(stem(token)), token) for token in vf.tokenize(text or "")
+            if token and token not in vf._NEGATION_TOKENS]
+
+
+def _common(left: list[str], right: list[str]) -> int:
+    """Length of the longest common subsequence of two term lists."""
+    previous = [0] * (len(right) + 1)
+    for term in left:
+        current = [0]
+        for position, other in enumerate(right):
+            current.append(previous[position] + 1 if term == other else max(previous[position + 1], current[-1]))
+        previous = current
+    return previous[-1]
+
+
+def _swapped_pair(claim_text: str, evidence_text: str) -> dict | None:
+    """Two terms of a material sentence (or of one of its clauses) trade places in the claim:
+    \"improves the precision ... a lower recall\" where the material says \"improves the recall ... a
+    lower precision\".  Trading them back must restore at least two more words of the material's order,
+    and each term must sit where the other one sits in the material."""
+    claim = _sequence(claim_text)
+    claim_terms = [term for term, _w in claim]
+    parts = [_sequence(part) for part in [evidence_text, *_clauses(evidence_text)]]
+    # A claim that already follows one clause word for word is no swap of another clause.
+    best_base = max((_common(claim_terms, [term for term, _w in part]) for part in parts), default=0)
+    for evidence in parts:
+        evidence_terms = [term for term, _w in evidence]
+        once = [term for term in dict.fromkeys(claim_terms)
+                if (len(term) >= 4 or term.isdigit()) and claim_terms.count(term) == 1
+                and evidence_terms.count(term) == 1]
+        if len(once) < 2:
+            continue
+        base = _common(claim_terms, evidence_terms)
+
+        def neighbour(terms_: list[str], term: str, step: int) -> str | None:
+            position = terms_.index(term) + step
+            return terms_[position] if 0 <= position < len(terms_) else None
+
+        for i, first in enumerate(once):
+            for second in once[i + 1:]:
+                placed = any(
+                    neighbour(claim_terms, first, step) is not None
+                    and neighbour(claim_terms, first, step) == neighbour(evidence_terms, second, step)
+                    and neighbour(claim_terms, second, step) == neighbour(evidence_terms, first, step)
+                    and neighbour(claim_terms, first, step) != neighbour(claim_terms, second, step)
+                    for step in (-1, 1)
+                )
+                if not placed:
+                    continue
+                swapped = [second if t == first else first if t == second else t for t in claim_terms]
+                restored = _common(swapped, evidence_terms)
+                if restored >= base + 2 and restored > best_base:
+                    return {"said": claim[claim_terms.index(first)][1],
+                            "material": evidence[evidence_terms.index(second)][1]}
+    return None
+
+
 def lexical_verdict(claim_text: str, candidates: Sequence[tuple[vf.Evidence, str]], *, index: ConceptIndex,
                     subject_ids: set, subject_terms: set[str], pool: Sequence[tuple[vf.Evidence, str]]) -> dict:
     """The deterministic verdict on one sentence: ``{verdict, evidence, reason_code, reason_params}``.
@@ -512,8 +627,18 @@ def lexical_verdict(claim_text: str, candidates: Sequence[tuple[vf.Evidence, str
     best = by_id.get(outcome["evidence"].id) if outcome["evidence"] is not None else None
     result = {"verdict": outcome["verdict"], "evidence": best, "reason_code": outcome["reason_code"],
               "reason_params": {}}
-    if outcome["verdict"] in (None, vf.CONTRADICTED):
+    if (outcome["reason_code"] == "negation_mismatch"
+            and not _clause_negation_conflict(claim_text, outcome["evidence"].text)):
+        covered = outcome["coverage"] >= 0.75
+        result.update(verdict=vf.SUPPORTED if covered else vf.PARTIAL,
+                      reason_code="covered" if covered else "partly_covered")
+    if result["verdict"] in (None, vf.CONTRADICTED):
         return result
+    if outcome["evidence"] is not None and _clause_number_conflict(claim_text, outcome["evidence"].text):
+        return {**result, "verdict": vf.CONTRADICTED, "reason_code": "number_mismatch", "reason_params": {}}
+    pair = _swapped_pair(claim_text, outcome["evidence"].text) if outcome["evidence"] is not None else None
+    if pair:
+        return {**result, "verdict": vf.CONTRADICTED, "reason_code": "swapped_term", "reason_params": pair}
     claim_terms = set(vf.terms(vf._bare(claim_text)))
     content = claim_terms - subject_terms
     if outcome["evidence"] is not None and content:
