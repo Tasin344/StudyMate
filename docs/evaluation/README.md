@@ -23,6 +23,7 @@ reports hold the full tables. Nothing here was estimated by hand.
 | RQ3 | Does query translation let a student ask in Bangla or Banglish and still find the right page of English material? | [crosslingual.md](crosslingual.md) | `manage.py evaluate_crosslingual` |
 | RQ4 | Does teach-back find what is wrong or missing in a student's own explanation (English or Bangla), and does its score agree with a human grade? | [teach-back.md](teach-back.md) | `manage.py evaluate_teachback` |
 | RQ5 | Does the past-paper forecast rank the concepts the next exam asks about (by marks) above simple baselines? | [exam-forecast.md](exam-forecast.md) | `manage.py evaluate_forecast` |
+| Viva | Does the viva examiner's rubric agree with a human examiner's, and does it choose the right next move (next / follow-up / hint)? | [viva.md](viva.md) | `manage.py evaluate_viva` |
 | Study | Does the root-cause repair make students learn more than plain review? (two-arm randomised pilot with classmates; pipeline tested on simulated participants) | [user-study.md](user-study.md), protocol [../research/protocol.md](../research/protocol.md) | `manage.py analyse_study` |
 | (support) | Is the concept map the learner model runs on built correctly without a language model? | this page, section RQ1 | `manage.py check_concept_extraction` |
 
@@ -47,6 +48,7 @@ reports hold the full tables. Nothing here was estimated by hand.
 | RQ3 retrieval | MRR 0.513 without translation -> 0.769 with the offline translation -> 0.861 with the model translation (Bangla script 0.179 -> 0.691 -> 0.872); English upper bound 0.907 | 52 questions (26 Bangla, 26 Banglish) |
 | RQ4 teach-back | Planted misconceptions found: F1 1.000 with the LLM judge (32 of 32, no false alarms; Bangla 3 of 3 - a small subset) vs 0.359 offline (precision 1.000, recall 0.219); missed key points recall 0.676 (offline 0.500); score vs human grade Spearman 0.940 (offline 0.514) | 49 explanations (9 Bangla), 136 labelled sentences, written by the project |
 | RQ5 forecast | Newest paper predicted from the older ones: BIO 101 NDCG@5 0.733 (frequency-only 0.658, random 0.387), better than every baseline at k=5 and 10, rolling too; synthetic CSE 4207 mixed (better at k=3, worse than frequency-only at k=5). Papers split into questions exactly (9 of 9, heuristic) | 4 + 5 papers (written for the project) |
+| Viva rubric | Weighted kappa vs the human rubric with the LLM: accuracy 0.942, completeness 0.917, terminology 0.749, clarity 0.602; score Spearman 0.946; right next move 81% (offline: kappa 0.67 / 0.57 / 0.60 / 0.59, Spearman 0.714, 62%) | 69 answers (49 explanations + 20 viva pairs), one grader |
 | Study (SIMULATED) | Pipeline check only: 40 simulated participants with a planted effect; it was recovered (Hedges' g 0.71, 95% CI [0.12, 1.32]). Real classmates' results replace this after the one-week pilot | 40 simulated |
 
 ## RQ1: learner model on an auto-built concept map
