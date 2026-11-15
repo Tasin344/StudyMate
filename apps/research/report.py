@@ -15,6 +15,7 @@ EVENT_NAMES = {
     "review": "Flashcard reviews",
     "quiz": "Other quizzes finished",
     "teachback": "Teach-back explanations",
+    "viva": "Viva answers",
 }
 
 

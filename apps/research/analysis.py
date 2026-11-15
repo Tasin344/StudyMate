@@ -22,7 +22,7 @@ from functools import lru_cache
 from statistics import fmean, stdev
 
 ARMS = ("repair", "control")
-EVENT_KINDS = ("repair_started", "repair_finished", "review", "quiz", "teachback")
+EVENT_KINDS = ("repair_started", "repair_finished", "review", "quiz", "teachback", "viva")
 
 
 # ---------------------------------------------------------------------------

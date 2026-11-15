@@ -9,6 +9,7 @@ import { ShortAnswerField, ShortAnswerResult, TYPE_LABEL, TrueFalseChoice, isAns
 import { PracticeMistakesButton } from '../learning/practice';
 import { ShareModal } from '../learning/sharing';
 import { QuizInsight } from '../learner/insight';
+import { vivaLink } from '../viva/links';
 import { t, tEnum } from '../lib/i18n';
 
 // ─── Courses ───────────────────────────────────────────────────────────────────
@@ -328,6 +329,7 @@ export function CourseDetailPage({ courseId }) {
                     <div className="flex flex-wrap gap-2 shrink-0">
                         <MenuButton label={t('courses.addMaterial')} icon="bi-plus-lg" items={addItems} />
                         <a href={`#/forecast/${courseId}`} className={btn('ghost')}><i className="bi bi-graph-up-arrow" aria-hidden="true" />{t('forecast.openForecast')}</a>
+                        <a href={vivaLink(courseId)} className={btn('ghost')} data-testid="course-viva"><i className="bi bi-mic" aria-hidden="true" />{t('viva.openViva')}</a>
                         <button onClick={generateQuiz} disabled={generating} className={btn('ai')}>
                             {generating ? <><span className="spinner" aria-hidden="true" />{t('courses.generating')}</> : <><i className="bi bi-stars" />{t('courses.generateQuiz')}</>}
                         </button>

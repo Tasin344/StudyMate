@@ -83,7 +83,10 @@ class Command(BaseCommand):
                 )
             )
 
-        healthy = not missing and self._report_against_the_database(collection, total)
+        # Always run: when the sample shows damage, which material the tutor
+        # cannot reach is exactly what the admin needs to know.
+        database_ok = self._report_against_the_database(collection, total)
+        healthy = not missing and database_ok
         healthy = self._check_tags(store, repair=options["repair"]) and healthy
         if healthy:
             self.stdout.write(self.style.SUCCESS("The index looks healthy."))

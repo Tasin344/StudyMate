@@ -19,6 +19,10 @@
 * ``PastPaper`` / ``PastQuestion`` are a course's past exam papers split into
   questions with marks, linked to concepts (``PastQuestionConcept``) for the
   exam forecast (``apps.learner.papers``, ``apps.learner.forecast``).
+* ``VivaSession`` / ``VivaTurn`` are a rehearsed oral exam: the examiner's
+  planned main questions, every question asked (main, probing follow-up,
+  retry after a hint) with the student's answer, its verdicts and rubric
+  scores, and the scorecard (``apps.learner.viva``).
 """
 
 from __future__ import annotations
@@ -163,6 +167,7 @@ class MasteryEvent(models.Model):
         TUTOR = "tutor", "Tutor"
         HINT = "hint", "Hint request"
         TEACHBACK = "teachback", "Teach-back explanation"
+        VIVA = "viva", "Viva answer"
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="mastery_events")
     concept = models.ForeignKey(Concept, on_delete=models.CASCADE, related_name="events")
@@ -390,3 +395,97 @@ class PastQuestionConcept(models.Model):
 
     def __str__(self) -> str:
         return f"{self.question_id} ~ {self.concept}"
+
+
+class VivaSession(models.Model):
+    """A rehearsed oral exam on a course (``apps.learner.viva``)."""
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "In progress"
+        FINISHED = "finished", "Finished"
+
+    class Planner(models.TextChoices):
+        LLM = "llm", "Language model"
+        TEMPLATE = "template", "Question templates"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="viva_sessions")
+    course = models.ForeignKey("courses.Course", on_delete=models.CASCADE, related_name="viva_sessions")
+    topic = models.ForeignKey(
+        Concept, on_delete=models.SET_NULL, null=True, blank=True, related_name="viva_sessions",
+        help_text="The concept the student chose; empty when the examiner picked the concepts.",
+    )
+    language = models.CharField(max_length=5, default="en", help_text="Language of the questions and reactions.")
+    length = models.PositiveSmallIntegerField(default=5, help_text="Number of main questions planned.")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.ACTIVE)
+    plan = models.JSONField(default=list, blank=True, help_text="The main questions: concept, question, why chosen.")
+    planner = models.CharField(max_length=10, choices=Planner.choices, default=Planner.TEMPLATE)
+    model_name = models.CharField(max_length=100, blank=True)
+    score = models.PositiveSmallIntegerField(null=True, blank=True, help_text="Overall 0-100 when finished.")
+    grade = models.CharField(max_length=3, blank=True, help_text="Letter grade of the overall score.")
+    scorecard = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [models.Index(fields=["user", "course", "created_at"])]
+
+    def __str__(self) -> str:
+        return f"{self.user} · {self.course} · viva {self.pk}"
+
+
+class VivaTurn(models.Model):
+    """One question of a viva and the student's answer to it."""
+
+    class Kind(models.TextChoices):
+        MAIN = "main", "Main question"
+        PROBE = "probe", "Probing follow-up"
+        RETRY = "retry", "Retry after a hint"
+
+    class Action(models.TextChoices):
+        NEXT = "next", "Next question"
+        PROBE = "probe", "Probing follow-up"
+        HINT = "hint", "Hint and retry"
+        FINISH = "finish", "End of the viva"
+
+    class Band(models.TextChoices):
+        STRONG = "strong", "Strong"
+        PARTIAL = "partial", "Partial"
+        WEAK = "weak", "Weak"
+        UNJUDGED = "unjudged", "Could not be judged"
+
+    session = models.ForeignKey(VivaSession, on_delete=models.CASCADE, related_name="turns")
+    concept = models.ForeignKey(Concept, on_delete=models.SET_NULL, null=True, blank=True, related_name="viva_turns")
+    number = models.PositiveSmallIntegerField(help_text="1-based number of the main question it belongs to.")
+    position = models.PositiveSmallIntegerField(help_text="Order of the turn within the session.")
+    kind = models.CharField(max_length=6, choices=Kind.choices, default=Kind.MAIN)
+    question = models.TextField()
+    hint = models.TextField(blank=True, help_text="The hint the examiner gave before a retry.")
+    focus = models.JSONField(default=dict, blank=True, help_text="The key point a follow-up probes.")
+    answer = models.TextField(blank=True)
+    input_mode = models.CharField(max_length=5, choices=TeachBackAttempt.InputMode.choices,
+                                  default=TeachBackAttempt.InputMode.TEXT)
+    verdicts = models.JSONField(default=list, blank=True, help_text="One row per sentence of the answer.")
+    expected = models.JSONField(default=list, blank=True, help_text="The key points the question asks for.")
+    missed = models.JSONField(default=list, blank=True, help_text="Expected key points the answer missed.")
+    rubric = models.JSONField(default=dict, blank=True, help_text="accuracy, completeness, terminology, clarity 0-5.")
+    score = models.PositiveSmallIntegerField(null=True, blank=True, help_text="0-100 from the rubric.")
+    band = models.CharField(max_length=8, choices=Band.choices, blank=True)
+    action = models.CharField(max_length=6, choices=Action.choices, blank=True,
+                              help_text="What the examiner did after the answer.")
+    reaction = models.TextField(blank=True, help_text="The examiner's reaction to the answer.")
+    judge = models.CharField(max_length=10, choices=TeachBackAttempt.Judge.choices, blank=True)
+    model_name = models.CharField(max_length=100, blank=True)
+    latency_ms = models.PositiveIntegerField(default=0)
+    mastery_before = models.FloatField(null=True, blank=True)
+    mastery_after = models.FloatField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    answered_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["session", "position"]
+        constraints = [models.UniqueConstraint(fields=["session", "position"], name="learner_viva_turn_position")]
+
+    def __str__(self) -> str:
+        return f"viva {self.session_id} · Q{self.number} {self.kind}"

@@ -25,6 +25,11 @@ DEFAULT_MODEL_PRICES: dict[str, tuple[float, float]] = {
     "gemini-2.5-flash": (0.30, 2.50),
     "gemini-2.5-flash-lite": (0.10, 0.40),
     "gemini-2.5-pro": (1.25, 10.00),
+    # The "-latest" aliases (the app's default is gemini-flash-lite-latest),
+    # priced like the versions they point to at the time of writing.
+    "gemini-flash-lite-latest": (0.10, 0.40),
+    "gemini-flash-latest": (0.30, 2.50),
+    "gemini-pro-latest": (1.25, 10.00),
     "text-embedding-004": (0.0, 0.0),
     "gemini-embedding-001": (0.15, 0.0),
     "local-fallback": (0.0, 0.0),

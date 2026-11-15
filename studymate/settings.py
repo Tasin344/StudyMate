@@ -598,6 +598,10 @@ CHROMA_HNSW_SYNC_THRESHOLD = env_int("CHROMA_HNSW_SYNC_THRESHOLD", 25)
 #: How many records ChromaDB buffers before it adds them to the search
 #: index.  Kept small for the same reason as the sync threshold above.
 CHROMA_HNSW_BATCH_SIZE = env_int("CHROMA_HNSW_BATCH_SIZE", 25)
+# When the index returns fewer results than asked for, up to this many of the
+# student's own vectors are read and scored exactly, so a vector the index has
+# not taken in yet (right after an upload) is not missed. 0 switches it off.
+CHROMA_EXACT_SCAN_LIMIT = env_int("CHROMA_EXACT_SCAN_LIMIT", 2000)
 
 #: True when this process is the test suite, which then gets a vector store
 #: of its own.  The vector store lives on disk, so without this a test run

@@ -1,0 +1,23 @@
+/* Viva simulator: examiner turns, progress dots, rubric bars (icon + text, never colour alone). */
+.viva-bubble { border-left: 3px solid rgba(139, 92, 246, 0.55); }
+.viva-bubble-student { border-left-color: rgba(249, 115, 22, 0.55); }
+.viva-bubble-hint { border-left-color: rgba(245, 158, 11, 0.6); }
+
+.viva-dot {
+    width: 0.75rem; height: 0.75rem; border-radius: 9999px;
+    border: 2px solid rgba(148, 163, 184, 0.55); background: transparent;
+    transition: background-color 0.3s ease, border-color 0.3s ease, transform 0.3s ease;
+}
+.viva-dot-done { background: #10b981; border-color: #10b981; }
+.viva-dot-current { border-color: #f97316; background: rgba(249, 115, 22, 0.35); transform: scale(1.25); }
+
+.viva-band-unjudged { color: #cbd5e1; background: rgba(148, 163, 184, 0.12); border-color: rgba(148, 163, 184, 0.3); }
+.light .viva-band-unjudged { color: #334155; }
+
+/* The newest examiner turn takes focus for keyboard users; it is not a control. */
+.viva-focus-target:focus-visible { outline: none; }
+
+@media (prefers-reduced-motion: reduce) {
+    .viva-dot { transition: none; }
+    .viva-dot-current { transform: none; }
+}

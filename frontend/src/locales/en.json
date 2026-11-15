@@ -2062,5 +2062,130 @@
         "bn": "বাংলা"
       }
     }
+  },
+  "viva": {
+    "nav": "Viva practice",
+    "eyebrow": "Viva",
+    "title": "Viva simulator",
+    "subtitle": "Rehearse an oral exam on your own material: the examiner asks out loud, follows up like a real examiner and grades every answer.",
+    "openViva": "Practise a viva",
+    "rehearseRisky": "Rehearse a viva on these",
+    "band": {
+      "strong": "Strong",
+      "partial": "Partial",
+      "weak": "Weak",
+      "unjudged": "Not judged"
+    },
+    "setup": {
+      "course": "Course",
+      "topic": "Topic",
+      "examinerPicks": "Examiner picks",
+      "examinerHelp": "The examiner starts with the concepts most likely to cost you marks, then the ones you know least.",
+      "topicHelp": "The examiner asks about this concept first, then about the concepts it builds on.",
+      "language": "Language",
+      "lang": {
+        "en": "English",
+        "bn": "বাংলা"
+      },
+      "length": "Questions",
+      "lengthOption": {
+        "one": "{count} question",
+        "other": "{count} questions"
+      },
+      "start": "Start viva",
+      "starting": "Preparing the questions…",
+      "noMaterial": "This course has no processed material to ask about yet. Add material and wait until it is processed.",
+      "noCourses": "No courses yet",
+      "noCoursesDesc": "Create a course and add your material first; the examiner asks about it.",
+      "goToCourses": "Go to courses",
+      "howTitle": "How it works",
+      "how1": "The examiner asks a question - out loud if your device can speak it, and always as text.",
+      "how2": "Answer by voice or by typing. A partial answer gets a probing follow-up; a weak one gets a hint and one more try.",
+      "how3": "At the end you get a scorecard - accuracy, completeness, use of terms and clarity - with the page for every mistake."
+    },
+    "history": {
+      "title": "Past vivas",
+      "empty": "No vivas on this course yet.",
+      "inProgress": "In progress",
+      "examiner": "Examiner's choice",
+      "questions": {
+        "one": "{count} question",
+        "other": "{count} questions"
+      }
+    },
+    "room": {
+      "title": "Viva",
+      "subtitle": "Take your time. Answer in your own words - by voice or by typing.",
+      "questionOf": "Question {n} of {total}",
+      "questionN": "Question {n}",
+      "progress": "{done} of {total} questions done",
+      "dot": {
+        "done": "Question {n}: done",
+        "current": "Question {n}: now",
+        "upcoming": "Question {n}: still to come"
+      },
+      "timer": "Time in the viva: {time}",
+      "mute": "Mute the examiner",
+      "unmute": "Let the examiner speak",
+      "replay": "Hear the question again",
+      "noVoice": "This device has no Bangla voice, so the examiner's questions are shown as text only.",
+      "examiner": "Examiner",
+      "you": "You",
+      "hint": "Hint",
+      "followUp": "Follow-up",
+      "retry": "Try again",
+      "spoken": "spoken",
+      "typed": "typed",
+      "transcript": "Viva transcript",
+      "answerLabel": "Your answer",
+      "answerPlaceholder": "Speak or type your answer…",
+      "shortcut": "Ctrl + Enter submits your answer.",
+      "submit": "Submit answer",
+      "submitting": "Checking your answer…",
+      "end": "End viva",
+      "endTitle": "End the viva now?",
+      "endBody": "Questions you have not answered count as skipped.",
+      "details": "How your answer was judged",
+      "missed": "Missed from the material",
+      "score": "{score}/{max}",
+      "loadFailed": "This viva could not be loaded.",
+      "backToSetup": "Set up another viva"
+    },
+    "card": {
+      "pageTitle": "Viva scorecard",
+      "title": "Scorecard",
+      "overall": "Overall score {score} out of {max}, grade {grade}",
+      "noScore": "No answer could be scored",
+      "summary": "Answered: {answered} · Skipped: {skipped} · Follow-ups: {followUps} · Hints: {hints}",
+      "rubric": {
+        "accuracy": "Accuracy",
+        "completeness": "Completeness",
+        "terminology": "Use of terms",
+        "clarity": "Clarity"
+      },
+      "outOfFive": "{value} of {max}",
+      "questions": "Question by question",
+      "notAsked": "Not asked - the viva ended before this question.",
+      "status": {
+        "skipped": "Skipped",
+        "unjudged": "Not judged offline"
+      },
+      "followUps": {
+        "one": "{count} follow-up",
+        "other": "{count} follow-ups"
+      },
+      "hinted": "hint used",
+      "mistakes": "Mistakes",
+      "wrong": "Contradicts your material",
+      "missedPoint": "Missed",
+      "onPage": "{title}, page {page}",
+      "revise": "Concepts to revise",
+      "reviseNone": "Nothing to revise - every answer held up.",
+      "reviseScore": "Scored {score} of {max}",
+      "openMap": "Concept map",
+      "practise": "Practise weak concepts",
+      "transcript": "Full transcript",
+      "again": "Same viva again"
+    }
   }
 }

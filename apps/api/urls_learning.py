@@ -46,3 +46,12 @@ urlpatterns += [
     path("learner/forecast/", views_forecast.ForecastView.as_view(), name="learner-forecast"),
     path("learner/forecast/practice/", views_forecast.ForecastPracticeView.as_view(), name="learner-forecast-practice"),
 ]
+
+from . import views_viva  # noqa: E402 - viva simulator routes are appended to the learning area
+
+urlpatterns += [
+    path("learner/viva/", views_viva.VivaListView.as_view(), name="learner-viva"),
+    path("learner/viva/<int:pk>/", views_viva.VivaDetailView.as_view(), name="learner-viva-detail"),
+    path("learner/viva/<int:pk>/answer/", views_viva.VivaAnswerView.as_view(), name="learner-viva-answer"),
+    path("learner/viva/<int:pk>/finish/", views_viva.VivaFinishView.as_view(), name="learner-viva-finish"),
+]

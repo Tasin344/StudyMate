@@ -1,0 +1,276 @@
+{
+ "version": 1,
+ "description": "Viva question-answer pairs over evaluation/corpus for evaluate_viva (in addition to every explanation of evaluation/teachback_set.json, which is evaluated as the answer to 'Explain <concept> to me in your own words.'). kind: explain (what the concept is and does), relation / consequence (how the concept relates to 'other'), probe (a follow-up on one key point 'focus' of the concept, ids from teachback_set.json). The answers are short spoken-style answers - strong, partial, missing points and planted mistakes (an inverted effect, the wrong actor, the opposite outcome). rubric: the project team's 0-5 grades for accuracy, completeness (of what the question asks for), terminology and clarity.",
+ "pairs": [
+  {
+   "id": "vq-01",
+   "concept": "threshold",
+   "kind": "probe",
+   "focus": "threshold/3",
+   "question": "And what happens when the threshold is set too low?",
+   "answer": "If the threshold is too low, the system answers questions that the material does not cover.",
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 5,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "vq-02",
+   "concept": "threshold",
+   "kind": "probe",
+   "focus": "threshold/4",
+   "question": "And if the threshold is too high?",
+   "answer": "Then the system answers more questions, because more passages get past the threshold.",
+   "rubric": {
+    "accuracy": 0,
+    "completeness": 0,
+    "terminology": 2,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "vq-03",
+   "concept": "chunking",
+   "kind": "explain",
+   "question": "What is chunking, and why does it matter?",
+   "answer": "Chunking splits a long document into pieces small enough to fit in the prompt. A chunk of about 900 characters with an overlap of about 150 characters is a reasonable start.",
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 3,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "vq-04",
+   "concept": "chunking",
+   "kind": "probe",
+   "focus": "chunking/3",
+   "question": "Why do the chunks overlap?",
+   "answer": "The overlap is there so that a sentence that straddles the boundary between two chunks can still be retrieved.",
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 5,
+    "terminology": 4,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "vq-05",
+   "concept": "cosine",
+   "kind": "probe",
+   "focus": "cosine/4",
+   "question": "Why is cosine used rather than the dot product?",
+   "answer": "Because with the dot product the length of a document would dominate the score.",
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 5,
+    "terminology": 4,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "vq-06",
+   "concept": "cosine",
+   "kind": "explain",
+   "question": "What is cosine similarity?",
+   "answer": "Cosine similarity counts how many words two documents have in common.",
+   "rubric": {
+    "accuracy": 1,
+    "completeness": 0,
+    "terminology": 1,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "vq-07",
+   "concept": "filter",
+   "kind": "explain",
+   "question": "What does the metadata filter do?",
+   "answer": "Every vector carries the identifiers of its owner, its course and its document as metadata. The search always filters on the owner and the course, so one student cannot retrieve another student's notes.",
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 4,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "vq-08",
+   "concept": "filter",
+   "kind": "probe",
+   "focus": "filter/4",
+   "question": "Who applies the filter?",
+   "answer": "The code that calls the store applies the filter after the search has returned its results.",
+   "rubric": {
+    "accuracy": 0,
+    "completeness": 0,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "vq-09",
+   "concept": "bayes",
+   "kind": "explain",
+   "question": "What is Bayes' theorem?",
+   "answer": "It is a formula about probability. The posterior is the updated belief.",
+   "rubric": {
+    "accuracy": 4,
+    "completeness": 2,
+    "terminology": 3,
+    "clarity": 3
+   }
+  },
+  {
+   "id": "vq-10",
+   "concept": "base-rate",
+   "kind": "consequence",
+   "other": "bayes",
+   "question": "Why is a positive test result not enough to say that the disease is likely?",
+   "answer": "Because the evidence also depends on how rare the disease is. When the disease is rare and the test has a high false-positive rate, most positive results are false positives.",
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 5,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "vq-11",
+   "concept": "naive-bayes",
+   "kind": "probe",
+   "focus": "naive-bayes/2",
+   "question": "Why is it called naive?",
+   "answer": "It is called naive because it assumes that the features are independent of each other given the class.",
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 5,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "vq-12",
+   "concept": "naive-bayes",
+   "kind": "explain",
+   "question": "How does Naive Bayes classify an example?",
+   "answer": "It adds up the probabilities of all the features, and the class with the smallest posterior wins.",
+   "rubric": {
+    "accuracy": 1,
+    "completeness": 1,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "vq-13",
+   "concept": "zero-frequency",
+   "kind": "relation",
+   "other": "naive-bayes",
+   "question": "What is the zero-frequency problem in Naive Bayes, and how is it fixed?",
+   "answer": "A word that was never seen in the training data would get a probability of zero. The counts are smoothed by adding a small value to every count.",
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 5,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "vq-14",
+   "concept": "stemming",
+   "kind": "consequence",
+   "other": "precision",
+   "question": "What does stemming do to precision?",
+   "answer": "Stemming makes the precision higher, because more words match the query.",
+   "rubric": {
+    "accuracy": 0,
+    "completeness": 0,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "vq-15",
+   "concept": "stemming",
+   "kind": "explain",
+   "question": "Explain stemming to me.",
+   "answer": "Stemming reduces words to a stem, so running and runs count as one term.",
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 2,
+    "terminology": 4,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "vq-16",
+   "concept": "tf-idf",
+   "kind": "explain",
+   "question": "What is TF-IDF?",
+   "answer": "TF-IDF is usually the ranking function of a classical search engine. The term frequency counts how often a term appears in a document, and the inverse document frequency counts how rare the term is in the collection. The two are multiplied.",
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 5,
+    "terminology": 5,
+    "clarity": 5
+   }
+  },
+  {
+   "id": "vq-17",
+   "concept": "precision",
+   "kind": "explain",
+   "question": "What is precision?",
+   "answer": "Precision is about how good the search engine is.",
+   "rubric": {
+    "accuracy": 1,
+    "completeness": 0,
+    "terminology": 1,
+    "clarity": 2
+   }
+  },
+  {
+   "id": "vq-18",
+   "concept": "item-analysis",
+   "kind": "probe",
+   "focus": "item-analysis/3",
+   "question": "What is the discrimination index?",
+   "answer": "It is the difference between the share of the strong students who answered the question correctly and the share of the weak students who did.",
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 5,
+    "terminology": 5,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "vq-19",
+   "concept": "distractor",
+   "kind": "explain",
+   "question": "What makes a good distractor?",
+   "answer": "A distractor is an option that is not the right answer. The best distractors are obviously wrong, so that students are not confused.",
+   "rubric": {
+    "accuracy": 2,
+    "completeness": 1,
+    "terminology": 3,
+    "clarity": 4
+   }
+  },
+  {
+   "id": "vq-20",
+   "concept": "blueprint",
+   "kind": "explain",
+   "question": "What is an exam blueprint?",
+   "answer": "A blueprint is drawn up before the exam is written. It lists the topics of the course, the weight of each topic in the marks and the cognitive level expected for each, and the questions are written against it.",
+   "rubric": {
+    "accuracy": 5,
+    "completeness": 4,
+    "terminology": 5,
+    "clarity": 5
+   }
+  }
+ ]
+}

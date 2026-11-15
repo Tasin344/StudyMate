@@ -454,3 +454,17 @@ class CostReportCommandTests(TestCase):
         self.assertIn("$0.0310", report)
         self.assertNotIn("$9.0", report)
         self.assertLess(report.index("heavy"), report.index("light"))
+
+
+class LatestAliasPriceTests(SimpleTestCase):
+    def test_the_default_model_alias_is_priced(self):
+        # The app's default model is "gemini-flash-lite-latest"; unpriced it
+        # recorded every call at 0 and undercounted the spend dashboard and caps.
+        from apps.core.usage import model_price
+
+        for alias, version in (("gemini-flash-lite-latest", "gemini-2.5-flash-lite"),
+                               ("gemini-flash-latest", "gemini-2.5-flash"),
+                               ("gemini-pro-latest", "gemini-2.5-pro")):
+            self.assertEqual(model_price(alias), model_price(version), alias)
+            self.assertGreater(model_price(alias)[0], 0, alias)
+

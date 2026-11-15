@@ -7,6 +7,7 @@ turns those into 4xx answers.
 
 from __future__ import annotations
 
+import logging
 import hashlib
 import hmac
 import random
@@ -20,6 +21,8 @@ from apps.courses.models import Course
 
 from . import assessments, assignment
 from .models import Arm, Assessment, Enrollment, Study, StudyEvent
+
+logger = logging.getLogger("studymate.research")
 
 #: Studies in which enrolled students keep studying and taking their tests.
 LIVE = (Study.Status.RECRUITING, Study.Status.RUNNING)
@@ -227,6 +230,9 @@ def is_repair_quiz(quiz) -> bool:
 
 def record_event(user_id, kind: str, *, course_id=None, at=None) -> StudyEvent | None:
     """Log one exposure event; a no-op unless it happened in a running enrolment's course."""
+    if kind not in StudyEvent.Kind.values:
+        logger.warning("Ignoring a study event of unknown kind %r", kind)
+        return None
     enrollment = running_enrollment(user_id)
     if enrollment is None or course_id is None or str(course_id) != str(enrollment.course_id):
         return None

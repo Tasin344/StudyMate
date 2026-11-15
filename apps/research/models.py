@@ -186,6 +186,7 @@ class StudyEvent(models.Model):
         REVIEW = "review", "Flashcard reviewed"
         QUIZ = "quiz", "Quiz finished"
         TEACHBACK = "teachback", "Teach-back explanation"
+        VIVA = "viva", "Viva answer"
 
     enrollment = models.ForeignKey(Enrollment, on_delete=models.CASCADE, related_name="events")
     kind = models.CharField(max_length=16, choices=Kind.choices)

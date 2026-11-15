@@ -107,3 +107,8 @@ def apply(ns: dict) -> None:
     from . import forecast
 
     forecast.apply(ns)
+
+    # The viva simulator keeps its own settings (studymate/settings_parts/viva.py).
+    from . import viva
+
+    viva.apply(ns)

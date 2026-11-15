@@ -404,6 +404,9 @@ class VectorStore:
 
         chunks = self._parse_results(result)
 
+        if len(chunks) < top_k:
+            chunks = self._complete_from_scope(chunks, embedding, filters, top_k)
+
         if not chunks:
             chunks = self._retry_empty(embedding, filters, top_k)
 
@@ -411,6 +414,54 @@ class VectorStore:
             chunks = self._rescore_by_overlap(chunks, query_text)
 
         return chunks
+
+    def _complete_from_scope(self, chunks: list[RetrievedChunk], embedding, filters: list[dict],
+                             top_k: int) -> list[RetrievedChunk]:
+        """Add the scope's vectors the approximate index did not return.
+
+        ChromaDB stores a new vector at once but its search index takes it in
+        a moment later, so a search right after an upload (or under load) can
+        miss it. Fewer results than asked for means the index may be behind;
+        the student's scope is read directly (``get`` does not use the index)
+        and the missing vectors are scored exactly. Capped by
+        ``CHROMA_EXACT_SCAN_LIMIT`` (0 switches the check off).
+        """
+        limit = int(getattr(settings, "CHROMA_EXACT_SCAN_LIMIT", 2000) or 0)
+        if limit <= 0:
+            return chunks
+        try:
+            found = self.collection.get(
+                where=_combine_filters(filters), include=["embeddings", "documents", "metadatas"], limit=limit
+            )
+        except Exception:  # noqa: BLE001 - the index's own result still stands
+            logger.debug("Exact scope check failed", exc_info=True)
+            return chunks
+        seen = {chunk.chunk_id for chunk in chunks}
+        ids = list(found.get("ids") or [])
+        embeddings = found.get("embeddings")
+        embeddings = list(embeddings) if embeddings is not None else []
+        documents = list(found.get("documents") or [])
+        metadatas = list(found.get("metadatas") or [])
+        query = [float(value) for value in embedding]
+        query_norm = sum(value * value for value in query) ** 0.5
+        missing = {"ids": [], "documents": [], "metadatas": [], "distances": []}
+        for index, chunk_id in enumerate(ids):
+            if str(chunk_id) in seen or index >= len(embeddings) or embeddings[index] is None:
+                continue
+            vector = [float(value) for value in embeddings[index]]
+            norm = sum(value * value for value in vector) ** 0.5
+            similarity = (sum(a * b for a, b in zip(query, vector)) / (query_norm * norm)) if query_norm and norm else 0.0
+            missing["ids"].append(chunk_id)
+            missing["documents"].append(documents[index] if index < len(documents) else "")
+            missing["metadatas"].append(metadatas[index] if index < len(metadatas) else {})
+            missing["distances"].append(1.0 - similarity)
+        if not missing["ids"]:
+            return chunks
+        logger.info("Vector search: %d in-scope vector(s) were not in the index yet; scored exactly.",
+                    len(missing["ids"]))
+        extra = self._parse_results({key: [value] for key, value in missing.items()})
+        merged = sorted([*chunks, *extra], key=lambda chunk: chunk.similarity, reverse=True)
+        return merged[: max(1, int(top_k))]
 
     def _retry_empty(self, embedding, filters: list[dict], top_k: int) -> list:
         """Look again when a search found nothing but the store is not empty.

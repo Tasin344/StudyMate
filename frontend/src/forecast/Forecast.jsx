@@ -9,6 +9,7 @@ import { API, getAll } from '../lib/api';
 import { fmtNum, t } from '../lib/i18n';
 import { BandBadge, bandOf, pctText } from '../learner/ConceptMap';
 import { mapLink } from '../learner/insight';
+import { vivaLink } from '../viva/links';
 import './forecast.css';
 
 const ACCEPT = '.pdf,.docx,.txt';
@@ -331,9 +332,12 @@ export function ForecastPage({ courseId: routeCourseId }) {
                                             <p className="text-sm text-ink-muted mt-1">{t('forecast.ranking.hint')}</p>
                                         </div>
                                         {concepts.length > 0 && (
-                                            <button type="button" onClick={() => practise(null)} disabled={practising} className={btn('ai') + ' shrink-0'} data-testid="practise-these">
-                                                {practising ? <><span className="spinner" aria-hidden="true" />{t('forecast.practice.building')}</> : <><i className="bi bi-stars" aria-hidden="true" />{t('forecast.practice.button')}</>}
-                                            </button>
+                                            <div className="flex flex-wrap gap-2 shrink-0">
+                                                <button type="button" onClick={() => practise(null)} disabled={practising} className={btn('ai') + ' shrink-0'} data-testid="practise-these">
+                                                    {practising ? <><span className="spinner" aria-hidden="true" />{t('forecast.practice.building')}</> : <><i className="bi bi-stars" aria-hidden="true" />{t('forecast.practice.button')}</>}
+                                                </button>
+                                                <a href={vivaLink(courseId)} className={btn('ghost') + ' shrink-0'} data-testid="forecast-viva"><i className="bi bi-mic" aria-hidden="true" />{t('viva.rehearseRisky')}</a>
+                                            </div>
                                         )}
                                     </div>
                                     <p className="text-sm flex flex-wrap gap-x-4 gap-y-1">

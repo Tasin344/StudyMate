@@ -277,6 +277,17 @@ class VectorStatusTests(TestCase):
     """
 
     def setUp(self):
+        # An empty store of its own: the verdict must not depend on the
+        # vectors other tests left in the shared test store.
+        import tempfile
+
+        from apps.ai_engine.vector_store import VectorStore
+
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(override_settings(CHROMA_DIR=directory))
+        VectorStore.reset()
+        self.addCleanup(VectorStore.reset)  # closes the client before the directory goes
+
         self.user = User.objects.create_user(
             username="student", email="student@test.com", password="StrongPass123!"
         )
@@ -291,6 +302,19 @@ class VectorStatusTests(TestCase):
             file_type="txt",
         )
         self.document.file.save("notes.txt", make_file(), save=True)
+
+    def test_a_damaged_sample_still_names_the_unreachable_material(self):
+        """The per-chunk report is what an admin needs most when the index is damaged."""
+        from unittest import mock
+
+        from apps.documents.management.commands.vector_status import Command
+
+        self._index()
+        with mock.patch.object(Command, "_check_findable", return_value=(0, 1, 1)):
+            report = self._status()
+        self.assertIn("NOT findable", report)
+        self.assertIn("Expected   : 1 vectors", report)
+        self.assertNotIn("The index looks healthy.", report)
 
     def _index(self):
         from apps.documents.tasks import process_document_task

@@ -16,6 +16,8 @@ from .models import (
     PastQuestionConcept,
     QuestionConcept,
     TeachBackAttempt,
+    VivaSession,
+    VivaTurn,
 )
 
 
@@ -198,4 +200,40 @@ class PastQuestionConceptAdmin(admin.ModelAdmin):
     list_select_related = ("question", "question__paper", "question__paper__course", "concept")
     raw_id_fields = ("question", "concept")
     readonly_fields = ("id",)
+    list_per_page = 50
+
+
+class VivaTurnInline(admin.TabularInline):
+    model = VivaTurn
+    extra = 0
+    fields = ("position", "number", "kind", "question", "score", "band", "action")
+    readonly_fields = fields
+    can_delete = False
+    show_change_link = True
+
+
+@admin.register(VivaSession)
+class VivaSessionAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
+    list_display = ("created_at", "user", "course", "topic", "status", "length", "score", "grade", "language",
+                    "planner")
+    list_filter = ("status", "language", "planner", "grade")
+    search_fields = ("user__username", "course__code", "course__title", "topic__name")
+    list_select_related = ("user", "course", "topic")
+    raw_id_fields = ("user", "course", "topic")
+    readonly_fields = ("id", "created_at", "updated_at", "finished_at")
+    date_hierarchy = "created_at"
+    inlines = [VivaTurnInline]
+    list_per_page = 50
+
+
+@admin.register(VivaTurn)
+class VivaTurnAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
+    list_display = ("created_at", "session", "number", "kind", "concept", "score", "band", "action", "judge",
+                    "input_mode")
+    list_filter = ("kind", "band", "action", "judge", "input_mode")
+    search_fields = ("session__user__username", "concept__name", "question", "answer")
+    list_select_related = ("session__user", "concept")
+    raw_id_fields = ("session", "concept")
+    readonly_fields = ("id", "created_at", "answered_at")
+    date_hierarchy = "created_at"
     list_per_page = 50

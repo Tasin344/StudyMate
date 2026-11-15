@@ -221,6 +221,19 @@ class FlowTests(TestCase):
         enrollment.refresh_from_db()
         self.assertEqual(services.state(enrollment), "closed")
 
+    def test_viva_answers_are_logged_and_unknown_kinds_are_not(self):
+        from apps.research import analysis, report
+
+        enrollment = enrolled(self.study, "examinee")
+        event = services.record_event(enrollment.user_id, "viva", course_id=enrollment.course_id)
+        self.assertIsNotNone(event)
+        event.full_clean()  # a valid choice, not a free string
+        self.assertIn("viva", analysis.EVENT_KINDS)
+        self.assertIn("viva", report.EVENT_NAMES)
+        with self.assertLogs("studymate.research", level="WARNING"):
+            self.assertIsNone(services.record_event(enrollment.user_id, "nonsense", course_id=enrollment.course_id))
+        self.assertEqual(enrollment.events.count(), 1)
+
     def test_withdrawal_deletes_research_data(self):
         enrollment = enrolled(self.study, "leaver")
         services.record_event(enrollment.user_id, "review", course_id=enrollment.course_id)

@@ -50,8 +50,9 @@ export function DashboardPage({ user }) {
                     <h1 className={H1}>{greet}{name ? ', ' : ''}<span className="text-accent">{name}</span></h1>
                     <p className="text-ink-muted mt-2">{summaryLine}</p>
                 </div>
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-3">
                     <a href="#/chat" className={btn('ai')}><i className="bi bi-stars" />{t('dashboard.askTheTutor')}</a>
+                    <a href="#/viva" className={btn('ghost')} data-testid="dashboard-viva"><i className="bi bi-mic" aria-hidden="true" />{t('viva.openViva')}</a>
                     <a href="#/courses" className={btn('ghost')}><i className="bi bi-plus-lg" />{t('common.newCourse')}</a>
                 </div>
             </header>

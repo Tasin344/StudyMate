@@ -23,3 +23,11 @@ class PastPaperUploadThrottle(UserRateThrottle):
 
 class ForecastPracticeThrottle(UserRateThrottle):
     scope = "forecast_practice"
+
+
+class VivaStartThrottle(UserRateThrottle):
+    scope = "viva_start"
+
+
+class VivaAnswerThrottle(UserRateThrottle):
+    scope = "viva_answer"

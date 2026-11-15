@@ -19,6 +19,8 @@ const ReaderPage = lazy(() => import('../learning/Reader').then(m => ({ default:
 const TeachBackPage = lazy(() => import('../teachback/TeachBack').then(m => ({ default: m.TeachBackPage })));
 // The past-paper exam forecast (#/forecast/<course>) loads on first use.
 const ForecastPage = lazy(() => import('../forecast/Forecast').then(m => ({ default: m.ForecastPage })));
+// The viva simulator (#/viva, #/viva/<session>) loads on first use.
+const VivaPage = lazy(() => import('../viva/Viva').then(m => ({ default: m.VivaPage })));
 const COURSE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const routes = [
@@ -38,10 +40,15 @@ export const routes = [
     { path: 'forecast', render: ({ seg }) => (!seg[1] || COURSE_ID.test(seg[1])
         ? <Suspense fallback={<LoadingSkeleton />}><ForecastPage key={seg[1] || 'any'} courseId={seg[1] || ''} /></Suspense>
         : <NotFoundPage />) },
+    // Viva simulator: a rehearsed oral exam (#/viva sets one up, #/viva/<session> is the exam room).
+    { path: 'viva', render: ({ seg }) => (!seg[1] || /^\d+$/.test(seg[1])
+        ? <Suspense fallback={<LoadingSkeleton />}><VivaPage key={seg[1] || 'setup'} sessionId={seg[1] || ''} /></Suspense>
+        : <NotFoundPage />) },
 ];
 export const nav = [
     { path: '#/groups', icon: 'bi-people', get label() { return t('common.studyGroups'); } },
     { path: '#/forecast', icon: 'bi-graph-up-arrow', get label() { return t('forecast.nav'); } },
+    { path: '#/viva', icon: 'bi-mic', get label() { return t('viva.nav'); } },
 ];
 export const headerItems = [];
 const announceSynced = (n) => ui.toast(t('nav.syncedCountOfflineReviews', { count: n }), 'success');
