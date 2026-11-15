@@ -1,4 +1,4 @@
-# StudyMate live demo: 7 minutes
+# StudyMate live demo: 7 minutes, plus 5 for part 2
 
 Three things no other study app does, shown on one seeded course
 ("BIO 101 - Photosynthesis") and one seeded student (Nusrat, user `showcase`):
@@ -9,6 +9,15 @@ Three things no other study app does, shown on one seeded course
    against the material and opens the exact evidence.
 3. **"Ask in Bangla or Banglish"** - questions in Bangla or Banglish find the
    English slides.
+
+Part 2 (5 minutes, after the first 7 or on its own) shows the second round:
+
+4. **"What will cost me marks?"** - past papers mapped onto her concept map,
+   ranked by marks share x what she has not mastered yet.
+5. **"Explain it back"** - she explains a concept in her own words (typed or
+   spoken, English or Bangla); every sentence is checked against her material.
+6. **"Viva rehearsal"** - an examiner asks out loud, follows up like a real one
+   and grades on a rubric with page links.
 
 The script was rehearsed click by click on the Django-served build against the
 development database with the offline provider (`AI_PROVIDER=local`); the
@@ -74,6 +83,37 @@ offline; each has an offline alternative.
 | 6:20-6:45 | Tutor | Click **Hint** (next to Explain), type **"Why does the Calvin cycle stop in the dark?"**, then click **Explain** again. | The chip **"Smaller steps: your mastery of Calvin cycle is 17%"**: "The tutor read the quiz she took two minutes ago - hints get smaller when mastery is low. The three parts are one system." |
 | 6:45-7:00 | (slide or docs/evaluation/README.md) | - | "Measured, not claimed: the learner model names the true weak prerequisite first for 48% of simulated students, top 3 for 87% (best baseline 28%); the sentence check catches 70% of unbacked sentences offline and strict mode lifts faithfulness from 57% to 81%; Bangla questions find the right English page with MRR 0.69 instead of 0.18. Every number is reproducible with one command." |
 
+## Part 2: past papers, teach-back, viva (5 minutes)
+
+Rehearsed on the Django-served build with Gemini (`gemini-flash-lite-latest`);
+the model's own words differ from run to run, so the quotes marked
+"for example" are what one run showed. Steps marked **(model)** have offline
+alternatives (below the table). Reseed first if part 1 was just shown
+(`seed_showcase --reset` also adds the four BIO 101 past finals, 2021-2024).
+
+| Time | Where | Do | Say / point at |
+|---|---|---|---|
+| 7:00-7:50 | Exam forecast | Courses -> BIO 101 -> **Exam forecast**. | **"≈ 29.2 of 60 marks at risk · 4 papers · 2021-2024 · 62 questions"**. Top of the ranking: **"1 Light-dependent reactions - High risk - Asked in 3 of 4 papers · last in 2024 Final · ≈ 4.3 marks at risk"**, marks share 10.4%, mastery 32% Weak. "Bangladeshi students study from past papers. StudyMate split four finals into 62 questions with their marks, put every question on her concept map, and multiplied what the exam asks by what she does not know yet." Click **Show 9 past questions**: 2024 Q1(a) 8 marks "Explain how the light-dependent reactions convert light energy into chemical energy." ... "Tested, not guessed: predicting the 2024 paper from the three older ones beats counting past questions (NDCG@5 0.73 vs 0.66)." |
+| 7:50-9:10 | Teach-back | In the same card click **Explain it back**. Type (or click **Speak** and say): "The light-dependent reactions capture light energy with chlorophyll and turn it into chemical energy. They take place in the stroma of the chloroplast. Water is split, which releases oxygen and gives electrons to the electron transport chain. The reactions make ATP and NADPH, which the Calvin cycle then uses." -> **Check my explanation** (about 15 s with the model). | "Quizlet checks her answer to a question; NotebookLM checks its own answers. Here she explains, and StudyMate checks *her*." **(model)** For example: score **47**, **"3 correct · 0 partly right · 1 wrong"**, the stroma sentence **Wrong - "The material states that they take place in the thylakoid membranes, not stroma." · Lecture 2 p. 1**, the tutor's comment naming the mistake, **"You missed: ... the first stage of photosynthesis and occur in the thylakoid membranes"**, and the mastery change. Click the page link: the reader opens the evidence. |
+| 9:10-11:30 | Viva | Back on the forecast, click **Rehearse a viva on these** (or **Viva** in the menu) -> **Start viva** (English, 5 questions). Unmute: the examiner reads the question aloud. Answer question 1 badly: "They happen in the stroma and they make glucose from carbon dioxide." Then answer the retry well (by voice with **Speak**, or typed): "The light-dependent reactions are the first stage of photosynthesis. They take place in the thylakoid membranes, where chlorophyll absorbs light energy. Water is split, releasing oxygen, and the reactions make ATP and NADPH for the Calvin cycle." | **(model)** For example: question 1 "Can you explain what the light-dependent reactions are and what they produce?" -> **Weak · 15/100**, a hint towards the thylakoid membranes and **"Examiner · Try again"**; the retry -> **Strong · 100/100** and question 2. "A weak answer gets a hint and one more try; a partial one gets a probing follow-up - like a real examiner." (A right but incomplete answer also gets one probe, e.g. on limiting factors: "What happens if you increase other conditions, like temperature, while light intensity is still in the shortest supply?") |
+| 11:30-12:00 | Scorecard | **End viva** -> **End viva**. | For example **"A+ 81/100 · Answered 3 · Follow-ups 2 · Hints 1"**, rubric bars (accuracy, completeness, use of terms, clarity), **Concepts to revise: Light-dependent reactions** with **Explain it back** and **Practise weak concepts**, and per question the mistakes with their page ("Contradicts your material: They happen in the stroma ..." -> Lecture 2, page 1). "The examiner's rubric agrees with a human grader at weighted kappa 0.93 on accuracy." |
+
+Offline alternatives for part 2 (`AI_PROVIDER=local`): the forecast needs no
+model. Teach-back is judged by word matching: the stroma sentence is still
+marked **Wrong - "Your material doesn't say this about 'Stroma' - compare it
+with the page"** (Lecture 2 p. 1), the comment is a template and the panel says
+"Checked offline by word matching". The viva asks template questions ("What
+is ...?", "Why does ... need ...?") and grades with the deterministic rubric.
+Voice input needs the model on the server; offline, Chrome falls back to its
+own speech recognition where it can reach Google, otherwise the button says
+voice is unavailable - type instead.
+
+The classmate study is not a live click-through: show the staff **Study** tab
+(Staff console -> Study) and `docs/research/protocol.md`, and say what the
+one-week pilot will measure (learning gain, repair vs plain review, randomised).
+Do not present `docs/evaluation/user-study.md` as a result: it is the
+pipeline check on simulated students until the real study has run.
+
 What the audience should notice, in one line each:
 
 - The map and its arrows come from *her* material; nobody drew them.
@@ -120,9 +160,10 @@ this script was rehearsed entirely offline.
   hover all work. Only the model-only steps change: use the offline
   alternatives in the table (penicillin + strict mode; passages instead of a
   Bangla answer).
-- **No internet at all:** the same offline server; the microphone button is
-  hidden when the browser cannot do speech recognition, so do not promise voice
-  input.
+- **No internet at all:** the same offline server. Voice input is transcribed
+  by the model on the server, so without internet it is unavailable (the
+  button says so; Chrome may still use its own recognition if it can reach
+  Google) - do not promise voice input.
 - **What to say:** "Free AI models are rate-limited, and students are often
   offline - so StudyMate degrades instead of breaking: same concept map, same
   diagnosis, same checks, just without the model's prose."

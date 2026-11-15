@@ -52,7 +52,7 @@ from .text import contains_phrase, key_tokens, phrase_tokens
 
 logger = logging.getLogger("studymate.learner")
 
-VERSION = "v1"
+VERSION = "v2"  # v2: examiner replies in the session language only
 RUBRIC = ("accuracy", "completeness", "terminology", "clarity")
 #: How much each rubric dimension counts in an answer's 0-100 score.
 RUBRIC_WEIGHTS = {"accuracy": 0.4, "completeness": 0.3, "terminology": 0.15, "clarity": 0.15}
@@ -189,7 +189,8 @@ The student answered, one numbered sentence per line, with the checker's verdict
    point the answer missed - without stating that point. Empty if none is missed.
 4. hint: one sentence in {language} that points the student towards the
    missed or wrong point without giving the answer away.
-Address the student as "you" (Bangla: আপনি). No evidence ids.
+{address} Write the reaction, follow_up and hint in {language} only, even where
+the material above is in another language. No evidence ids.
 
 Return JSON only, in this shape:
 {{"rubric": {{"accuracy": 4, "completeness": 3, "terminology": 4, "clarity": 4}},
@@ -625,8 +626,8 @@ def band_for(rubric: dict | None, *, wrong: int = 0) -> str:
     return PARTIAL
 
 
-def next_action(band: str, *, follow_ups: int, hinted: bool, can_probe: bool, max_follow_ups: int | None = None
-                ) -> str:
+def next_action(band: str, *, follow_ups: int, hinted: bool, can_probe: bool, max_follow_ups: int | None = None,
+                complete: bool = True) -> str:
     """The examiner policy: what happens after an answer of ``band`` (see the module docstring).
 
     ``follow_ups`` counts the follow-ups already asked on this main question,
@@ -634,6 +635,9 @@ def next_action(band: str, *, follow_ups: int, hinted: bool, can_probe: bool, ma
     key point is left to probe.
     """
     max_follow_ups = int(settings.VIVA_MAX_FOLLOW_UPS) if max_follow_ups is None else max_follow_ups
+    if band == STRONG and not complete and can_probe and follow_ups == 0 and max_follow_ups > 0:
+        # Right but incomplete ("only one of the two carriers"): one probe for the rest.
+        return VivaTurn.Action.PROBE
     if band in (STRONG, UNJUDGED) or follow_ups >= max_follow_ups:
         return VivaTurn.Action.NEXT
     if band == PARTIAL:
@@ -802,11 +806,17 @@ def llm_examiner(client, *, concept: Concept, question: str, result: dict, expec
         definition=clean(concept.description, 400) or "-", evidence=evidence, expected=expected_lines,
         question=clean(question, 400), answer=_prompt_lines(rows) if answer.strip() else "(no answer)",
         language=LANGUAGE_NAMES.get(language, "English"),
+        address='Address the student as "আপনি".' if language == BANGLA else 'Address the student as "you".',
     )
     output = client.generate_structured(prompt, pydantic_model=ExaminerOutput, system_instruction=EXAMINER_SYSTEM,
                                         temperature=0.2, max_output_tokens=900, max_repairs=1)
     if getattr(client, "use_fallback", False):
         raise ValueError("The viva examiner fell back to the local provider.")
+    if language != BANGLA and any(vf._mostly_bengali(text or "") for text in (output.reaction, output.follow_up,
+                                                                            output.hint)):
+        # A Bangla handout among the evidence can pull a small model into
+        # Bangla; an English viva gets the English templates instead.
+        raise ValueError("The viva examiner answered in the wrong language.")
     return output
 
 
@@ -918,7 +928,9 @@ def answer_turn(session: VivaSession, text: str, *, input_mode: str = "text", cl
     pending = [point for point in (report["missed"] if turn.kind == VivaTurn.Kind.MAIN else
                                    [*report["missed"], *(main.missed or [])])
                if point.get("text") not in probed]
-    action = next_action(report["band"], follow_ups=follow_ups, hinted=hinted, can_probe=bool(pending))
+    rubric = report.get("rubric") or {}
+    action = next_action(report["band"], follow_ups=follow_ups, hinted=hinted, can_probe=bool(pending),
+                         complete=float(rubric.get("completeness", 5)) >= 4)
     is_last_question = turn.number >= len(session.plan)
     ends = action == VivaTurn.Action.NEXT and is_last_question
     wrong = report["counts"].get("wrong", 0)

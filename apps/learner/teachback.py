@@ -652,7 +652,14 @@ def lexical_verdict(claim_text: str, candidates: Sequence[tuple[vf.Evidence, str
         mismatch = _ordinal_mismatch(claim_text, claim_terms, outcome["evidence"].text, pool_texts)
         if mismatch:
             return {**result, "verdict": vf.CONTRADICTED, "reason_code": "number_mismatch", "reason_params": mismatch}
-    if result["verdict"] in (vf.PARTIAL, vf.UNSUPPORTED):
+    needs_swap_check = result["verdict"] in (vf.PARTIAL, vf.UNSUPPORTED)
+    if result["verdict"] == vf.SUPPORTED and outcome["evidence"] is not None:
+        # One swapped concept leaves the word overlap almost whole ("take place
+        # in the stroma" vs the material's "in the thylakoid membranes"), so a
+        # sentence naming a concept its best evidence does not is checked too.
+        named = {pk for pk in _found(index, claim_text) if pk not in subject_ids}
+        needs_swap_check = bool(named - set(_found(index, outcome["evidence"].text)))
+    if needs_swap_check:
         swap = _concept_swap(claim_text, claim_terms, pool=pool, index=index, subject_ids=subject_ids,
                              subject_terms=subject_terms, pool_texts=pool_texts)
         if swap:

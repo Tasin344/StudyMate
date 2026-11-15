@@ -150,6 +150,59 @@ def fake_client(output=None, error=None):
     return client
 
 
+LOCATION_PAGES = [
+    (1, "The thylakoid is a flattened membrane sac inside the chloroplast. The stroma is the fluid that "
+        "surrounds the thylakoids inside the chloroplast."),
+    (2, "The light reactions are the first stage of photosynthesis. They take place in the thylakoid membranes "
+        "of the chloroplast. The light reactions make ATP and NADPH."),
+    (3, "The Calvin cycle is the second stage of photosynthesis. It runs in the stroma of the chloroplast. "
+        "The Calvin cycle uses ATP and NADPH from the light reactions."),
+]
+
+
+@override_settings(LEARNER_BUILD_IN_THREAD=False)
+class SwappedPlaceTests(TestCase):
+    """A sentence that matches the material word for word except one concept.
+
+    "They take place in the stroma" differs from the material's "They take
+    place in the thylakoid membranes" only in the place: the classic
+    misconception. The word overlap alone said "correct".
+    """
+
+    def setUp(self):
+        self.user = make_user()
+        self.course = make_course(self.user)
+        make_document(self.course, title="Chloroplast notes", pages=LOCATION_PAGES,
+                      key_terms=["Light reactions", "Calvin cycle", "Thylakoid", "Stroma", "Chloroplast"])
+        build_concept_map(self.course)
+        self.concept = Concept.objects.get(course=self.course, key="light reaction")
+
+    def rows(self, text):
+        concepts = list(Concept.objects.filter(course=self.course))
+        chunks = teachback.concept_passages(self.user, self.concept, retriever=no_search)
+        result = teachback.check_explanation(text, concept=self.concept, concepts=concepts, chunks=chunks,
+                                             use_llm=False)
+        return [c for c in result["claims"] if c["checkable"]]
+
+    def test_the_wrong_place_is_marked_wrong(self):
+        rows = self.rows("The light reactions take place in the stroma of the chloroplast. "
+                         "They make ATP and NADPH.")
+        self.assertEqual(rows[0]["verdict"], CONTRADICTED, rows[0])
+        self.assertEqual(rows[0]["reason_code"], "swapped_term")
+        self.assertEqual(rows[0]["reason_params"]["said"].lower(), "stroma")
+        self.assertEqual(rows[1]["verdict"], SUPPORTED)
+
+    def test_the_wrong_place_is_caught_behind_a_pronoun_too(self):
+        rows = self.rows("The light reactions are the first stage of photosynthesis. "
+                         "They take place in the stroma of the chloroplast.")
+        self.assertEqual(rows[1]["verdict"], CONTRADICTED, rows[1])
+
+    def test_the_right_place_stays_correct(self):
+        rows = self.rows("The light reactions are the first stage of photosynthesis. "
+                         "They take place in the thylakoid membranes of the chloroplast.")
+        self.assertEqual([r["verdict"] for r in rows], [SUPPORTED, SUPPORTED])
+
+
 class LlmCheckTests(TeachBackFixture):
     def test_the_model_judges_every_sentence_lists_key_points_and_comments_in_one_call(self):
         client = fake_client({

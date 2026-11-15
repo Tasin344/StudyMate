@@ -159,6 +159,34 @@ class ProxyCircuitRotationTests(SimpleTestCase):
         self.assertTrue(all(p.startswith("socks5h://") and p.endswith("@127.0.0.1:9050") for p in proxies[1:]))
 
     @override_settings(AI_PROXY_MAX_ROTATIONS=8)
+    def test_an_exit_in_an_unsupported_country_is_retried_on_a_new_circuit(self):
+        # Gemini answers requests from some countries with this 400; through
+        # Tor it depends on the exit node, so another circuit usually works.
+        location = Exception("400 FAILED_PRECONDITION. {'error': {'code': 400, 'message': "
+                             "'User location is not supported for the API use.', 'status': 'FAILED_PRECONDITION'}}")
+        factory, proxies = self._sdk([location, "Chlorophyll absorbs light."])
+        with mock.patch("google.genai.Client", side_effect=factory), \
+                mock.patch.object(GeminiClient, "_extract_text", side_effect=lambda r: r.text), \
+                mock.patch.object(GeminiClient, "_note_response", return_value=(1, 1)):
+            client = GeminiClient(api_key="g-key")
+            text = client.generate("Q?")
+        self.assertEqual(text, "Chlorophyll absorbs light.")
+        self.assertEqual(len(set(proxies)), 2)
+
+    def test_a_dropped_connection_moves_to_a_new_circuit(self):
+        # A Tor circuit that cut a response off tends to cut the next one off
+        # at the same byte; retrying on it used up every attempt.
+        drop = Exception("peer closed connection without sending complete message body "
+                         "(received 1116 bytes, expected 1633)")
+        factory, proxies = self._sdk([drop, "Chlorophyll absorbs light."])
+        with mock.patch("google.genai.Client", side_effect=factory), \
+                mock.patch.object(GeminiClient, "_extract_text", side_effect=lambda r: r.text), \
+                mock.patch.object(GeminiClient, "_note_response", return_value=(1, 1)):
+            client = GeminiClient(api_key="g-key")
+            text = client.generate("Q?")
+        self.assertEqual(text, "Chlorophyll absorbs light.")
+        self.assertEqual(len(set(proxies)), 2)
+
     def test_rotations_do_not_use_up_the_retry_attempts(self):
         outcomes = [Exception(GOOGLE_BLOCK_PAGE)] * 6 + ["Chlorophyll absorbs light."]
         factory, proxies = self._sdk(outcomes)

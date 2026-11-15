@@ -163,6 +163,14 @@ class PolicyTests(SimpleTestCase):
         self.assertEqual(act("weak", follow_ups=2, hinted=False, can_probe=True), "next")
         self.assertEqual(act("unjudged", follow_ups=0, hinted=False, can_probe=True), "next")
 
+    def test_a_strong_but_incomplete_answer_gets_one_probe(self):
+        # "Right, but only one of the two energy carriers" - an examiner asks for the other one.
+        act = viva.next_action
+        self.assertEqual(act("strong", follow_ups=0, hinted=False, can_probe=True, complete=False), "probe")
+        self.assertEqual(act("strong", follow_ups=1, hinted=False, can_probe=True, complete=False), "next")
+        self.assertEqual(act("strong", follow_ups=0, hinted=False, can_probe=False, complete=False), "next")
+        self.assertEqual(act("strong", follow_ups=0, hinted=False, can_probe=True, complete=True), "next")
+
     @override_settings(VIVA_STRONG_SCORE=75, VIVA_WEAK_SCORE=45)
     def test_bands_and_scores(self):
         self.assertEqual(viva.rubric_score({"accuracy": 5, "completeness": 5, "terminology": 5, "clarity": 5}), 100)
@@ -321,3 +329,22 @@ class ConversationTests(_Course):
         self.assertEqual(turn.reaction, "Right so far.")
         self.assertEqual((turn.action, probe.question), ("probe", "And what does it produce?"))
         self.assertIn(PARTIAL, client.prompts[-1])
+
+    @override_settings(VIVA_LLM=True, TEACHBACK_LLM=True)
+    def test_an_english_viva_never_gets_a_bangla_reaction(self):
+        # With a Bangla handout among the evidence a small model answered an
+        # English viva in Bangla; the reply is checked, the English template
+        # used instead.
+        client = FakeClient(
+            VivaPlanOutput={"questions": [{"number": n, "question": f"Q{n}?"} for n in range(1, 6)]},
+            ExaminerOutput={"rubric": {"accuracy": 1, "completeness": 1, "terminology": 1, "clarity": 3},
+                            "reaction": "আপনার উত্তরটি সঠিক হয়নি।", "follow_up": "",
+                            "hint": "থাইলাকয়েড ঝিল্লির কথা মনে করুন।"},
+        )
+        session = viva.create_session(self.user, self.course, topic=self.light, length=5, client=client)
+        turn, retry = viva.answer_turn(session, WEAK, client=client)
+        for text in (turn.reaction, retry.question):
+            self.assertFalse(any("\u0980" <= ch <= "\u09ff" for ch in text), text)
+        self.assertIn("in English only", client.prompts[-1])
+        self.assertNotIn("আপনি", client.prompts[-1])
+

@@ -142,6 +142,15 @@ _RETRYABLE_MARKERS = (
     "incomplete chunked read",
 )
 
+#: Dropped connections: through a SOCKS proxy (Tor) the retry gets a new circuit.
+_DROPPED_MARKERS = (
+    "peer closed connection",
+    "server disconnected",
+    "connection reset",
+    "connection aborted",
+    "incomplete chunked read",
+)
+
 #: Error substrings that indicate the request was rejected for content reasons.
 _CONTENT_MARKERS = (
     "safety",
@@ -211,9 +220,13 @@ class GeminiClient:
 
     @staticmethod
     def _is_network_block(exc: Exception) -> bool:
-        """Google's front end answering an HTML 403 page (not the API's JSON
-        error): the network path is blocked, e.g. a Tor exit node."""
+        """The network path, not the request, is refused - e.g. a Tor exit node:
+        Google's front end answering an HTML 403 page (not the API's JSON
+        error), or the API refusing the exit's country ("User location is not
+        supported")."""
         message = str(exc)
+        if "user location is not supported" in message.lower():
+            return True
         return "403" in message and (
             "<!DOCTYPE html" in message or "does not have permission to get URL" in message
         )
@@ -399,6 +412,11 @@ class GeminiClient:
                         "%s: transient error (attempt %s/%s): %s",
                         description, attempt + 1, max_attempts, exc,
                     )
+                    if rotations_left > 0 and any(marker in message for marker in _DROPPED_MARKERS):
+                        # A circuit that cut a response off tends to cut the
+                        # next one off too: retry on a fresh one.
+                        rotations_left -= 1
+                        self._new_circuit()
 
                 # Exponential backoff with jitter.
                 delay = (2**attempt) + random.uniform(0, 0.75)
