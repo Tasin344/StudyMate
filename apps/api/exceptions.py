@@ -20,6 +20,27 @@ from rest_framework.views import exception_handler
 logger = logging.getLogger("studymate.api")
 
 
+#: What a student reads when an AI call fails; the provider's details go to the log.
+AI_UNAVAILABLE_MESSAGE = "The AI service couldn't be reached just now. Please try again in a moment."
+AI_BUSY_MESSAGE = "The AI is busy right now (too many requests). Please try again in a minute."
+
+
+def ai_error_message(exc: Exception) -> str:
+    """A student-facing message for a failed AI call.
+
+    Provider errors carry Google's HTML error pages, SDK reprs and request
+    details: never show them. Messages written for students
+    (``UserFacingAIError``) are shown as they are.
+    """
+    from apps.ai_engine.exceptions import RateLimitError, UserFacingAIError
+
+    if isinstance(exc, UserFacingAIError):
+        return str(exc)
+    if isinstance(exc, RateLimitError):
+        return AI_BUSY_MESSAGE
+    return AI_UNAVAILABLE_MESSAGE
+
+
 def _envelope(code: str, message: str, details=None, http_status=400) -> Response:
     body = {"error": {"code": code, "message": message}}
     if details:

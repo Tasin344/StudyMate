@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 
 from django.conf import settings
@@ -23,6 +24,7 @@ from apps.quizzes.practice import build_practice_quiz, latest_mistake_course_id,
 from apps.quizzes.reviews import record_review
 from apps.quizzes.throttles import FlashcardReviewThrottle, PracticeMistakesThrottle, QuizSubmitThrottle
 
+from .exceptions import ai_error_message
 from .permissions import IsOwnerOrAdmin
 from .serializers import (
     FlashcardDeckSerializer,
@@ -41,6 +43,8 @@ from .serializers_learning import (
     SyncedReviewSerializer,
 )
 from .throttling import GenerationRateThrottle
+
+logger = logging.getLogger("studymate.api")
 
 
 def _student_safe_action(action) -> bool:
@@ -384,8 +388,9 @@ class QuizViewSet(viewsets.ModelViewSet):
                 count=max(1, min(count, 20)),
             )
         except AIEngineError as exc:
+            logger.warning("Weak-topic quiz generation failed: %s", exc)
             return Response(
-                {"error": {"code": "generation_failed", "message": str(exc)}},
+                {"error": {"code": "generation_failed", "message": ai_error_message(exc)}},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 

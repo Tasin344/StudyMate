@@ -30,3 +30,9 @@ class StructuredOutputError(AIEngineError):
 
 class VectorStoreError(AIEngineError):
     """Raised on unrecoverable ChromaDB failures."""
+
+
+class UserFacingAIError(AIEngineError):
+    """An AI-engine error whose message is written for the student and shown
+    as it is ("Upload a document first"). Every other AIEngineError carries
+    provider details (HTML error pages, SDK reprs) that stay in the log."""

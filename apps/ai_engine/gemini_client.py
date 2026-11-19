@@ -391,6 +391,17 @@ class GeminiClient:
                     self._new_circuit()
                     continue
 
+                if rotations_left > 0 and any(marker in message for marker in _DROPPED_MARKERS):
+                    # Through Tor a cut-off response is nearly always the exit's
+                    # 403 page cut short ("received 1116 bytes, expected 1633"):
+                    # a blocked exit as well, so a new circuit and not one of the
+                    # attempts. Bounded by the rotations and the call deadline.
+                    rotations_left -= 1
+                    logger.warning("%s: response cut off at the network; trying a new proxy circuit (%s left).",
+                                   description, rotations_left)
+                    self._new_circuit()
+                    continue
+
                 if (
                     "429" in message
                     or "rate limit" in message
@@ -412,11 +423,6 @@ class GeminiClient:
                         "%s: transient error (attempt %s/%s): %s",
                         description, attempt + 1, max_attempts, exc,
                     )
-                    if rotations_left > 0 and any(marker in message for marker in _DROPPED_MARKERS):
-                        # A circuit that cut a response off tends to cut the
-                        # next one off too: retry on a fresh one.
-                        rotations_left -= 1
-                        self._new_circuit()
 
                 # Exponential backoff with jitter.
                 delay = (2**attempt) + random.uniform(0, 0.75)
@@ -570,24 +576,32 @@ class GeminiClient:
                 return
             if provider == GEMINI:
                 self._served(GEMINI, model or self.text_model)
-                produced_any = False
+                options = {
+                    "system_instruction": system_instruction, "temperature": temperature,
+                    "max_output_tokens": max_output_tokens, "model": model, "json_output": json_output,
+                }
                 try:
-                    for piece in self._gemini_stream(
-                        prompt, system_instruction=system_instruction, temperature=temperature,
-                        max_output_tokens=max_output_tokens, model=model, json_output=json_output,
-                    ):
-                        produced_any = produced_any or bool(piece)
-                        yield piece
+                    # Retried like every other call (new Tor circuit on a blocked
+                    # exit, backoff on transient errors, the call deadline): the
+                    # request goes out when the stream is first read.
+                    stream, first = self._call_with_retries(
+                        lambda: self._open_gemini_stream(prompt, **options),
+                        description="Gemini streaming",
+                    )
                 except AIEngineError as exc:
-                    if produced_any:
-                        # Keep the partial answer rather than mixing two providers.
-                        logger.warning("Gemini stream broke off (%s); keeping the partial answer.", exc)
-                        self.last_stream_truncated = True
-                        return
                     if position == len(chain) - 1:
                         raise
                     self._log_fallthrough(provider, chain[position + 1], exc)
                     continue
+                if first is None:
+                    return
+                yield first
+                try:
+                    yield from stream
+                except Exception as exc:  # noqa: BLE001 - the SDK raises its own error types mid-stream
+                    # Keep the partial answer rather than mixing two providers.
+                    logger.warning("Gemini stream broke off (%s); keeping the partial answer.", exc)
+                    self.last_stream_truncated = True
                 return
 
             backend = self._openrouter_backend(model)
@@ -631,6 +645,20 @@ class GeminiClient:
             if position == len(chain) - 1:
                 raise failure
             self._log_fallthrough(provider, chain[position + 1], failure)
+
+    def _open_gemini_stream(self, prompt: str, **options):
+        """Start a Gemini stream and read its first piece: ``(stream, first)``.
+
+        The SDK sends the request on the first iteration, so a refused request
+        (an HTML 403 from a blocked Tor exit, a 503) surfaces here, where
+        :meth:`_call_with_retries` can retry it, instead of in the middle of
+        the caller's loop. ``first`` is None for an empty answer.
+        """
+        stream = self._gemini_stream(prompt, **options)
+        try:
+            return stream, next(stream)
+        except StopIteration:
+            return stream, None
 
     def _gemini_stream(
         self,

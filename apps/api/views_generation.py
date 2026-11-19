@@ -20,6 +20,7 @@ from apps.core.usage import GENERATION, current_collector, enforce_quota, record
 from apps.documents.models import Document
 from apps.quizzes.models import Flashcard, FlashcardDeck, Question, Quiz
 
+from .exceptions import ai_error_message
 from .permissions import IsOwnerOrAdmin
 from .serializers import (
     AnswerEvaluationRequestSerializer,
@@ -90,8 +91,9 @@ class GenerationViewSet(QuotaGuardMixin, viewsets.ViewSet):
         return [str(doc_id) for doc_id in document_ids if str(doc_id) in allowed]
 
     def _fail(self, exc: AIEngineError):
+        logger.warning("Generation failed: %s", exc)
         return Response(
-            {"error": {"code": "generation_failed", "message": str(exc)}},
+            {"error": {"code": "generation_failed", "message": ai_error_message(exc)}},
             status=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 

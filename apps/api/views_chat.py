@@ -41,6 +41,7 @@ from apps.core.usage import (
     record_unattributed_usage,
 )
 
+from .exceptions import ai_error_message
 from .permissions import IsOwnerOrAdmin
 from .serializers import (
     AskQuestionSerializer,
@@ -269,7 +270,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
             user_message.delete()
             logger.exception("Tutor failed")
             return Response(
-                {"error": {"code": "ai_error", "message": str(exc)}},
+                {"error": {"code": "ai_error", "message": ai_error_message(exc)}},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         except Exception as exc:  # noqa: BLE001
@@ -480,7 +481,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
             user_message.delete()
             logger.exception("Tutor failed")
             return Response(
-                {"error": {"code": "ai_error", "message": str(exc)}},
+                {"error": {"code": "ai_error", "message": ai_error_message(exc)}},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
@@ -667,7 +668,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                 except Exception:  # noqa: BLE001
                     pass
                 logger.exception("Tutor streaming failed")
-                yield _sse({"error": {"code": "ai_error", "message": str(exc)}})
+                yield _sse({"error": {"code": "ai_error", "message": ai_error_message(exc)}})
                 return
 
             if verifying:
@@ -828,8 +829,9 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                 web_results=results,
             )
         except AIEngineError as exc:
+            logger.warning("Web-sourced answer failed: %s", exc)
             return Response(
-                {"error": {"code": "ai_error", "message": str(exc)}},
+                {"error": {"code": "ai_error", "message": ai_error_message(exc)}},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 

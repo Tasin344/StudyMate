@@ -5,6 +5,7 @@ No test talks to the network.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest import mock
 
 from django.conf import settings
@@ -94,7 +95,8 @@ class GeminiFallbackTests(SimpleTestCase):
             yield  # pragma: no cover
 
         client = GeminiClient(api_key="g-key")
-        with mock.patch.object(GeminiClient, "_gemini_stream", side_effect=broken):
+        with mock.patch.object(GeminiClient, "_gemini_stream", side_effect=broken), \
+                mock.patch("apps.ai_engine.gemini_client.time.sleep"):
             text = "".join(client.generate_stream("STUDENT QUESTION: what is chlorophyll?"))
         self.assertTrue(text)
         self.assertTrue(client.use_fallback)
@@ -197,6 +199,32 @@ class ProxyCircuitRotationTests(SimpleTestCase):
             self.assertEqual(client.generate("Q?"), "Chlorophyll absorbs light.")
         self.assertEqual(len(proxies), 7)
 
+    def test_cut_off_responses_rotate_without_using_up_the_attempts(self):
+        # Through Tor, "peer closed connection (received 1116 bytes, expected
+        # 1633)" is Google's 403 page cut short: a blocked exit, not noise.
+        # Five in a row used up the four attempts and the student got the
+        # offline tutor although the sixth circuit worked.
+        drop = Exception("peer closed connection without sending complete message body "
+                         "(received 1116 bytes, expected 1633)")
+        factory, proxies = self._sdk([drop] * 5 + ["Chlorophyll absorbs light."])
+        with mock.patch("google.genai.Client", side_effect=factory), \
+                mock.patch.object(GeminiClient, "_extract_text", side_effect=lambda r: r.text), \
+                mock.patch.object(GeminiClient, "_note_response", return_value=(1, 1)):
+            client = GeminiClient(api_key="g-key")
+            self.assertEqual(client.generate("Q?"), "Chlorophyll absorbs light.")
+        self.assertFalse(client.use_fallback)
+        self.assertEqual(len(set(proxies)), 6)
+
+    @override_settings(AI_PROXY_MAX_ROTATIONS=2)
+    def test_cut_off_responses_stop_when_the_rotations_run_out(self):
+        drop = Exception("peer closed connection without sending complete message body")
+        factory, proxies = self._sdk([drop] * 10)
+        with mock.patch("google.genai.Client", side_effect=factory):
+            client = GeminiClient(api_key="g-key")
+            client.generate("STUDENT QUESTION: what?")
+        self.assertTrue(client.use_fallback)
+        self.assertLessEqual(len(proxies), 2 + 4)  # two new circuits, then the normal four attempts
+
     @override_settings(AI_PROXY_ROTATE_ON_BLOCK=False)
     def test_without_rotation_a_block_falls_back_at_once(self):
         factory, proxies = self._sdk([Exception(GOOGLE_BLOCK_PAGE)])
@@ -205,6 +233,89 @@ class ProxyCircuitRotationTests(SimpleTestCase):
             client.generate("STUDENT QUESTION: what?")
         self.assertEqual(len(proxies), 1)
         self.assertTrue(client.use_fallback)
+
+
+@override_settings(GEMINI_API_KEY="g-key", AI_HTTP_PROXY="socks5h://127.0.0.1:9050", AI_PROXY_ROTATE_ON_BLOCK=True,
+                   OPENROUTER_API_KEY="", AI_PROVIDER="auto", AI_FALLBACK_ENABLED=True, AI_EMBEDDINGS="local")
+class GeminiStreamResilienceTests(SimpleTestCase):
+    """The tutor streams its answers. The SDK raises its own errors (not
+    AIEngineError) while the stream is iterated - that is when the HTTP
+    request goes out - so a blocked Tor exit must get the same new circuit
+    as a non-streamed call, and any other failure before the first token must
+    fall back instead of reaching the student as Google's HTML error page."""
+
+    def setUp(self):
+        GeminiClient._client = None
+        self.addCleanup(setattr, GeminiClient, "_client", None)
+        for target in ("apps.ai_engine.gemini_client.time.sleep",):
+            patcher = mock.patch(target)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        patcher = mock.patch.object(GeminiClient, "_note_response", return_value=(1, 1))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    @staticmethod
+    def _stream(outcome):
+        """Like the SDK: nothing happens until the first iteration."""
+        texts, error = (outcome, None) if isinstance(outcome, list) else ([], outcome)
+        if isinstance(outcome, tuple):
+            texts, error = outcome
+        for text in texts:
+            yield SimpleNamespace(text=text, usage_metadata=None, candidates=[])
+        if error is not None:
+            raise error
+
+    def _sdk(self, outcomes):
+        proxies, queue = [], list(outcomes)
+
+        def factory(**kwargs):
+            options = kwargs.get("http_options")
+            proxies.append(options.client_args["proxy"] if options else None)
+            outcome = queue.pop(0)
+            client = mock.Mock()
+            client.models.generate_content_stream.side_effect = lambda **kw: self._stream(outcome)
+            return client
+
+        return factory, proxies
+
+    def test_a_blocked_exit_is_retried_on_a_new_circuit(self):
+        factory, proxies = self._sdk([Exception(GOOGLE_BLOCK_PAGE), Exception(GOOGLE_BLOCK_PAGE),
+                                      ["Chlorophyll ", "absorbs light."]])
+        with mock.patch("google.genai.Client", side_effect=factory):
+            client = GeminiClient(api_key="g-key")
+            text = "".join(client.generate_stream("Q?"))
+        self.assertEqual(text, "Chlorophyll absorbs light.")
+        self.assertFalse(client.use_fallback)
+        self.assertEqual(len(set(proxies)), 3)
+
+    def test_an_sdk_error_before_the_first_token_falls_back(self):
+        # A plain SDK exception (as google.genai.errors.ClientError is), not a GeminiError.
+        factory, _ = self._sdk([Exception("400 INVALID_ARGUMENT: request contains an invalid argument")])
+        with mock.patch("google.genai.Client", side_effect=factory):
+            client = GeminiClient(api_key="g-key")
+            text = "".join(client.generate_stream("STUDENT QUESTION: what is chlorophyll?"))
+        self.assertTrue(text)
+        self.assertTrue(client.use_fallback)
+
+    @override_settings(AI_FALLBACK_ENABLED=False)
+    def test_without_the_fallback_the_error_is_an_ai_engine_error(self):
+        from apps.ai_engine.exceptions import AIEngineError
+
+        factory, _ = self._sdk([Exception("400 INVALID_ARGUMENT: request contains an invalid argument")])
+        with mock.patch("google.genai.Client", side_effect=factory):
+            with self.assertRaises(AIEngineError):
+                "".join(GeminiClient(api_key="g-key").generate_stream("Q?"))
+
+    def test_a_stream_that_breaks_off_keeps_its_text(self):
+        drop = Exception("peer closed connection without sending complete message body")
+        factory, _ = self._sdk([(["Chlorophyll ", "absorbs "], drop)])
+        with mock.patch("google.genai.Client", side_effect=factory):
+            client = GeminiClient(api_key="g-key")
+            text = "".join(client.generate_stream("Q?"))
+        self.assertEqual(text, "Chlorophyll absorbs ")
+        self.assertTrue(client.last_stream_truncated)
+        self.assertFalse(client.use_fallback)
 
 
 @override_settings(GEMINI_API_KEY="g-key", OPENROUTER_API_KEY="", AI_PROVIDER="auto", AI_FALLBACK_ENABLED=True,

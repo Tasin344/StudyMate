@@ -13,7 +13,7 @@ from typing import Sequence
 
 from django.conf import settings
 
-from .exceptions import AIEngineError, StructuredOutputError
+from .exceptions import AIEngineError, StructuredOutputError, UserFacingAIError
 from .gemini_client import GeminiClient
 from .prompts import (
     ANSWER_EVALUATION_PROMPT,
@@ -189,7 +189,7 @@ class GenerationService:
     ) -> QuizOutput:
         """Generate a quiz targeting the topics the student gets wrong."""
         if not weak_topics:
-            raise AIEngineError("No weak topics were supplied.")
+            raise UserFacingAIError("No weak topics were supplied.")
 
         topics = sanitize_untrusted_text(", ".join(weak_topics[:12]), max_length=600)
         context = self.build_context(
@@ -306,7 +306,7 @@ class GenerationService:
         """Evaluate a typed exam-style answer against the course material."""
         student_answer = (student_answer or "").strip()
         if not student_answer:
-            raise AIEngineError("The answer to evaluate cannot be empty.")
+            raise UserFacingAIError("The answer to evaluate cannot be empty.")
 
         context = self.build_context(
             user_id=user_id,
@@ -345,7 +345,7 @@ class GenerationService:
     @staticmethod
     def _require_material(context: GenerationContext) -> None:
         if not context.contexts:
-            raise AIEngineError(
+            raise UserFacingAIError(
                 "No material is available for this course yet. Upload a document first."
             )
 
@@ -359,7 +359,7 @@ class GenerationService:
             )
         except StructuredOutputError as exc:
             logger.exception("Structured generation failed")
-            raise AIEngineError(
+            raise UserFacingAIError(
                 "The AI could not produce a correctly formatted result. Please try again."
             ) from exc
         except AIEngineError:

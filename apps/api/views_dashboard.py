@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
@@ -25,8 +27,11 @@ from apps.dashboard.analytics import (
     weak_topics_for,
 )
 
+from .exceptions import ai_error_message
 from .permissions import IsOwnerOrAdmin
 from .throttling import ChatRateThrottle
+
+logger = logging.getLogger("studymate.api")
 
 
 class DashboardViewSet(viewsets.ViewSet):
@@ -203,8 +208,9 @@ class SearchViewSet(viewsets.ViewSet):
                 top_k=10,
             )
         except Exception as exc:  # noqa: BLE001
+            logger.warning("Material search failed: %s", exc)
             return Response(
-                {"error": {"code": "search_failed", "message": str(exc)}},
+                {"error": {"code": "search_failed", "message": ai_error_message(exc)}},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
