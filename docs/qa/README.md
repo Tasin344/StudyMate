@@ -15,6 +15,10 @@ stop a server themselves.
           AI_RATE_LIMIT_PER_MINUTE=300 RATE_LIMIT_GENERATE=1000 RATE_LIMIT_CHAT=1000 \
           RATE_LIMIT_UPLOAD=1000 AI_DAILY_QUESTION_LIMIT=1000 AI_DAILY_GENERATION_LIMIT=1000 \
           RATE_LIMIT_ACCOUNT_EXPORT=1000 RATE_LIMIT_SUPPORT=1000 RATE_LIMIT_NOTIFICATIONS_TEST=1000
+   # Offline AI, as in CI (no key there). A local .env with a Gemini or OpenRouter
+   # key would otherwise reach the real model, and slow or 503 replies fail the
+   # timed journeys (viva, teach-back). Exported values win over .env.
+   export AI_PROVIDER=local GEMINI_API_KEY= OPENROUTER_API_KEY=
    export E2E_PASSWORD="$(openssl rand -hex 16)"   # any throwaway value
    python manage.py migrate --noinput
    python manage.py seed_e2e          # e2e_student, e2e_friend, e2e_staff + a course with documents
