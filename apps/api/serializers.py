@@ -469,6 +469,8 @@ class AskQuestionSerializer(serializers.Serializer):
     # "auto": answer in the question's language (Bangla/Banglish -> Bangla).
     language = serializers.ChoiceField(choices=["en", "bn", "auto"], default="en")
     allow_web_search = serializers.BooleanField(default=False)
+    # The "Search the web" button: answer this question from the web now.
+    web_search = serializers.BooleanField(default=False)
 
     def validate_question(self, value):
         if not value.strip():

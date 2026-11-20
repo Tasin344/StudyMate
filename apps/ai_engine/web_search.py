@@ -1,16 +1,30 @@
-"""Web search fallback.
+"""Web search for the tutor.
 
-Used only when the student's own material does not contain the answer and
-the student explicitly opts in.  Results are returned as external sources and
-are always labelled as such in the UI.
+Used when the student asks the tutor to search the web, or when their course
+material does not answer a question (apps/api/chat_web.py). Results are
+external sources and the UI always labels them as such.
+
+The ``ddgs`` library (no API key) scrapes the engines. Its default \"auto\"
+choice picked engines that answered nothing from this machine (DuckDuckGo,
+Brave, Mojeek), so the engines are named (``WEB_SEARCH_BACKENDS``): asked
+together first, then one at a time (any one of them fails now and then: a
+DNS error, nothing for a Bangla query), and through ``AI_HTTP_PROXY`` as the
+last resort for a machine without direct internet. Results through Tor can be
+for another query entirely, so results sharing no word with the query are
+dropped. Found results are cached for ``WEB_SEARCH_CACHE_SECONDS``.
 """
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
+import time
 from typing import Any
 from urllib.parse import parse_qs, urlparse
+
+from django.conf import settings
+from django.core.cache import cache
 
 logger = logging.getLogger("studymate.ai")
 
@@ -19,6 +33,16 @@ MAX_SNIPPET_CHARS = 1200
 
 #: Only http(s) links are surfaced to the student.
 _ALLOWED_SCHEMES = {"http", "https"}
+
+_BENGALI_RE = re.compile(r"[\u0980-\u09FF]")
+_WORD_RE = re.compile(r"[\w\u0980-\u09FF]+")
+#: Words that say nothing about what a result is about.
+_STOPWORDS = frozenset(
+    """about above after again also because been before being below between both could does doing during each from
+    have having here into just more most much only other over right same should some such than that their them then
+    there these they this those through under until very what when where which while whom whose will with would your
+    tell please search find latest current today""".split()
+)
 
 
 def _clean_url(url: str) -> str | None:
@@ -44,43 +68,19 @@ def _unwrap_duckduckgo_url(url: str) -> str:
     return url
 
 
-def search_web(query: str, max_results: int = 5) -> list[dict[str, Any]]:
-    """Run a web search and return normalised results.
+def _content_words(text: str) -> set[str]:
+    return {w for w in _WORD_RE.findall((text or "").casefold()) if len(w) >= 4 and w not in _STOPWORDS}
 
-    Uses the DuckDuckGo search library, which needs no API key.  Any failure
-    is swallowed and yields an empty list, because the web fallback is a
-    convenience and must never break the chat flow.
 
-    Args:
-        query: the student's question.
-        max_results: how many results to return.
-
-    Returns:
-        A list of dicts with ``title``, ``url``, ``snippet`` and ``source``.
-    """
-    query = (query or "").strip()
-    if not query:
-        return []
-
-    try:
-        from ddgs import DDGS
-    except ImportError:
-        logger.warning("ddgs is not installed; web search fallback is unavailable.")
-        return []
-
-    try:
-        with DDGS(timeout=10) as ddgs:
-            raw_results = list(ddgs.text(query, max_results=max_results))
-    except Exception as exc:  # noqa: BLE001 - the fallback must never raise
-        logger.warning("Web search failed: %s", exc)
-        return []
-
+def _normalise(raw_results, max_results: int) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
-    for item in raw_results:
+    seen: set[str] = set()
+    for item in raw_results or []:
         url = _unwrap_duckduckgo_url(item.get("href") or item.get("url") or "")
         safe_url = _clean_url(url)
-        if not safe_url:
+        if not safe_url or safe_url in seen:
             continue
+        seen.add(safe_url)
         snippet = re.sub(r"\s+", " ", item.get("body") or item.get("snippet") or "").strip()
         results.append(
             {
@@ -92,5 +92,91 @@ def search_web(query: str, max_results: int = 5) -> list[dict[str, Any]]:
         )
         if len(results) >= max_results:
             break
-
     return results
+
+
+def _relevant(query: str, results: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Drop results that share no word with the query.
+
+    Only for queries with two or more content words: \"who is the pm of bd\"
+    has none the results would repeat (\"Prime Minister of Bangladesh\").
+    """
+    words = _content_words(query)
+    if len(words) < 2:
+        return results
+    return [r for r in results if words & _content_words(f"{r['title']} {r['snippet']} {r['url']}")]
+
+
+def _backends() -> list[str]:
+    configured = getattr(settings, "WEB_SEARCH_BACKENDS", None) or ["bing", "google", "yahoo"]
+    if isinstance(configured, str):
+        configured = configured.split(",")
+    return [b.strip() for b in configured if b and b.strip()]
+
+
+def _attempts() -> list[tuple[str, str | None]]:
+    """``(backend, proxy)`` pairs, in the order they are tried."""
+    backends = _backends()
+    together = ",".join(backends)
+    attempts: list[tuple[str, str | None]] = [(together, None)]
+    if len(backends) > 1:
+        attempts += [(backend, None) for backend in backends]
+    proxy = (getattr(settings, "AI_HTTP_PROXY", "") or "").strip()
+    if proxy and getattr(settings, "WEB_SEARCH_VIA_PROXY", True):
+        attempts.append((together, proxy))
+    return attempts
+
+
+def search_web(query: str, max_results: int = 5) -> list[dict[str, Any]]:
+    """Run a web search and return normalised results.
+
+    Any failure yields an empty list: the web is a help for the tutor and must
+    never break the chat.
+
+    Returns:
+        Up to ``max_results`` dicts with ``title``, ``url``, ``snippet`` and ``source``.
+    """
+    query = re.sub(r"\s+", " ", query or "").strip()[:300]
+    if not query or not getattr(settings, "WEB_SEARCH_ENABLED", True):
+        return []
+    try:
+        from ddgs import DDGS
+    except ImportError:
+        logger.warning("ddgs is not installed; web search is unavailable.")
+        return []
+
+    key = "websearch:v2:" + hashlib.sha256(f"{max_results}|{query.casefold()}".encode()).hexdigest()
+    try:
+        cached = cache.get(key)
+    except Exception:  # noqa: BLE001 - a cache outage is no reason to fail
+        cached = None
+    if cached is not None:
+        return cached
+
+    region = "bd-bn" if _BENGALI_RE.search(query) else (getattr(settings, "WEB_SEARCH_REGION", "") or "wt-wt")
+    timeout = int(getattr(settings, "WEB_SEARCH_TIMEOUT", 8) or 8)
+    deadline = float(getattr(settings, "WEB_SEARCH_DEADLINE", 20.0) or 0)
+    started = time.monotonic()
+    failures: list[str] = []
+    for index, (backend, proxy) in enumerate(_attempts()):
+        if index and deadline and time.monotonic() - started >= deadline:
+            failures.append("deadline")
+            break
+        try:
+            with DDGS(proxy=proxy, timeout=timeout) as engine:
+                raw = list(engine.text(query, max_results=max_results, backend=backend, region=region))
+        except Exception as exc:  # noqa: BLE001 - the next engine may answer
+            failures.append(f"{backend}{' (proxy)' if proxy else ''}: {str(exc)[:80]}")
+            continue
+        results = _relevant(query, _normalise(raw, max_results))
+        if results:
+            seconds = int(getattr(settings, "WEB_SEARCH_CACHE_SECONDS", 3600) or 0)
+            if seconds > 0:  # 0 = no cache (None would mean \"forever\" to Django)
+                try:
+                    cache.set(key, results, seconds)
+                except Exception:  # noqa: BLE001
+                    pass
+            return results
+        failures.append(f"{backend}{' (proxy)' if proxy else ''}: nothing relevant")
+    logger.warning("Web search for %r found nothing: %s", query[:80], "; ".join(failures))
+    return []

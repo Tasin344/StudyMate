@@ -1144,7 +1144,7 @@
     "askAQuestion": "Ask a question…",
     "couldNotChangeTheAnswer": "Could not change the answer mode.",
     "askAboutYourMaterial": "Ask about your material",
-    "answersComeOnlyFromThis": "Answers come only from this course's documents, with page citations.",
+    "answersComeOnlyFromThis": "Answers come from this course's documents, with page citations; anything else is looked up on the web and marked as such.",
     "answerMode": "Answer mode",
     "yourQuestion": "Your question",
     "sendQuestion": "Send question",
@@ -2212,5 +2212,14 @@
     "hide": "Hide videos",
     "finding": "Finding videos that match your notes…",
     "couldNotLoad": "Couldn't load videos."
+  },
+  "web": {
+    "searching": "Searching the web for {query}…",
+    "searched": "Searched the web for {query}",
+    "fromTheWeb": "From the web — not your course material",
+    "sources": "Web sources",
+    "opensInNewTab": "{title} (opens in a new tab)",
+    "searchTheWeb": "Search the web",
+    "searchTheWebHint": "Look this up online; the answer is marked as external"
   }
 }

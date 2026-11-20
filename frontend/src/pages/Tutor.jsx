@@ -9,6 +9,7 @@ import { GlossaryMarkdown } from '../bilingual/glossary';
 import { AnswerLanguageSelect, HintDepthNote, RetrievalQueryLine, getAnswerLanguage } from '../bilingual/tutor';
 import { VoiceInputButton } from '../bilingual/VoiceInput';
 import { VideoCards, VideoSuggestButton } from '../videos/Videos';
+import { SearchWebButton, WebAnswerBadge, WebSearchLine, WebSources } from '../web/WebAnswer';
 
 // Answer modes a chat can switch between (ChatSession.answer_style).
 const ANSWER_MODES = [
@@ -21,7 +22,9 @@ const ANSWER_MODES = [
 // onEvent receives the other events: {retrieval_query} first for a Bangla/Banglish
 // question, {done, answer, verifying} and then, when the answer is checked,
 // {verification, strict, answer}.
-export async function streamAnswer({ sessionId, question, courseId, onToken, onEvent }) {
+// webSearch: the "Search the web" button - answer from the web now. A {reset} event
+// clears the streamed text (a refusal the web answer replaces).
+export async function streamAnswer({ sessionId, question, courseId, onToken, onEvent, webSearch = false }) {
     const headers = { 'Content-Type': 'application/json' };
     const csrf = API.getCsrf();
     if (csrf) headers['X-CSRFToken'] = csrf;
@@ -29,7 +32,7 @@ export async function streamAnswer({ sessionId, question, courseId, onToken, onE
         method: 'POST', headers, credentials: 'include',
         // 'auto' (default): the tutor answers in the question's language - Bangla or
         // Banglish -> Bangla; the student can pick English or Bangla instead.
-        body: JSON.stringify({ question, course: courseId, language: getAnswerLanguage() }),
+        body: JSON.stringify({ question, course: courseId, language: getAnswerLanguage(), ...(webSearch ? { web_search: true } : {}) }),
     });
     if (res.status === 401) { API.clearToken(); window.location.hash = '#/login'; return ''; }
     if (!res.ok) {
@@ -58,6 +61,7 @@ export async function streamAnswer({ sessionId, question, courseId, onToken, onE
             let evt;
             try { evt = JSON.parse(payload); } catch (e) { continue; }
             if (evt.error) throw new Error((evt.error && evt.error.message) || t('tutor.theTutorCouldNotAnswer'));
+            if (evt.reset) { content = ''; onToken(''); continue; }
             const token = evt.token || evt.delta || (typeof evt.content === 'string' ? evt.content : '') || evt.text;
             if (token) { content += token; onToken(content); } else if (onEvent) onEvent(evt);
         }
@@ -73,7 +77,7 @@ export function TypingDots() {
     );
 }
 
-export function ChatMessage({ m, streaming, checking, courseId, question = '' }) {
+export function ChatMessage({ m, streaming, checking, courseId, question = '', onSearchWeb = null, busy = false }) {
     if (m.role === 'user') {
         return (
             <div className="flex justify-end item-in">
@@ -96,7 +100,13 @@ export function ChatMessage({ m, streaming, checking, courseId, question = '' })
     const cites = Array.from(byDoc.values()).map(c => ({ ...c, pages: Array.from(c.pages).sort((a, b) => a - b) }));
     const readerHref = (id, page) => `#/read/${id}${page != null ? '?page=' + page : ''}`;
     const flagged = !!(m.metadata && m.metadata.injection_detected);
-    const searched = m.retrieval_query || (m.metadata && m.metadata.retrieval_query);
+    // Answers from the web (apps/api/chat_web.py): what was searched, and whether a
+    // not-found answer offers "Search the web" (strict mode).
+    const web = (m.metadata && m.metadata.web) || null;
+    const webAnswer = m.answer_status === 'web_source';
+    const webQuery = (web && web.query) || (m.web_search && m.web_search.query) || '';
+    const offerWeb = !streaming && m.answer_status === 'not_found' && web && web.offer && question && onSearchWeb;
+    const searched = webQuery ? null : (m.retrieval_query || (m.metadata && m.metadata.retrieval_query));
     // The answer's own language (not the chips around it); offline answers quote the material as it is.
     const answerLang = !offline && (m.language === 'bn' || m.language === 'en') ? m.language : undefined;
     // "youtube video on LDA": the tutor's reply carries video cards (live event or stored).
@@ -108,6 +118,8 @@ export function ChatMessage({ m, streaming, checking, courseId, question = '' })
             <span className="w-8 h-8 shrink-0 rounded-xl bg-violet/15 text-violet flex items-center justify-center" aria-hidden="true"><i className="bi bi-stars" /></span>
             <div className="max-w-[88%] min-w-0 rounded-2xl rounded-tl-md px-4 py-3 bg-white/5 text-sm text-ink leading-relaxed break-words">
                 <RetrievalQueryLine query={searched} />
+                <WebSearchLine query={webQuery} done={!streaming} />
+                {webAnswer && !streaming && <WebAnswerBadge />}
                 {offline && (
                     <span className="inline-flex items-center gap-1.5 mb-2 mr-1.5 px-2 py-0.5 rounded-md bg-violet/10 text-violet text-[11px] font-medium" title={t('tutor.noAiModelIsConfigured')}>
                         <i className="bi bi-wifi-off" />{t('tutor.offlineModeMatchingPassages')}
@@ -123,6 +135,10 @@ export function ChatMessage({ m, streaming, checking, courseId, question = '' })
                 {text && streaming && <p className="whitespace-pre-wrap">{text}<span className="stream-caret" aria-hidden="true" /></p>}
                 {text && !streaming && <div lang={answerLang}><GlossaryMarkdown text={text} courseId={courseId} /></div>}
                 {videos && <VideoCards payload={videos} courseId={courseId} className="mt-3" />}
+                {webAnswer && !streaming && <WebSources results={m.web_results} text={text} />}
+                {offerWeb && (
+                    <div className="mt-3"><SearchWebButton onClick={() => onSearchWeb(question)} disabled={busy} /></div>
+                )}
                 {flagged && !streaming && (
                     <p className="mt-2 flex items-start gap-1.5 text-[11px] text-rose" data-testid="injection-flag">
                         <i className="bi bi-shield-exclamation mt-px" aria-hidden="true" />
@@ -228,7 +244,7 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
         }
     };
 
-    const ask = async (preset) => {
+    const ask = async (preset, { web = false } = {}) => {
         const q = String(preset != null ? preset : question).trim();
         if (!q || !sessionId || asking || limit) return;
         setAsking(true);
@@ -241,12 +257,17 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
         let answered = null;
         try {
             await streamAnswer({
-                sessionId, question: q, courseId: courseId || session.course,
+                sessionId, question: q, courseId: courseId || session.course, webSearch: web,
                 onToken: (content) => { if (mountedRef.current) setMessages(prev => prev.map(m => (m.id === sid ? { ...m, content } : m))); },
                 onEvent: (evt) => {
                     if (mountedRef.current && evt.videos && !evt.answer) {
                         // The video cards of a "youtube video on ..." request, before done.
                         setMessages(prev => prev.map(m => (m.id === sid ? { ...m, metadata: { ...(m.metadata || {}), videos: evt.videos } } : m)));
+                        return;
+                    }
+                    if (mountedRef.current && evt.web_search && !evt.answer) {
+                        // "Searching the web for ..." while the web answer is found and written.
+                        setMessages(prev => prev.map(m => (m.id === sid ? { ...m, web_search: evt.web_search } : m)));
                         return;
                     }
                     if (mountedRef.current && evt.retrieval_query && !evt.answer) {
@@ -313,7 +334,8 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
                         )}
                     </div>
                 ) : messages.map((m, i) => <ChatMessage key={m.id} m={m} streaming={asking && m.id === streamingId} checking={checkingIds.includes(m.id)} courseId={courseId || (session && session.course)}
-                                                    question={i > 0 && messages[i - 1].role === 'user' ? messages[i - 1].content : ''} />)}
+                                                    question={i > 0 && messages[i - 1].role === 'user' ? messages[i - 1].content : ''}
+                                                    onSearchWeb={(q) => ask(q, { web: true })} busy={asking || !!limit} />)}
             </div>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">

@@ -220,6 +220,8 @@ jobs:
       CELERY_TASK_ALWAYS_EAGER: "1"
       # No Gemini key in CI: the tutor answers from the local fallback.
       AI_FALLBACK_ENABLED: "1"
+      # No search engine either: web answers are checked with a stream fixture (e2e/web.spec.js).
+      WEB_SEARCH_ENABLED: "0"
       CELERY_USE_BROKER: "0"
       # One test account makes hundreds of requests in a few minutes.
       RATE_LIMIT_DEFAULT: "100000"

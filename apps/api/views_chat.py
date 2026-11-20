@@ -24,6 +24,8 @@ from apps.ai_engine.rag import (
     NOT_FOUND_MARKER,
     PROMPT_VERSION,
     RAGService,
+    SearchResult,
+    TutorAnswer,
     _build_trace,
     _looks_like_refusal,
     safety_report,
@@ -41,7 +43,7 @@ from apps.core.usage import (
     record_unattributed_usage,
 )
 
-from . import chat_videos
+from . import chat_videos, chat_web
 from .exceptions import ai_error_message
 from .permissions import IsOwnerOrAdmin
 from .serializers import (
@@ -252,25 +254,35 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
             )
 
         used_web_fallback = False
-
         service = RAGService()
+        web_args = {"strict": session.strict_mode, "requested": data.get("web_search", False),
+                    "allow": data.get("allow_web_search", False)}
+        web_plan = chat_web.with_english_query(service, chat_web.plan(question, **web_args), question=question, **web_args)
+
         try:
             understanding = plan = None
-            if style == ChatSession.AnswerStyle.HINT:
-                understanding = service.understand(
-                    question, course_id=str(course.id),
-                    index=service.lexical_index(str(request.user.id), str(course.id)),
+            if web_plan.explicit:
+                # "search the web and tell me ...": the web answers, not the material.
+                answer = TutorAnswer(
+                    answer="", status="not_found",
+                    safety=safety_report(contains_injection(question), []),
                 )
-                plan = _hint_plan(request.user, course, style, question, understanding)
-            answer = service.answer_question(
-                question,
-                user_id=str(request.user.id),
-                course_id=str(course.id),
-                answer_style=style,
-                language=language,
-                hint_depth=plan,
-                understanding=understanding,
-            )
+            else:
+                if style == ChatSession.AnswerStyle.HINT:
+                    understanding = service.understand(
+                        question, course_id=str(course.id),
+                        index=service.lexical_index(str(request.user.id), str(course.id)),
+                    )
+                    plan = _hint_plan(request.user, course, style, question, understanding)
+                answer = service.answer_question(
+                    question,
+                    user_id=str(request.user.id),
+                    course_id=str(course.id),
+                    answer_style=style,
+                    language=language,
+                    hint_depth=plan,
+                    understanding=understanding,
+                )
         except AIEngineError as exc:
             user_message.delete()
             logger.exception("Tutor failed")
@@ -283,34 +295,34 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
             logger.exception("Tutor failed")
             raise
 
-        # Run the optional web-search fallback outside any transaction.
+        # The web, outside any transaction: an explicit request, or a question
+        # the material does not answer (see apps/api/chat_web.py).
         final_content = answer.answer
         final_status = answer.status
         final_web_results = answer.web_results
-        if answer.is_not_found and data.get("allow_web_search"):
-            try:
-                web_results = search_web(question, max_results=5)
-            except Exception:  # noqa: BLE001
-                web_results = []
-            if web_results:
+        web_meta: dict = {}
+        if answer.is_not_found:
+            if web_plan.searches:
                 try:
-                    web_answer = service.answer_with_web_sources(
-                        question,
-                        user_id=str(request.user.id),
-                        course_id=str(course.id),
-                        web_results=web_results,
-                        language=language,
+                    outcome = chat_web.answer(service, web_plan, language=language)
+                except AIEngineError as exc:
+                    user_message.delete()
+                    logger.exception("Tutor web answer failed")
+                    return Response(
+                        {"error": {"code": "ai_error", "message": ai_error_message(exc)}},
+                        status=status.HTTP_503_SERVICE_UNAVAILABLE,
                     )
-                except Exception:
-                    web_answer = None
-
-                if web_answer and web_answer.answer:
-                    final_content = (
-                        f"{answer.answer}\n\n---\n\n{web_answer.answer}"
-                    )
+                web_meta = chat_web.metadata(web_plan, outcome)
+                if outcome.answered:
                     final_status = Message.AnswerStatus.WEB_SOURCE
-                    final_web_results = web_results
+                    final_content = outcome.content
+                    final_web_results = outcome.results
                     used_web_fallback = True
+                else:
+                    final_content = chat_web.not_found_message(web_plan, language, searched=True)
+            else:
+                final_content = chat_web.not_found_message(web_plan, language)
+                web_meta = chat_web.metadata(web_plan, not_found=True)
 
         # Check the answer sentence by sentence (and apply strict mode).
         check_metadata: dict = {}
@@ -351,6 +363,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                     **_message_metadata(answer.safety),
                     **_turn_metadata(answer.retrieval_query, plan),
                     **check_metadata,
+                    **web_meta,
                 },
                 grounding_score=grounding_score,
             )
@@ -405,7 +418,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                 "not_found": assistant_message.answer_status
                 == Message.AnswerStatus.NOT_FOUND,
                 "web_search_available": assistant_message.answer_status
-                == Message.AnswerStatus.NOT_FOUND,
+                == Message.AnswerStatus.NOT_FOUND and chat_web.available(web_plan),
                 "retrieval_query": answer.retrieval_query or None,
             },
             status=status.HTTP_200_OK,
@@ -479,13 +492,25 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
         # middleware) returned, so the turn collects its own model calls.
         collector = UsageCollector()
         service = RAGService()
+        web_args = {"strict": session.strict_mode, "requested": data.get("web_search", False),
+                    "allow": data.get("allow_web_search", False)}
+        translated = ""
         try:
-            with collector.activate():
-                search = service.search(
-                    question,
-                    user_id=str(request.user.id),
-                    course_id=str(course.id),
-                )
+            first_plan = chat_web.plan(question, **web_args)
+            if first_plan.explicit:
+                # "search the web and tell me ...": the material is not searched at all;
+                # a Bangla request gets an English query as well.
+                search = SearchResult()
+                if not first_plan.question.isascii():
+                    with collector.activate():
+                        translated = chat_web.english_query(service, first_plan.question)
+            else:
+                with collector.activate():
+                    search = service.search(
+                        question,
+                        user_id=str(request.user.id),
+                        course_id=str(course.id),
+                    )
         except AIEngineError as exc:
             user_message.delete()
             logger.exception("Tutor failed")
@@ -506,6 +531,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
 
         safety = safety_report(contains_injection(question), search.contexts)
         plan = _hint_plan(request.user, course, style, question, search.understanding)
+        web_plan = chat_web.plan(question, search=search, translated=translated, **web_args)
 
         def _stream():
             accumulated: list[str] = []
@@ -516,11 +542,18 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
             chunks = search.chunks
             started = time.perf_counter()
 
+            need_web = False
+            web_meta: dict = {}
             try:
-                if search.retrieval_query:
+                if search.retrieval_query and not web_plan.explicit:
                     # "Searched your material for: ..." before the first token.
                     yield _sse({"retrieval_query": search.query_info})
-                if search.intent == "smalltalk":
+                if web_plan.explicit:
+                    # "search the web and tell me ...": the web answers, not the material.
+                    final_status = Message.AnswerStatus.NOT_FOUND
+                    chunks = []
+                    need_web = True
+                elif search.intent == "smalltalk":
                     text = service.smalltalk_reply(
                         search, user_id=str(request.user.id), course_id=str(course.id), language=language,
                     )
@@ -530,12 +563,14 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                         yield _sse({"token": token, "delta": token})
                     final_content = text
                 elif not search.is_confident or not search.chunks:
-                    text = service._build_not_found_message(language)
                     final_status = Message.AnswerStatus.NOT_FOUND
-                    for token in _tokens(text):
-                        accumulated.append(token)
-                        yield _sse({"token": token, "delta": token})
-                    final_content = text
+                    need_web = web_plan.searches
+                    if not need_web:
+                        text = chat_web.not_found_message(web_plan, language)
+                        for token in _tokens(text):
+                            accumulated.append(token)
+                            yield _sse({"token": token, "delta": token})
+                        final_content = text
                 else:
                     from apps.ai_engine.prompts import (
                         build_tutor_prompt,
@@ -564,43 +599,32 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                         not service.client.use_fallback and _looks_like_refusal(raw)
                     ):
                         final_status = Message.AnswerStatus.NOT_FOUND
-                        final_content = service._build_not_found_message(language)
+                        final_content = chat_web.not_found_message(web_plan, language)
+                        need_web = web_plan.searches
+                        if need_web and accumulated:
+                            # The web answer replaces the streamed refusal, not follows it.
+                            accumulated.clear()
+                            yield _sse({"reset": True})
                     else:
                         final_status = Message.AnswerStatus.GROUNDED
                         final_content = raw
 
-                    if (
-                        final_status == Message.AnswerStatus.NOT_FOUND
-                        and data.get("allow_web_search")
-                    ):
-                        try:
-                            web_results = search_web(question, max_results=5)
-                        except Exception:  # noqa: BLE001
-                            web_results = []
-                        if web_results:
-                            try:
-                                web_answer = service.answer_with_web_sources(
-                                    question,
-                                    user_id=str(request.user.id),
-                                    course_id=str(course.id),
-                                    web_results=web_results,
-                                    language=language,
-                                )
-                            except Exception:  # noqa: BLE001
-                                web_answer = None
-
-                            if web_answer and web_answer.answer:
-                                separator = "\n\n---\n\n"
-                                for token in _tokens(separator + web_answer.answer):
-                                    accumulated.append(token)
-                                    yield _sse({"token": token, "delta": token})
-                                final_content = (
-                                    f"{service._build_not_found_message(language)}"
-                                    f"{separator}{web_answer.answer}"
-                                )
-                                final_status = Message.AnswerStatus.WEB_SOURCE
-                                final_web_results = web_results
-                                used_web_fallback = True
+                if need_web:
+                    outcome = yield from chat_web.stream(service, web_plan, language=language, sse=_sse)
+                    web_meta = chat_web.metadata(web_plan, outcome)
+                    if outcome.answered:
+                        final_status = Message.AnswerStatus.WEB_SOURCE
+                        final_content = outcome.content
+                        final_web_results = outcome.results
+                        chunks = []
+                        used_web_fallback = True
+                    else:
+                        final_status = Message.AnswerStatus.NOT_FOUND
+                        final_content = chat_web.not_found_message(web_plan, language, searched=True)
+                        for token in _tokens(final_content):
+                            yield _sse({"token": token, "delta": token})
+                else:
+                    web_meta = chat_web.metadata(web_plan, not_found=final_status == Message.AnswerStatus.NOT_FOUND)
 
                 # Persist the answer.
                 with transaction.atomic():
@@ -617,7 +641,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                         web_results=final_web_results,
                         retrieval_trace=_build_trace(search, started),
                         prompt_version=PROMPT_VERSION,
-                        metadata={**_message_metadata(safety), **_turn_metadata(search.query_info, plan)},
+                        metadata={**_message_metadata(safety), **_turn_metadata(search.query_info, plan), **web_meta},
                     )
                     self._store_citations(assistant_message, chunks)
 
@@ -661,7 +685,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                         "not_found": assistant_message.answer_status
                         == Message.AnswerStatus.NOT_FOUND,
                         "web_search_available": assistant_message.answer_status
-                        == Message.AnswerStatus.NOT_FOUND,
+                        == Message.AnswerStatus.NOT_FOUND and chat_web.available(web_plan),
                         # A follow-up {"verification": ...} event comes next.
                         "verifying": verifying,
                         "retrieval_query": search.query_info if search.retrieval_query else None,

@@ -108,6 +108,11 @@ def apply(ns: dict) -> None:
 
     forecast.apply(ns)
 
+    # The tutor's answers from the web keep their own settings (studymate/settings_parts/web.py).
+    from . import web
+
+    web.apply(ns)
+
     # The viva simulator keeps its own settings (studymate/settings_parts/viva.py).
     from . import viva
 

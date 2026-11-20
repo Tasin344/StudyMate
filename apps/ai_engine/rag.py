@@ -543,6 +543,42 @@ class RAGService:
         )
 
     # -- web fallback ---------------------------------------------------
+    @staticmethod
+    def web_answer_prompt(question: str, web_results: list[dict], *, language: str = "en") -> tuple[str, str]:
+        """``(prompt, system_instruction)`` for an answer from web results.
+
+        The results are numbered [1]..[n] in their order, as the UI lists them.
+        A web result title is attacker-controlled too, so the delimiters carry
+        a nonce and the titles are scrubbed.
+        """
+        from django.utils import timezone
+
+        from .prompts import WEB_SEARCH_ANSWER_PROMPT, WEB_SEARCH_SYSTEM
+
+        contexts = [
+            {
+                "text": f"{item.get('title', '')}\n{item.get('snippet', '')}\n{item.get('url', '')}",
+                "document_title": item.get("title") or item.get("url", "Web source"),
+                "page_label": "Source",
+                "page_number": index,
+            }
+            for index, item in enumerate(web_results, start=1)
+        ]
+        nonce = new_nonce()
+        material_open, material_close = material_markers(nonce)
+        today = timezone.localdate()
+        prompt = WEB_SEARCH_ANSWER_PROMPT.format(
+            today=f"{today.day} {today:%B %Y}",
+            material_open=material_open,
+            material_close=material_close,
+            context=build_context_block(contexts),
+            question=strip_delimiters(sanitize_injected_text(question, max_length=2000)),
+        )
+        system_prompt = WEB_SEARCH_SYSTEM
+        if language == "bn":
+            system_prompt += "\n\nউত্তর বাংলায় দিন। (Answer in Bangla.)"
+        return prompt, system_prompt
+
     def answer_with_web_sources(
         self,
         question: str,
@@ -557,47 +593,17 @@ class RAGService:
         The returned answer is explicitly flagged so the UI can render it in a
         separate, visually distinct block.
         """
-        from .prompts import WEB_SEARCH_ANSWER_PROMPT, WEB_SEARCH_SYSTEM
-
         started = time.perf_counter()
         if not web_results:
             return TutorAnswer(answer="", status="not_found")
 
-        contexts = [
-            {
-                "text": f"{item.get('title', '')}\n{item.get('snippet', '')}\n{item.get('url', '')}",
-                "document_title": item.get("title") or item.get("url", "Web source"),
-                "page_label": "Source",
-                "page_number": index,
-            }
-            for index, item in enumerate(web_results, start=1)
-        ]
-
-        # A web result title is attacker-controlled too, so the delimiters
-        # carry a nonce and the titles are scrubbed.
-        nonce = new_nonce()
-        material_open, material_close = material_markers(nonce)
-        prompt = WEB_SEARCH_ANSWER_PROMPT.format(
-            material_open=material_open,
-            material_close=material_close,
-            context=build_context_block(contexts),
-            question=strip_delimiters(
-                sanitize_injected_text(question, max_length=2000)
-            ),
-        )
-
-        system_prompt = WEB_SEARCH_SYSTEM
-        if language == "bn":
-            system_prompt += (
-                "\n\nউত্তর বাংলায় দিন। (Answer in Bangla.)"
-            )
-
+        prompt, system_prompt = self.web_answer_prompt(question, web_results, language=language)
         try:
             raw = self.client.generate(
                 prompt,
                 system_instruction=system_prompt,
-                temperature=0.4,
-                max_output_tokens=3072,
+                temperature=0.2,
+                max_output_tokens=2048,
             )
         except AIEngineError:
             logger.exception("Web-source answer failed")

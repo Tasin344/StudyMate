@@ -152,6 +152,21 @@ _DROPPED_MARKERS = (
     "incomplete chunked read",
 )
 
+#: Error substrings meaning the direct path has no internet at all (a machine
+#: that reaches out only through Tor), after a switch to the direct connection.
+_NO_ROUTE_MARKERS = (
+    "network is unreachable",
+    "no route to host",
+    "name or service not known",
+    "temporary failure in name resolution",
+    "nodename nor servname",
+    "getaddrinfo failed",
+    "connection refused",
+    "connecterror",
+    "connect timeout",
+    "connecttimeout",
+)
+
 #: Error substrings that indicate the request was rejected for content reasons.
 _CONTENT_MARKERS = (
     "safety",
@@ -189,6 +204,42 @@ class GeminiClient:
     # -- client ---------------------------------------------------------
     #: Bumped to ask a SOCKS proxy (Tor) for a new circuit; see _new_circuit().
     _circuit = 0
+    #: time.monotonic() until which calls bypass AI_HTTP_PROXY: Google blocked
+    #: every circuit and the direct connection answered (see _go_direct()).
+    _direct_until = 0.0
+    #: The proxy the shared client was built with ("" = direct).
+    _client_proxy = ""
+
+    @classmethod
+    def _bypassing_proxy(cls) -> bool:
+        return bool(cls._direct_until) and time.monotonic() < cls._direct_until
+
+    @classmethod
+    def _go_direct(cls) -> bool:
+        """Use the direct connection for ``AI_PROXY_DIRECT_MINUTES``; False when not possible.
+
+        Seen live: Google blocked ten Tor exits in a row while the machine's
+        own connection reached Gemini, and every tutor answer failed.
+        """
+        minutes = float(getattr(settings, "AI_PROXY_DIRECT_MINUTES", 0) or 0)
+        if minutes <= 0 or not (getattr(settings, "AI_HTTP_PROXY", "") or "") or cls._bypassing_proxy():
+            return False
+        with cls._client_lock:
+            cls._direct_until = time.monotonic() + minutes * 60
+            cls._client = None
+        return True
+
+    @classmethod
+    def _back_to_proxy(cls) -> None:
+        with cls._client_lock:
+            cls._direct_until = 0.0
+            cls._client = None
+
+    @staticmethod
+    def _is_no_route(exc: Exception) -> bool:
+        """The direct path has no internet (a machine that only reaches out through Tor)."""
+        message = str(exc).lower()
+        return any(marker in message for marker in _NO_ROUTE_MARKERS)
 
     @classmethod
     def _proxy_url(cls) -> str:
@@ -196,9 +247,11 @@ class GeminiClient:
 
         Tor puts streams with different SOCKS credentials on different
         circuits (IsolateSOCKSAuth, on by default), so new credentials mean a
-        new exit node.
+        new exit node. "" while the proxy is bypassed (see _go_direct()).
         """
         proxy = getattr(settings, "AI_HTTP_PROXY", "") or ""
+        if proxy and cls._bypassing_proxy():
+            return ""
         if not cls._circuit or not proxy.lower().startswith("socks") or "@" in proxy:
             return proxy
         scheme, rest = proxy.split("://", 1)
@@ -235,10 +288,12 @@ class GeminiClient:
     @classmethod
     def _get_client(cls):
         """Return a process-wide shared ``genai.Client``."""
-        if cls._client is not None:
+        if cls._client is not None and cls._client_proxy == cls._proxy_url():
             return cls._client
 
         with cls._client_lock:
+            if cls._client is not None and cls._client_proxy != cls._proxy_url():
+                cls._client = None  # the direct bypass started or ended
             if cls._client is None:
                 api_key = settings.GEMINI_API_KEY
                 if not api_key:
@@ -263,6 +318,7 @@ class GeminiClient:
                 if options:
                     kwargs["http_options"] = types.HttpOptions(**options)
                 cls._client = genai.Client(**kwargs)
+                cls._client_proxy = proxy
         return cls._client
 
     @property
@@ -368,11 +424,18 @@ class GeminiClient:
         """
         last_exc: Exception | None = None
 
-        rotations_left = int(getattr(settings, "AI_PROXY_MAX_ROTATIONS", 8)) if self._can_rotate_circuit() else 0
+        rotations_left = (
+            int(getattr(settings, "AI_PROXY_MAX_ROTATIONS", 8))
+            if self._can_rotate_circuit() and not self._bypassing_proxy() else 0
+        )
+        # After this many blocked circuits the direct connection is tried (when allowed).
+        rotations_total = rotations_left
+        direct_after = min(rotations_total, max(0, int(getattr(settings, "AI_PROXY_DIRECT_AFTER", 3))))
         if deadline is None:
             deadline = float(getattr(settings, "GEMINI_CALL_DEADLINE", 0) or 0)
         started = time.monotonic()
         attempt = 0
+        went_direct = went_back = False
         while attempt < max_attempts:
             try:
                 return func()
@@ -385,6 +448,24 @@ class GeminiClient:
                     # the local provider) instead of keeping a student waiting.
                     logger.warning("%s: no answer within %.0fs (%s); giving up.", description, deadline, exc)
                     raise GeminiError(f"{description} timed out: {exc}", retryable=True) from exc
+
+                if self._bypassing_proxy() and self._is_no_route(exc) and not went_back:
+                    # The direct path has no internet after all: back to the proxy.
+                    went_back = True
+                    logger.warning("%s: no direct connection (%s); back to the proxy.", description, exc)
+                    self._back_to_proxy()
+                    continue
+
+                blocked = self._is_network_block(exc) or any(marker in message for marker in _DROPPED_MARKERS)
+                if (blocked and (rotations_left <= 0 or rotations_total - rotations_left >= direct_after)
+                        and not went_direct and self._proxy_url()
+                        and (self._is_network_block(exc) or self._can_rotate_circuit()) and self._go_direct()):
+                    # Circuit after circuit refused: try the machine's own connection.
+                    went_direct = True
+                    logger.warning("%s: %s proxy circuits blocked; using the direct connection for %.0f min.",
+                                   description, rotations_total - rotations_left + 1,
+                                   float(getattr(settings, "AI_PROXY_DIRECT_MINUTES", 0) or 0))
+                    continue
 
                 if rotations_left > 0 and self._is_network_block(exc):
                     # Not the API's answer: the exit node is blocked. A new

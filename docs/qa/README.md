@@ -17,8 +17,9 @@ stop a server themselves.
           RATE_LIMIT_ACCOUNT_EXPORT=1000 RATE_LIMIT_SUPPORT=1000 RATE_LIMIT_NOTIFICATIONS_TEST=1000
    # Offline AI, as in CI (no key there). A local .env with a Gemini or OpenRouter
    # key would otherwise reach the real model, and slow or 503 replies fail the
-   # timed journeys (viva, teach-back). Exported values win over .env.
-   export AI_PROVIDER=local GEMINI_API_KEY= OPENROUTER_API_KEY=
+   # timed journeys (viva, teach-back). Exported values win over .env. No web
+   # search either: e2e/web.spec.js checks web answers with a stream fixture.
+   export AI_PROVIDER=local GEMINI_API_KEY= OPENROUTER_API_KEY= WEB_SEARCH_ENABLED=0
    export E2E_PASSWORD="$(openssl rand -hex 16)"   # any throwaway value
    python manage.py migrate --noinput
    python manage.py seed_e2e          # e2e_student, e2e_friend, e2e_staff + a course with documents

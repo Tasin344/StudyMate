@@ -152,6 +152,13 @@ def apply(ns: dict) -> None:
     # blocked exit node), retry on a new circuit instead of failing.
     ns["AI_PROXY_ROTATE_ON_BLOCK"] = ns["env_bool"]("AI_PROXY_ROTATE_ON_BLOCK", False)
     ns["AI_PROXY_MAX_ROTATIONS"] = max(0, env_int("AI_PROXY_MAX_ROTATIONS", 8))
+    # Minutes the Gemini client uses the direct connection after Google blocked
+    # every proxy circuit (a direct path without internet sends it back at
+    # once). 0 = never leave the proxy; 0 in tests.
+    ns["AI_PROXY_DIRECT_MINUTES"] = 0.0 if running_tests else max(0.0, env_float("AI_PROXY_DIRECT_MINUTES", 30.0))
+    # Blocked circuits before the direct connection is tried (the rest of
+    # AI_PROXY_MAX_ROTATIONS is used if the direct path has no internet).
+    ns["AI_PROXY_DIRECT_AFTER"] = max(0, env_int("AI_PROXY_DIRECT_AFTER", 3))
     # Seconds: one Gemini HTTP request, and one whole call including retries
     # and proxy circuit changes. Past the deadline the answer falls back to the
     # local provider (0 = no limit).

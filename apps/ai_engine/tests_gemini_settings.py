@@ -366,3 +366,111 @@ class TransientNetworkErrorTests(SimpleTestCase):
 
     def test_content_rejections_stay_final(self):
         self.assertFalse(GeminiClient._is_retryable(Exception("400 INVALID_ARGUMENT: request contains an invalid argument")))
+
+
+@override_settings(GEMINI_API_KEY="g-key", AI_HTTP_PROXY="socks5h://127.0.0.1:9050", AI_PROXY_ROTATE_ON_BLOCK=True,
+                   AI_PROXY_MAX_ROTATIONS=2, AI_PROXY_DIRECT_MINUTES=30,
+                   OPENROUTER_API_KEY="", AI_PROVIDER="auto", AI_FALLBACK_ENABLED=True, AI_EMBEDDINGS="local")
+class ProxyDirectFallbackTests(SimpleTestCase):
+    """Seen live: Google blocked every Tor exit (10 of 10 circuits) while the
+    machine's own connection reached Gemini; the tutor gave up on every
+    question. When every circuit is blocked the client tries the direct
+    connection and keeps it for a while; a direct path without internet sends
+    it back to the proxy."""
+
+    def setUp(self):
+        for name, value in (("_client", None), ("_circuit", 0), ("_direct_until", 0.0)):
+            setattr(GeminiClient, name, value)
+            self.addCleanup(setattr, GeminiClient, name, value)
+        sleep = mock.patch("apps.ai_engine.gemini_client.time.sleep")
+        sleep.start()
+        self.addCleanup(sleep.stop)
+
+    def _sdk(self, outcomes):
+        """Like ProxyCircuitRotationTests._sdk; a direct client has no ``client_args``."""
+        proxies, queue = [], list(outcomes)
+
+        def factory(**kwargs):
+            args = getattr(kwargs.get("http_options"), "client_args", None) or {}
+            proxies.append(args.get("proxy"))
+            outcome = queue.pop(0)
+            client = mock.Mock()
+            if isinstance(outcome, Exception):
+                client.models.generate_content.side_effect = outcome
+            else:
+                client.models.generate_content.return_value = mock.Mock(text=outcome, usage_metadata=None, candidates=[])
+            return client
+
+        return factory, proxies
+
+    def _run(self, outcomes, *, calls=1):
+        factory, proxies = self._sdk(outcomes)
+        texts = []
+        with mock.patch("google.genai.Client", side_effect=factory), \
+                mock.patch.object(GeminiClient, "_extract_text", side_effect=lambda r: r.text), \
+                mock.patch.object(GeminiClient, "_note_response", return_value=(1, 1)):
+            for _ in range(calls):
+                client = GeminiClient(api_key="g-key")
+                texts.append(client.generate("STUDENT QUESTION: what?"))
+        return texts, proxies, client
+
+    def test_when_every_circuit_is_blocked_the_direct_connection_answers(self):
+        texts, proxies, client = self._run([Exception(GOOGLE_BLOCK_PAGE)] * 3 + ["Chlorophyll absorbs light."])
+        self.assertEqual(texts, ["Chlorophyll absorbs light."])
+        self.assertFalse(client.use_fallback)
+        self.assertEqual(len(proxies), 4)
+        self.assertTrue(all(p for p in proxies[:3]), "the original circuit and two new ones first")
+        self.assertIsNone(proxies[3], "then no proxy at all")
+
+    @override_settings(AI_PROXY_MAX_ROTATIONS=8, AI_PROXY_DIRECT_AFTER=3)
+    def test_the_direct_connection_is_tried_after_a_few_blocked_circuits(self):
+        # Rotating through all eight circuits first cost a student 20 s per answer.
+        texts, proxies, _ = self._run([Exception(GOOGLE_BLOCK_PAGE)] * 4 + ["Chlorophyll absorbs light."])
+        self.assertEqual(texts, ["Chlorophyll absorbs light."])
+        self.assertEqual(len(proxies), 5)
+        self.assertTrue(all(proxies[:4]))
+        self.assertIsNone(proxies[4])
+
+    @override_settings(AI_PROXY_MAX_ROTATIONS=8, AI_PROXY_DIRECT_AFTER=3)
+    def test_without_direct_internet_the_remaining_circuits_are_used(self):
+        no_route = Exception("[Errno 101] Network is unreachable")
+        texts, proxies, _ = self._run([Exception(GOOGLE_BLOCK_PAGE)] * 4 + [no_route, Exception(GOOGLE_BLOCK_PAGE),
+                                                                           "Chlorophyll absorbs light."])
+        self.assertEqual(texts, ["Chlorophyll absorbs light."])
+        self.assertIsNone(proxies[4])
+        self.assertTrue(all(proxies[5:]))
+        self.assertEqual(len(set(proxies[5:])), 2, "new circuits again")
+
+    def test_the_direct_connection_is_kept_for_the_next_questions(self):
+        texts, proxies, _ = self._run([Exception(GOOGLE_BLOCK_PAGE)] * 3 + ["one"], calls=2)
+        self.assertEqual(texts, ["one", "one"])
+        self.assertEqual(len(proxies), 4, "the second question reuses the direct client: no new circuits")
+
+    def test_after_the_bypass_expires_the_proxy_is_used_again(self):
+        clock = {"now": 1000.0}
+        with mock.patch("apps.ai_engine.gemini_client.time.monotonic", side_effect=lambda: clock["now"]):
+            _, proxies, _ = self._run([Exception(GOOGLE_BLOCK_PAGE)] * 3 + ["one"])
+            clock["now"] += 31 * 60
+            _, later, _ = self._run(["two"])
+        self.assertIsNone(proxies[-1])
+        self.assertTrue(later[0].startswith("socks5h://"))
+
+    def test_a_direct_path_without_internet_goes_back_to_the_proxy(self):
+        no_route = Exception("[Errno 101] Network is unreachable")
+        texts, proxies, _ = self._run([Exception(GOOGLE_BLOCK_PAGE)] * 3 + [no_route, "Chlorophyll absorbs light."])
+        self.assertEqual(texts, ["Chlorophyll absorbs light."])
+        self.assertIsNone(proxies[3])
+        self.assertTrue(proxies[4].startswith("socks5h://"), "back on the proxy")
+        self.assertEqual(GeminiClient._direct_until, 0.0)
+
+    @override_settings(AI_PROXY_DIRECT_MINUTES=0)
+    def test_the_direct_fallback_can_be_switched_off(self):
+        _, proxies, client = self._run([Exception(GOOGLE_BLOCK_PAGE)] * 3)
+        self.assertTrue(client.use_fallback, "the local provider answers, as before")
+        self.assertTrue(all(proxies))
+
+    @override_settings(AI_HTTP_PROXY="")
+    def test_without_a_proxy_nothing_changes(self):
+        _, proxies, client = self._run([Exception(GOOGLE_BLOCK_PAGE)])
+        self.assertTrue(client.use_fallback)
+        self.assertEqual(proxies, [None])

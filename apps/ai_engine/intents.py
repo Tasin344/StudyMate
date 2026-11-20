@@ -13,6 +13,11 @@
   against the student's notes (apps/learner/videos.py), and asks no model.
 * ``question`` - everything else: the normal retrieval-augmented answer.
 
+:func:`web_search_query` spots an explicit request to search the web ("search
+the web and tell me who is the PM of Bangladesh", "google kore bolo ...",
+"ইন্টারনেটে খুঁজে বলো ...") and returns what to search for; the tutor then
+answers from web results, labelled as external (apps/api/chat_web.py).
+
 The classifier is deterministic (no model call), works for English, Banglish
 and Bengali script, and errs towards ``question``: a message is small talk
 only when *all* of it is small talk ("hi, what is chlorophyll?" is a
@@ -165,6 +170,91 @@ def is_video_request(text: str) -> bool:
         return False
     # "summarize the youtube transcript" asks about the material, not for videos.
     return not (_OVERVIEW_RE.search(text) and not _SUGGEST_RE.search(text))
+
+
+# --------------------------------------------------------------------------
+# "search the web and tell me ..." (see web_search_query)
+# --------------------------------------------------------------------------
+#: Words before the request: "please", "can you", "tell me" ("tell me from the internet who ...").
+_WEB_POLITE = (
+    r"(?:(?:please|pls|plz|kindly|hey|ok(?:ay)?|now|so|also|just)\s*,?\s+)*"
+    r"(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?(?:just\s+)?)?"
+    r"(?:(?:tell|show)\s+me\s+|let\s+me\s+know\s+)?"
+)
+_WEB_PLACE = r"(?:the\s+)?(?:web|internet|net|online|google|bing)"
+#: English request phrases: a search verb aimed at the web.
+_WEB_EN = (
+    r"(?:search(?:ing)?|look(?:ing)?\s+(?:it\s+|this\s+|that\s+)?up|lookup|check(?:ing)?|find(?:ing)?(?:\s+out)?|browse|browsing)"
+    rf"(?:\s+(?:it|this|that))?(?:\s+(?:on|in|from|using|through|via|at))?\s+{_WEB_PLACE}(?![\w-])"
+    r"|(?:do|run|make|perform)\s+an?\s+(?:quick\s+)?(?:web|internet|online|google)\s+search"
+    r"|(?:web|internet|online)\s+search(?=\s*[:,-]|\s+for\b)"
+    r"|google\s+(?:it|this|that)(?![\w-])"
+    r"|(?:use|using|from|via)\s+the\s+(?:web|internet)(?![\w-])"
+)
+#: "google who is ..." at the start (not "google colab", "Google Scholar vs ...").
+_WEB_GOOGLE_VERB = (
+    r"google(?=\s+(?!(?:search|maps?|drive|docs?|colab|cloud|scholar|sheets?|slides?|forms?|classroom|play|chrome|"
+    r"android|meet|translate|lens|photos|gemini|account|is|was|does|did|has|and|vs|or|it|this|that|things?)\b)\S)"
+)
+#: Banglish: "web e search kore", "google kore", "internet theke khuje".
+_BANGLISH_SEARCH = r"(?:search|sarch|khuj(?:e|o|ia)?|khoj|dekh(?:e|o)?)"
+_BANGLISH_DO = r"(?:kore|kre|koro|kor)"
+#: The particle ("web *e*", "internet *theke*") or "kore" makes it Banglish:
+#: a bare "web search" is the English noun.
+_WEB_BANGLISH = (
+    rf"(?:internet|web|online|google|gugol|net)\s*(?:(?:e|a|te|theke|thke)\s+{_BANGLISH_SEARCH}(?:\s+{_BANGLISH_DO})?"
+    rf"|\s+{_BANGLISH_SEARCH}\s+{_BANGLISH_DO})(?![\w-])"
+    r"|(?:google|gugol)\s+kor(?:e|o)(?![\w-])"
+)
+#: Bengali script: "ইন্টারনেটে খুঁজে", "অনলাইনে সার্চ করে", "ওয়েব থেকে দেখে".
+_WEB_BN = (
+    r"(?:ইন্টারনেট|ওয়েব|অনলাইন|গুগল|নেট)(?:ে|এ)?\s*(?:থেকে\s*)?"
+    r"(?:সার্চ\s*কর(?:ে|ো)|খুঁজ(?:ে|ো)|খুজ(?:ে|ো)|দেখ(?:ে|ো)|কর(?:ে|ো))"
+)
+_WEB_PHRASE = rf"(?:{_WEB_EN}|{_WEB_BANGLISH}|{_WEB_BN})"
+#: "... and tell me", "for", ":" after a leading request; "বলো", "bolo" in Bangla.
+_WEB_TELL = (
+    r"(?:\s*(?:and|then)\s+)?(?:\s*(?:tell|show|give)\s+me|\s*let\s+me\s+know|\s*find\s+out|\s*say)?"
+    r"(?:\s*(?:for|about|on|regarding|whether|if))?"
+    r"(?:\s*(?:বলো|বলুন|বল|জানাও|জানান|দেখাও|দাও|bolo|bolun|bol|janao|jana|dao))?"
+)
+_WEB_LEADING_RE = re.compile(
+    rf"^\s*{_WEB_POLITE}(?:{_WEB_PHRASE}|{_WEB_GOOGLE_VERB}){_WEB_TELL}(?=[\s:,.;!?।–—-]|$)[\s:,.;!?।–—-]*",
+    re.IGNORECASE,
+)
+#: "..., search the web" / "... by searching online" at the end; a verb-final
+#: Bangla/Banglish request needs only a space before it.
+_WEB_TRAILING_RE = re.compile(
+    rf"(?:[,.;:!?।–—-]\s*(?:and\s+|then\s+)?|\s+(?:and|then|by|after)\s+)"
+    rf"{_WEB_POLITE}(?:{_WEB_EN}|{_WEB_BANGLISH}|{_WEB_BN})"
+    r"(?:\s+(?:please|pls|for\s+me|now))?[\s.!?।]*$"
+    rf"|\s+(?:{_WEB_BANGLISH}|{_WEB_BN})(?:\s*(?:বলো|বলুন|বল|জানাও|জানান|দাও|bolo|bolun|bol|janao|jana|dao))?[\s.!?।]*$",
+    re.IGNORECASE,
+)
+_WEB_QUERY_EDGES = " \t\n,.;:!?।–—-\"'“”‘’()"
+
+
+def web_search_query(text: str) -> str:
+    """What to search for when the student asks the tutor to search the web; "" otherwise.
+
+    \"search the web and tell me who is the pm of bd right now?\" -> \"who is
+    the pm of bd right now\". A question ABOUT the web (\"how does a web
+    search engine work?\", \"what is binary search?\") is no request, and
+    neither is a request that names nothing to search for (\"google it\").
+    Casing is kept (\"BUET\", \"FIFA\").
+    """
+    text = re.sub(r"\s+", " ", unicodedata.normalize("NFC", text or "")).strip()
+    if not text:
+        return ""
+    leading = _WEB_LEADING_RE.match(text)
+    if leading:
+        query = text[leading.end():]
+    else:
+        trailing = _WEB_TRAILING_RE.search(text)
+        if not trailing or trailing.start() == 0:
+            return ""
+        query = text[:trailing.start()]
+    return query.strip(_WEB_QUERY_EDGES)
 
 
 @dataclass
