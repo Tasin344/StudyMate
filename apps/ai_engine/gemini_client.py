@@ -11,6 +11,7 @@ The client provides:
   * :meth:`GeminiClient.generate_stream` - streamed text generation.
   * :meth:`GeminiClient.embed` - text embeddings.
   * :meth:`GeminiClient.transcribe` - speech to text (voice input; Gemini only).
+  * :meth:`GeminiClient.read_pdf` - reading scanned PDF pages (Gemini only).
 
 Text providers (``AI_PROVIDER``, default ``auto``): OpenRouter when its key
 is set (see :mod:`apps.ai_engine.openrouter`), else Gemini when its key is
@@ -360,12 +361,16 @@ class GeminiClient:
             return False
         return any(marker in message for marker in _RETRYABLE_MARKERS)
 
-    def _call_with_retries(self, func, *, description: str, max_attempts: int = 4):
-        """Run ``func`` with exponential backoff on transient failures."""
+    def _call_with_retries(self, func, *, description: str, max_attempts: int = 4, deadline: float | None = None):
+        """Run ``func`` with exponential backoff on transient failures.
+
+        ``deadline`` (seconds, 0 = none) defaults to ``GEMINI_CALL_DEADLINE``.
+        """
         last_exc: Exception | None = None
 
         rotations_left = int(getattr(settings, "AI_PROXY_MAX_ROTATIONS", 8)) if self._can_rotate_circuit() else 0
-        deadline = float(getattr(settings, "GEMINI_CALL_DEADLINE", 0) or 0)
+        if deadline is None:
+            deadline = float(getattr(settings, "GEMINI_CALL_DEADLINE", 0) or 0)
         started = time.monotonic()
         attempt = 0
         while attempt < max_attempts:
@@ -880,6 +885,62 @@ class GeminiClient:
             raise TranscriptionUnavailable(f"Transcription failed: {exc}", reason="unavailable") from exc
         self._served(GEMINI, model)
         return clean_transcript(raw)
+
+    # -- reading PDF pages (scanned documents) ----------------------------
+    def read_pdf(
+        self,
+        data: bytes,
+        prompt: str,
+        *,
+        system_instruction: str | None = None,
+        response_schema: dict | None = None,
+        max_output_tokens: int = 8192,
+        model: str | None = None,
+        timeout: float = 0,
+        deadline: float | None = None,
+    ) -> str:
+        """The model's JSON answer about a PDF it reads itself (Gemini document understanding).
+
+        Used for pages without selectable text (see :mod:`apps.ai_engine.ocr`).
+        Only Gemini reads PDFs: without a Gemini key this raises
+        :class:`APIKeyMissingError`.  The request goes through the usual
+        retries (new Tor circuit on a blocked exit, backoff on transient
+        errors) with its own per-request ``timeout`` and ``deadline`` in
+        seconds, and is reported for usage accounting as ``read_pdf``.
+        """
+        if not self.api_key:
+            raise APIKeyMissingError("GEMINI_API_KEY is not configured; PDF pages cannot be read.")
+        from google.genai import types
+
+        model = model or self.text_model
+        config_kwargs: dict[str, Any] = {
+            "temperature": 0.0,
+            "max_output_tokens": max_output_tokens,
+            "response_mime_type": "application/json",
+        }
+        if response_schema:
+            config_kwargs["response_schema"] = response_schema
+        if system_instruction:
+            config_kwargs["system_instruction"] = system_instruction
+        if timeout and timeout > 0:
+            config_kwargs["http_options"] = types.HttpOptions(timeout=int(timeout * 1000))  # milliseconds
+
+        def _call() -> str:
+            response = self._get_client().models.generate_content(
+                model=model,
+                contents=[types.Part.from_bytes(data=data, mime_type="application/pdf"), prompt],
+                config=types.GenerateContentConfig(**config_kwargs),
+            )
+            try:
+                text = self._extract_text(response)
+            except GeminiError:  # nothing came back (e.g. a blocked candidate): the caller decides
+                text = ""
+            self._note_response("read_pdf", model, response, prompt, system_instruction, text)
+            return text
+
+        text = self._call_with_retries(_call, description="Gemini PDF reading", deadline=deadline)
+        self._served(GEMINI, model)
+        return text
 
     # -- structured generation ------------------------------------------
     def generate_structured(

@@ -9,8 +9,11 @@ from __future__ import annotations
 
 import logging
 import random
+import threading
+from threading import Thread
 
 from celery import shared_task
+from django.db import connections
 
 logger = logging.getLogger("studymate.ai")
 
@@ -18,6 +21,11 @@ logger = logging.getLogger("studymate.ai")
 #: attempt doubles it, with a little jitter so that a queue full of
 #: documents does not retry in lockstep.
 RETRY_BASE_DELAY = 60
+
+#: Scanned PDFs read at the same time in background threads (no worker).
+_BACKGROUND_SLOTS = threading.BoundedSemaphore(2)
+#: Set in a background reading thread, so its own run is not moved again.
+_background = threading.local()
 
 
 def _is_transient(exc: Exception) -> bool:
@@ -47,6 +55,56 @@ def _can_retry(task) -> bool:
     if getattr(request, "called_directly", False):
         return False
     return request.retries < task.max_retries
+
+
+def _reads_in_background(task, document) -> bool:
+    """Should this run hand the document to a background thread?
+
+    When there is no worker the task runs in the upload request.  A PDF whose
+    pages the model must read can take minutes (through Tor), so it is read
+    in a thread instead and the request returns with the document still
+    ``processing``.  Everything else stays in the request, as before.
+    """
+    from django.conf import settings
+
+    if not getattr(settings, "OCR_IN_BACKGROUND", False) or getattr(_background, "active", False):
+        return False
+    if not getattr(task.request, "called_directly", False) or document.file_type != "pdf":
+        return False
+    try:
+        path = document.file.path
+    except Exception:  # noqa: BLE001 - remote storage: read in the request
+        return False
+    from apps.ai_engine.ocr import pdf_needs_reading
+
+    return pdf_needs_reading(path)
+
+
+def _start_background_reading(document) -> None:
+    """Mark the document as processing and read it in a daemon thread after the commit."""
+    from django.db import transaction
+
+    document.status = document.Status.PROCESSING
+    document.status_message = "Reading the scanned pages..."
+    document.progress = 5
+    document.save(update_fields=["status", "status_message", "progress", "updated_at"])
+    thread = Thread(
+        target=_read_in_background, args=(str(document.pk),), name=f"ocr-{str(document.pk)[:8]}", daemon=True,
+    )
+    transaction.on_commit(thread.start)
+    logger.info("Document %s has scanned pages; reading them in the background.", document.pk)
+
+
+def _read_in_background(document_id: str) -> None:
+    with _BACKGROUND_SLOTS:
+        _background.active = True
+        try:
+            process_document_task(document_id)
+        except Exception:  # noqa: BLE001 - the task records its own failures
+            logger.exception("Background processing of document %s failed", document_id)
+        finally:
+            _background.active = False
+            connections.close_all()
 
 
 @shared_task(
@@ -81,6 +139,10 @@ def process_document_task(self, document_id: str) -> dict:
     except Document.DoesNotExist:
         logger.warning("Document %s no longer exists; nothing to process.", document_id)
         return {"status": "missing", "document_id": document_id}
+
+    if _reads_in_background(self, document):
+        _start_background_reading(document)
+        return {"status": "processing", "document_id": document_id}
 
     # The embeddings (and the auto-summary) are billed to the owner.
     collector = UsageCollector()

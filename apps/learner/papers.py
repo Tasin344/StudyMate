@@ -621,7 +621,7 @@ def extract_paper_text(paper: PastPaper) -> str:
             with open(tmp_path, "wb") as out, paper.file.open("rb") as src:
                 shutil.copyfileobj(src, out)
             path = tmp_path
-        pages = extract_text(path, paper.file_type)
+        pages = extract_text(path, paper.file_type, max_pages=int(settings.FORECAST_MAX_PAPER_PAGES))
     finally:
         if tmp_path:
             try:
@@ -632,7 +632,8 @@ def extract_paper_text(paper: PastPaper) -> str:
         raise ExtractionError(f"A past paper may have at most {settings.FORECAST_MAX_PAPER_PAGES} pages.")
     text = "\n".join(unicodedata.normalize("NFC", page_text) for _number, page_text in pages if page_text)
     if not text.strip():
-        raise ExtractionError("No readable text was found in this paper. Scanned images are not supported.")
+        # A scanned PDF was already read by the model (or refused with its own message).
+        raise ExtractionError("No readable text was found in this paper.")
     return text
 
 
@@ -658,21 +659,23 @@ def process_paper(paper: PastPaper, *, client=None, use_llm: bool | None = None)
     """Extract, split and link one paper; the paper ends ``ready`` or ``failed`` (never raises)."""
     from apps.ai_engine.extractors import ExtractionError
     from apps.core.models import UsageEvent
-    from apps.core.usage import record_ai_usage, track_ai_usage
+    from apps.core.usage import UsageCollector, record_ai_usage, track_ai_usage
 
     paper.status, paper.status_message = PastPaper.Status.PROCESSING, "Reading the paper..."
     paper.save(update_fields=["status", "status_message", "updated_at"])
+    reading = UsageCollector()  # a scanned paper's pages are read by the model
     try:
-        text = paper.text or extract_paper_text(paper)
+        with reading.activate():
+            text = paper.text or extract_paper_text(paper)
         use_llm = bool(getattr(settings, "FORECAST_LLM_SEGMENTATION", True)) if use_llm is None else use_llm
         with track_ai_usage() as collector:
             result = segment_paper(text, client=client, use_llm=use_llm and _model_allowed(paper.owner))
-        if collector.calls:
+        if collector.calls or reading.calls:
             record_ai_usage(
                 paper.owner, UsageEvent.EventType.AI_CALL, course=paper.course,
                 description=f"Past paper split: {paper.label}"[:255],
                 metadata={"feature": "past_paper_segmentation", "paper": paper.pk, "method": result.method},
-                collector=collector,
+                collector=collector, calls=reading.claim(),
             )
         if not result.segments:
             paper.text = text
@@ -699,6 +702,15 @@ def process_paper(paper: PastPaper, *, client=None, use_llm: bool | None = None)
                     paper.segmenter, paper.total_marks)
         return paper
     except ExtractionError as exc:
+        if reading.calls:  # pages read before the failure are billed all the same
+            try:
+                record_ai_usage(
+                    paper.owner, UsageEvent.EventType.AI_CALL, course=paper.course,
+                    description=f"Past paper reading: {paper.label}"[:255],
+                    metadata={"feature": "past_paper_reading", "paper": paper.pk}, collector=reading,
+                )
+            except Exception:  # noqa: BLE001 - billing must not hide the failure
+                logger.exception("Could not record the reading of past paper %s", paper.pk)
         return _fail(paper, str(exc) or "The paper could not be read.")
     except Exception:  # noqa: BLE001 - recorded on the paper
         logger.exception("Processing past paper %s failed", paper.pk)

@@ -28,8 +28,15 @@ class ExtractionError(Exception):
 # --------------------------------------------------------------------------
 # PDF
 # --------------------------------------------------------------------------
-def extract_pdf(path: str) -> list[tuple[int, str]]:
-    """Extract text page by page from a PDF."""
+def extract_pdf(path: str, *, max_pages: int | None = None) -> list[tuple[int, str]]:
+    """Extract text page by page from a PDF.
+
+    Pages without selectable text (scans, photos of notes) are read by the AI
+    model when it is available (:mod:`apps.ai_engine.ocr`); every page keeps
+    its number in the original document.  ``max_pages`` (default
+    ``MAX_DOCUMENT_PAGES``) is the caller's page limit: a longer PDF is
+    refused by the caller, so its pages are never sent to the model.
+    """
     try:
         from pypdf import PdfReader
     except ImportError as exc:  # pragma: no cover
@@ -55,17 +62,59 @@ def extract_pdf(path: str) -> list[tuple[int, str]]:
                 raw = ""
             text = normalize_whitespace(raw)
             pages.append((number, text))
-
-        if not any(text for _, text in pages):
-            raise ExtractionError(
-                "No selectable text was found in this PDF. It is probably a "
-                "scanned image; OCR is not supported yet."
-            )
-        return pages
     except ExtractionError:
         raise
     except Exception as exc:  # noqa: BLE001
         raise ExtractionError(f"Failed to read the PDF: {exc}") from exc
+
+    from . import ocr
+
+    scanned = [number for number, text in pages if ocr.page_needs_reading(text)]
+    if scanned:
+        limit = int(settings.MAX_DOCUMENT_PAGES if max_pages is None else max_pages)
+        pages = _read_scanned_pages(reader, pages, scanned, limit)
+    return pages
+
+
+def _read_scanned_pages(reader, pages, scanned, limit) -> list[tuple[int, str]]:
+    """``pages`` with the scanned ones read by the model (see :func:`extract_pdf`).
+
+    A PDF that also has selectable text keeps it when the model is not
+    available or fails; a fully scanned one raises ``ExtractionError`` with a
+    message for the student (the details are logged, never shown).
+    """
+    from . import ocr
+
+    has_text = any(text for _, text in pages)
+    if len(pages) > limit:
+        if has_text:
+            return pages  # the caller refuses it with its page-limit message
+        raise ExtractionError(
+            f"This document has {len(pages)} pages; the limit is {limit} pages per document. "
+            "Split it into smaller files and upload them separately."
+        )
+    if not ocr.ocr_available():
+        if has_text:
+            return pages
+        logger.warning("A scanned PDF cannot be read: the page reader is off or has no Gemini model.")
+        raise ExtractionError(ocr.UNAVAILABLE_MESSAGE)
+
+    try:
+        read = ocr.transcribe_pages(reader, scanned)
+    except Exception as exc:  # noqa: BLE001 - OCRUnavailable, or anything unexpected: logged, never shown
+        logger.warning("Scanned PDF pages could not be read: %s", exc,
+                       exc_info=not isinstance(exc, ocr.OCRUnavailable))
+        if has_text:
+            return pages
+        raise ExtractionError(ocr.UNAVAILABLE_MESSAGE) from exc
+
+    merged = []
+    for number, text in pages:
+        transcript = normalize_whitespace(read.get(number, ""))
+        merged.append((number, transcript or text))
+    if not any(text for _, text in merged):
+        raise ExtractionError("No readable text was found in this PDF.")
+    return merged
 
 
 # --------------------------------------------------------------------------
@@ -256,12 +305,13 @@ def detect_file_type(filename: str) -> str | None:
     return None
 
 
-def extract_text(path: str, file_type: str) -> list[tuple[int, str]]:
+def extract_text(path: str, file_type: str, *, max_pages: int | None = None) -> list[tuple[int, str]]:
     """Extract text from a document.
 
     Args:
         path: absolute path to the file on disk.
         file_type: one of ``pdf``, ``docx``, ``pptx``, ``txt``.
+        max_pages: the caller's page limit for a PDF (see :func:`extract_pdf`).
 
     Returns:
         A list of ``(page_number, text)`` pairs.
@@ -269,6 +319,8 @@ def extract_text(path: str, file_type: str) -> list[tuple[int, str]]:
     extractor = _EXTRACTORS.get((file_type or "").lower())
     if extractor is None:
         raise ExtractionError(f"Unsupported file type: {file_type!r}")
+    if extractor is extract_pdf:
+        return extract_pdf(path, max_pages=max_pages)
     return extractor(path)
 
 
