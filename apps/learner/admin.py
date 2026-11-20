@@ -18,6 +18,8 @@ from .models import (
     TeachBackAttempt,
     VivaSession,
     VivaTurn,
+    WatchItem,
+    WatchPlan,
 )
 
 
@@ -236,4 +238,27 @@ class VivaTurnAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
     raw_id_fields = ("session", "concept")
     readonly_fields = ("id", "created_at", "answered_at")
     date_hierarchy = "created_at"
+    list_per_page = 50
+
+
+@admin.register(WatchPlan)
+class WatchPlanAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
+    list_display = ("updated_at", "user", "course", "language")
+    list_filter = ("language",)
+    search_fields = ("user__username", "course__code", "course__title")
+    list_select_related = ("user", "course")
+    raw_id_fields = ("user", "course")
+    readonly_fields = ("id", "created_at", "updated_at")
+    date_hierarchy = "updated_at"
+    list_per_page = 50
+
+
+@admin.register(WatchItem)
+class WatchItemAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
+    list_display = ("plan", "position", "topic", "status", "mastery_before", "watched_at")
+    list_filter = ("status",)
+    search_fields = ("plan__user__username", "topic", "plan__course__code")
+    list_select_related = ("plan__user", "plan__course")
+    raw_id_fields = ("plan", "concept", "check_quiz")
+    readonly_fields = ("id",)
     list_per_page = 50

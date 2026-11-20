@@ -23,15 +23,16 @@ export function fmtDuration(seconds) {
 /** Views as "1.2M" / "১২ লাখ" style compact numbers. */
 const fmtViews = (n) => new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 }).format(Number(n) || 0);
 
-export function videosUrl({ courseId, q, concept, language }) {
+export function videosUrl({ courseId, q, concept, language, shown }) {
     const params = new URLSearchParams({ course: courseId });
+    if (shown) params.set('shown', String(shown));
     if (q) params.set('q', String(q).slice(0, 300));
     if (concept) params.set('concept', concept);
     if (language) params.set('language', language);
     return `/learner/videos/?${params.toString()}`;
 }
 
-function Thumbnail({ video }) {
+export function Thumbnail({ video }) {
     const [failed, setFailed] = useState(false);
     return (
         <span className="relative block w-full sm:w-36 shrink-0 aspect-video rounded-xl overflow-hidden bg-white/5">
@@ -94,7 +95,7 @@ function AddToCourse({ video, courseId }) {
     );
 }
 
-function MatchNote({ video }) {
+export function MatchNote({ video }) {
     const why = video.why || [];
     const quote = (video.quote || '').trim();
     if (!why.length && !quote) return null;

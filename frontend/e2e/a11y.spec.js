@@ -38,6 +38,8 @@ const ROUTES = [
     // Teach-back: the form (nothing submitted) and the latest checked attempt of e2e_showcase_quiz.
     ['teach-back', ids => `#/teach/${ids.root}`, 'showcase'],
     ['teach-back-result', ids => `#/teach/${ids.root}`, 'showcaseQuiz', showTeachBackResult],
+    // Watch plan (videos for what costs marks): the plan, or how it is chosen before the first build.
+    ['watch-plan', ids => `#/watch/${ids.course}`, 'showcase'],
     ['tutor-verified', '#/chat', 'showcase', openSeededChat],
     ['admin', '#/admin', 'staff'],
     ['login', '#/login', null],
@@ -173,7 +175,7 @@ for (const theme of ['dark', 'light']) {
 // The Bangla interface on representative screens (longer strings, Bengali fonts).
 const BANGLA_ROUTES = new Set([
     'dashboard', 'course-detail', 'quiz-runner', 'planner', 'settings', 'login', 'register', 'privacy',
-    'concept-map', 'concept-list', 'concept-detail', 'repair', 'teach-back', 'teach-back-result',
+    'concept-map', 'concept-list', 'concept-detail', 'repair', 'teach-back', 'teach-back-result', 'watch-plan',
 ]);
 for (const route of ROUTES.filter(([n]) => BANGLA_ROUTES.has(n))) {
     const [name, , session] = route;

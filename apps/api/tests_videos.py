@@ -269,6 +269,16 @@ class VideoApiTests(APITestCase):
         self.assertEqual(self.get(course=str(self.course.id), q="x", language="fr").status_code, 400)
         self.assertEqual(self.get(course=str(self.course.id), q="x" * 301).status_code, 400)
 
+    def test_how_many_videos(self):
+        with mock.patch("apps.api.views_videos.suggest_videos", return_value=PAYLOAD) as suggest:
+            self.get(course=str(self.course.id), q="recursion")
+            self.assertIsNone(suggest.call_args.kwargs["shown"])
+            self.get(course=str(self.course.id), q="recursion", shown="6")
+            self.assertEqual(suggest.call_args.kwargs["shown"], 6)
+            self.get(course=str(self.course.id), q="recursion", shown="50")
+            self.assertEqual(suggest.call_args.kwargs["shown"], 8)
+            self.assertEqual(self.get(course=str(self.course.id), q="recursion", shown="many").status_code, 400)
+
     @override_settings(YOUTUBE_API_KEY="")
     def test_without_a_key_a_search_link(self):
         response = self.get(course=str(self.course.id), q="use case diagram")

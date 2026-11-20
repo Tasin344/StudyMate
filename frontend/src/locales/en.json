@@ -2223,5 +2223,96 @@
     "opensInNewTab": "{title} (opens in a new tab)",
     "searchTheWeb": "Search the web",
     "searchTheWebHint": "Look this up online; the answer is marked as external"
+  },
+  "watch": {
+    "nav": "Watch plan",
+    "open": "Watch plan",
+    "eyebrow": "Watch plan",
+    "title": "Videos for what's costing you marks",
+    "subtitle": "A few short videos picked from your quiz mistakes, past-paper marks and your own notes - each with the minute that explains it, then a 3-question check.",
+    "backToCourse": "Back to {code}",
+    "backToPlan": "Back to the watch plan",
+    "course": "Course",
+    "language": "Videos in",
+    "languages": {
+      "en": "English",
+      "bn": "Bangla"
+    },
+    "build": "Build my watch plan",
+    "refresh": "Refresh plan",
+    "building": "Finding videos…",
+    "buildingHint": "Searching YouTube and matching the videos to your notes - about 10-20 seconds.",
+    "failed": "Something went wrong. Please try again.",
+    "noCourses": "No courses yet",
+    "noCoursesDesc": "Create a course and upload your notes; the watch plan picks videos for its topics.",
+    "noTopics": "This course has no topics yet. Upload your notes or slides - the topics are found automatically - then come back.",
+    "how": {
+      "title": "How your plan is chosen",
+      "missed": "What you got wrong",
+      "missedDesc": "Topics of the quiz questions you missed in the last 30 days come first.",
+      "exam": "Marks at risk",
+      "examDesc": "Topics your past papers ask about that you haven't mastered yet.",
+      "notes": "Your own notes",
+      "notesDesc": "Each video is ranked against your notes, and its captions are searched for the part that explains the topic."
+    },
+    "yourPlan": "Your watch plan",
+    "progress": "{done} of {total} done · about {minutes} min of video",
+    "progressLabel": "Watch plan progress",
+    "nothingToFix": "Nothing to fix right now",
+    "nothingToFixDesc": "You have mastered every topic of this course. Browse all topics below for more videos.",
+    "reason": {
+      "missed": {
+        "one": "Missed {count} question",
+        "other": "Missed {count} questions"
+      },
+      "exam": "≈{marks} marks in past papers",
+      "weak": "Mastery {pct}%",
+      "start": "Start here"
+    },
+    "watchFrom": "Watch from {start}",
+    "another": "Another video",
+    "markWatched": "Mark as watched",
+    "watchedLabel": "Watched",
+    "moment": {
+      "find": "Find the part about {topic}",
+      "reading": "Reading the captions…",
+      "range": "Watch {start}–{end}",
+      "notNamed": "The captions never name {topic} - watch it from the start.",
+      "noCaptions": "This video has no captions - watch it from the start.",
+      "failed": "Couldn't read the captions. Please try again.",
+      "otherLanguage": "This video is in {language} - try another video.",
+      "languageNames": {
+        "hi": "Hindi",
+        "ur": "Urdu",
+        "ta": "Tamil",
+        "te": "Telugu",
+        "other": "another language"
+      }
+    },
+    "check": {
+      "start": "I watched it - check myself",
+      "again": "Check again",
+      "preparing": "Preparing questions…",
+      "score": "{correct}/{total} correct",
+      "mastery": "Mastery {before}% → {now}%"
+    },
+    "browse": {
+      "title": "Browse all topics",
+      "subtitle": {
+        "one": "{count} topic from your material - open it to search YouTube.",
+        "other": "{count} topics from your material - open one to search YouTube."
+      },
+      "inPlan": "In plan",
+      "notPractised": "Not practised yet",
+      "mastery": "Mastery {pct}%",
+      "searching": "Searching YouTube…",
+      "sortLabel": "Sort videos",
+      "sort": {
+        "match": "Best match",
+        "views": "Most viewed",
+        "newest": "Newest"
+      }
+    },
+    "playLabel": "{label}: “{title}” on YouTube (opens a new tab)"
   }
 }

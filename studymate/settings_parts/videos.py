@@ -43,3 +43,21 @@ def apply(ns: dict) -> None:
     ns["REST_FRAMEWORK"]["DEFAULT_THROTTLE_RATES"]["video_suggestions"] = (
         f"{max(1, env_int('RATE_LIMIT_VIDEOS', 60))}/hour"
     )
+
+    # Watch plan (apps/learner/watchplan.py): a few videos for what costs the student marks.
+    #: Videos in a plan.
+    ns["WATCH_PLAN_SIZE"] = min(8, max(1, env_int("WATCH_PLAN_SIZE", 4)))
+    #: Extra topics searched when a topic's videos are about something else (bounds the quota a plan uses).
+    ns["WATCH_PLAN_EXTRA_SEARCHES"] = min(6, max(0, env_int("WATCH_PLAN_EXTRA_SEARCHES", 3)))
+    #: A topic whose best video matches the notes below this (0-100) is not a YouTube topic and is skipped.
+    ns["WATCH_PLAN_MIN_MATCH"] = min(100, max(0, env_int("WATCH_PLAN_MIN_MATCH", 40)))
+    #: Wrong answers count as "missed" for this many days.
+    ns["WATCH_PLAN_MISS_DAYS"] = max(1, env_int("WATCH_PLAN_MISS_DAYS", 30))
+    #: Plans built per user and hour (each build can search YouTube WATCH_PLAN_SIZE + EXTRA times).
+    ns["REST_FRAMEWORK"]["DEFAULT_THROTTLE_RATES"]["watch_plan"] = (
+        f"{max(1, env_int('RATE_LIMIT_WATCH_PLAN', 10))}/hour"
+    )
+    #: Watch-plan item actions per user and hour (finding the moment reads the video's captions).
+    ns["REST_FRAMEWORK"]["DEFAULT_THROTTLE_RATES"]["watch_item"] = (
+        f"{max(1, env_int('RATE_LIMIT_WATCH_ITEM', 120))}/hour"
+    )

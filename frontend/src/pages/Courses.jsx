@@ -330,6 +330,7 @@ export function CourseDetailPage({ courseId }) {
                         <MenuButton label={t('courses.addMaterial')} icon="bi-plus-lg" items={addItems} />
                         <a href={`#/forecast/${courseId}`} className={btn('ghost')}><i className="bi bi-graph-up-arrow" aria-hidden="true" />{t('forecast.openForecast')}</a>
                         <a href={vivaLink(courseId)} className={btn('ghost')} data-testid="course-viva"><i className="bi bi-mic" aria-hidden="true" />{t('viva.openViva')}</a>
+                        <a href={`#/watch/${courseId}`} className={btn('ghost')} data-testid="course-watch"><i className="bi bi-play-btn" aria-hidden="true" />{t('watch.open')}</a>
                         <button onClick={generateQuiz} disabled={generating} className={btn('ai')}>
                             {generating ? <><span className="spinner" aria-hidden="true" />{t('courses.generating')}</> : <><i className="bi bi-stars" />{t('courses.generateQuiz')}</>}
                         </button>

@@ -55,7 +55,7 @@ WATCH_URL = "https://www.youtube.com/watch?v="
 YOUTUBE = "youtube"
 SEARCH_LINK = "search_link"
 
-_CACHE_PREFIX = "videos:yt:v1:"
+_CACHE_PREFIX = "videos:yt:v2:"  # v2: candidates carry published_at
 _QUOTA_KEY = "videos:yt:quota-exhausted"
 _QUOTA_REASONS = {"quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded", "userRateLimitExceeded"}
 _VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
@@ -232,6 +232,7 @@ def candidate_from_api(item: dict, position: int) -> dict:
         "description": _clean_description(html.unescape(snippet.get("description") or "")),
         "duration_seconds": parse_duration((item.get("contentDetails") or {}).get("duration") or ""),
         "views": views,
+        "published_at": str(snippet.get("publishedAt") or ""),
         "thumbnail": thumb,
         "audio": (snippet.get("defaultAudioLanguage") or snippet.get("defaultLanguage") or "").lower(),
         "position": position,
@@ -545,6 +546,7 @@ def rank(candidates: list[dict], passages: list[dict], *, topic: str, language: 
             "channel": candidate["channel"],
             "duration_seconds": int(candidate.get("duration_seconds") or 0),
             "views": int(candidate.get("views") or 0),
+            "published_at": candidate.get("published_at") or "",
             "thumbnail": candidate["thumbnail"],
             "url": WATCH_URL + candidate["id"],
             # How well it matches the notes (the ranking also weighs language and popularity).
@@ -558,8 +560,34 @@ def rank(candidates: list[dict], passages: list[dict], *, topic: str, language: 
     return [item for _, item in ranked[:max(1, shown)]]
 
 
+def warm(course, topics: list[str], language: str = "auto") -> None:
+    """Search several topics at once (results cached), so a list of topics takes one search's time.
+
+    Network only (no database): each search is a thread; failures are left to
+    the caller's own ``suggest_videos`` call (which turns them into a search link).
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    subject = course_subject(course)
+    jobs = []
+    for topic in topics:
+        topic = (topic or "").strip()[:120]
+        if topic:
+            lang = resolve_language(topic, language)
+            jobs.append((build_query(topic, subject, lang), lang))
+    if len(jobs) < 2:
+        return
+    with ThreadPoolExecutor(max_workers=min(4, len(jobs)), thread_name_prefix="yt-warm") as pool:
+        futures = [pool.submit(fetch_candidates, query, lang) for query, lang in jobs]
+        for future in futures:
+            try:
+                future.result()
+            except Exception:  # noqa: BLE001 - see the docstring
+                pass
+
+
 def suggest_videos(user, course, *, q: str = "", concept=None, language: str = "auto",
-                   allow_api: bool = True) -> dict:
+                   allow_api: bool = True, shown: int | None = None) -> dict:
     """Video suggestions for a request or a concept of ``course``; never raises.
 
     Returns ``{query, topic, language, source, videos, search_url}`` where
@@ -595,7 +623,7 @@ def suggest_videos(user, course, *, q: str = "", concept=None, language: str = "
             passages = [{"text": f"{concept.name}. {concept.description}",
                          "document": getattr(source, "title", "") if source else "",
                          "page": str(concept.source_page or "") if source else ""}] + passages
-        shown = int(getattr(settings, "VIDEO_SUGGESTIONS_SHOWN", 4))
+        shown = int(shown or getattr(settings, "VIDEO_SUGGESTIONS_SHOWN", 4))
         videos = rank(candidates, passages, topic=topic, language=language, shown=shown,
                       course_df=course_df(user, course) if passages else None)
     except Exception:  # noqa: BLE001

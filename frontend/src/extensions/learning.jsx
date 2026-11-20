@@ -21,6 +21,7 @@ const TeachBackPage = lazy(() => import('../teachback/TeachBack').then(m => ({ d
 const ForecastPage = lazy(() => import('../forecast/Forecast').then(m => ({ default: m.ForecastPage })));
 // The viva simulator (#/viva, #/viva/<session>) loads on first use.
 const VivaPage = lazy(() => import('../viva/Viva').then(m => ({ default: m.VivaPage })));
+const WatchPlanPage = lazy(() => import('../watch/WatchPlan').then(m => ({ default: m.WatchPlanPage })));
 const COURSE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const routes = [
@@ -44,11 +45,16 @@ export const routes = [
     { path: 'viva', render: ({ seg }) => (!seg[1] || /^\d+$/.test(seg[1])
         ? <Suspense fallback={<LoadingSkeleton />}><VivaPage key={seg[1] || 'setup'} sessionId={seg[1] || ''} /></Suspense>
         : <NotFoundPage />) },
+    // Watch plan: a few videos for what costs the student marks (#/watch picks a course).
+    { path: 'watch', render: ({ seg }) => (!seg[1] || COURSE_ID.test(seg[1])
+        ? <Suspense fallback={<LoadingSkeleton />}><WatchPlanPage key={seg[1] || 'any'} courseId={seg[1] || ''} /></Suspense>
+        : <NotFoundPage />) },
 ];
 export const nav = [
     { path: '#/groups', icon: 'bi-people', get label() { return t('common.studyGroups'); } },
     { path: '#/forecast', icon: 'bi-graph-up-arrow', get label() { return t('forecast.nav'); } },
     { path: '#/viva', icon: 'bi-mic', get label() { return t('viva.nav'); } },
+    { path: '#/watch', icon: 'bi-play-btn', get label() { return t('watch.nav'); } },
 ];
 export const headerItems = [];
 const announceSynced = (n) => ui.toast(t('nav.syncedCountOfflineReviews', { count: n }), 'success');

@@ -624,13 +624,16 @@ def _copy(question) -> dict:
             "source_document_id": question.source_document_id, "source_page": question.source_page}
 
 
-def create_repair_session(user, concept: Concept) -> dict:
-    """A five-minute repair session on ``concept``: a short quiz, its flashcards and the reader page."""
+def create_repair_session(user, concept: Concept, *, questions: int | None = None) -> dict:
+    """A five-minute repair session on ``concept``: a short quiz, its flashcards and the reader page.
+
+    ``questions``: how many quiz questions (default ``LEARNER_REPAIR_QUESTIONS``).
+    """
     from apps.quizzes.models import Flashcard, Question, Quiz
 
     course = concept.course
     link_items(course, only_unlinked=True)
-    limit = max(1, int(settings.LEARNER_REPAIR_QUESTIONS))
+    limit = max(1, int(questions or settings.LEARNER_REPAIR_QUESTIONS))
     items = [_copy(q) for q in _repair_questions(user, concept, limit)]
     generated = 0
     if len(items) < min(REPAIR_MIN_QUESTIONS, limit):

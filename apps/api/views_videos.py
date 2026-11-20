@@ -1,6 +1,6 @@
 """GET /api/learner/videos/ - YouTube videos for a topic or a concept, ranked against the notes.
 
-``?course=<uuid>&q=<text>&concept=<id>&language=en|bn|auto``. The course must be
+``?course=<uuid>&q=<text>&concept=<id>&language=en|bn|auto&shown=1-8``. The course must be
 the student's own; the concept, if given, must belong to it. Always 200 with
 ``{query, topic, language, source, videos, search_url}``: ``source`` is
 ``youtube`` or ``search_link`` (no key, over quota, offline - see
@@ -22,6 +22,8 @@ from apps.learner.videos import suggest_videos
 
 #: Longest request text accepted (a tutor question is passed as it is).
 MAX_QUERY = 300
+#: Most videos one request may ask for (``shown``; the same single search, re-ranked).
+MAX_SHOWN = 8
 
 
 class VideoSuggestionThrottle(UserRateThrottle):
@@ -72,4 +74,8 @@ class VideoSuggestionsView(APIView):
             return _error("invalid_language", "language must be one of: en, bn, auto.",
                           status.HTTP_400_BAD_REQUEST)
 
-        return Response(suggest_videos(request.user, course, q=q, concept=concept, language=language))
+        try:
+            shown = min(MAX_SHOWN, max(1, int(params.get("shown") or 0))) if params.get("shown") else None
+        except (TypeError, ValueError):
+            return _error("invalid_shown", f"shown must be a number from 1 to {MAX_SHOWN}.", status.HTTP_400_BAD_REQUEST)
+        return Response(suggest_videos(request.user, course, q=q, concept=concept, language=language, shown=shown))

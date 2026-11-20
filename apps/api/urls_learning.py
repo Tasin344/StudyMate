@@ -61,3 +61,11 @@ from . import views_videos  # noqa: E402 - YouTube video suggestions are appende
 urlpatterns += [
     path("learner/videos/", views_videos.VideoSuggestionsView.as_view(), name="learner-videos"),
 ]
+
+from . import views_watchplan  # noqa: E402 - the watch plan (videos for what costs the student marks)
+
+urlpatterns += [
+    path("learner/watch-plan/", views_watchplan.WatchPlanView.as_view(), name="learner-watch-plan"),
+    path("learner/watch-plan/items/<int:pk>/<slug:action>/", views_watchplan.WatchItemView.as_view(),
+         name="learner-watch-item"),
+]

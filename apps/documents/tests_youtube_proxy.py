@@ -146,3 +146,49 @@ class TranscriptFailureMessageTests(SimpleTestCase):
             self.fetch(mock.Mock(side_effect=get))
         self.assertEqual(caught.exception.code, "no_captions")
         self.assertIn("no captions", str(caught.exception).lower())
+
+    @override_settings(AI_HTTP_PROXY="")
+    def test_listed_captions_that_could_not_be_fetched_are_out_of_reach(self):
+        # The watch page lists caption tracks (the video has captions), but the track
+        # answers empty and the other routes fail: "try again", not "no captions".
+        def get(url, **kwargs):
+            if "/watch" in url:
+                return Resp(WATCH)
+            return Resp("", status=200, content_type="text/xml")
+
+        with self.assertRaises(youtube.TranscriptUnavailable) as caught:
+            self.fetch(mock.Mock(side_effect=get))
+        self.assertEqual(caught.exception.code, "youtube_unreachable")
+
+
+@override_settings(YOUTUBE_MAX_ROTATIONS=3, YOUTUBE_DEADLINE=30.0, AI_HTTP_PROXY="")
+class CaptionSegmentTests(SimpleTestCase):
+    """Timed caption lines, for "Watch 2:14-6:40" in the watch plan."""
+
+    def fetch(self, get):
+        with mock.patch("apps.documents.youtube.requests.get", get):
+            return youtube.fetch_youtube_segments(VIDEO_ID)
+
+    def test_the_caption_track_gives_timed_lines(self):
+        get, _ = fake_get([])
+        segments = self.fetch(get)
+        self.assertEqual([(s["start"], s["text"]) for s in segments],
+                         [(0.0, "Chlorophyll absorbs light."), (2.0, "It is green.")])
+        self.assertEqual(segments[0]["end"], 2.0)  # until the next line
+        self.assertGreater(segments[1]["end"], segments[1]["start"])
+
+    def test_the_other_caption_formats(self):
+        srv3 = Resp('<timedtext format="3"><body><p t="1500" d="2000">Hello &amp; welcome</p>'
+                    '<p t="4000" d="1000">Bye</p></body></timedtext>', content_type="text/xml")
+        self.assertEqual(youtube.parse_segments(srv3),
+                         [{"start": 1.5, "end": 3.5, "text": "Hello & welcome"}, {"start": 4.0, "end": 5.0, "text": "Bye"}])
+        json3 = Resp(json.dumps({"events": [{"tStartMs": 1000, "dDurationMs": 2000, "segs": [{"utf8": "Hi "}, {"utf8": "there"}]},
+                                            {"tStartMs": 3000, "segs": [{"utf8": "\n"}]}]}),
+                     content_type="application/json")
+        self.assertEqual(youtube.parse_segments(json3), [{"start": 1.0, "end": 3.0, "text": "Hi there"}])
+
+    def test_a_refusal_page_is_out_of_reach(self):
+        get, _ = fake_get([BLOCKED] * 20)
+        with self.assertRaises(youtube.TranscriptUnavailable) as caught:
+            self.fetch(get)
+        self.assertEqual(caught.exception.code, "youtube_unreachable")

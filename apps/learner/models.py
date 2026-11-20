@@ -489,3 +489,51 @@ class VivaTurn(models.Model):
 
     def __str__(self) -> str:
         return f"viva {self.session_id} · Q{self.number} {self.kind}"
+
+
+class WatchPlan(models.Model):
+    """A student's watch plan for one course: a few videos for what most needs fixing.
+
+    See apps/learner/watchplan.py and docs/superpowers/specs/2026-11-20-watch-plan-design.md.
+    """
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="watch_plans")
+    course = models.ForeignKey("courses.Course", on_delete=models.CASCADE, related_name="watch_plans")
+    language = models.CharField(max_length=4, default="auto")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "course"], name="learner_watchplan_unique")]
+
+    def __str__(self) -> str:
+        return f"{self.user} · {self.course} watch plan"
+
+
+class WatchItem(models.Model):
+    """One video of a watch plan: the concept, why it is there, and how the student got on."""
+
+    class Status(models.TextChoices):
+        TODO = "todo", "To watch"
+        WATCHED = "watched", "Watched"
+
+    plan = models.ForeignKey(WatchPlan, on_delete=models.CASCADE, related_name="items")
+    concept = models.ForeignKey(Concept, on_delete=models.SET_NULL, null=True, blank=True, related_name="watch_items")
+    topic = models.CharField(max_length=150, help_text="The concept's name (kept if the concept goes).")
+    position = models.PositiveIntegerField(default=0)
+    reason = models.JSONField(default=dict, blank=True, help_text="{kind: missed|exam|weak|start, ...}")
+    video = models.JSONField(null=True, blank=True, help_text="The video shown (None: only a search link).")
+    alternatives = models.JSONField(default=list, blank=True)
+    search_url = models.URLField(max_length=500, blank=True)
+    moment = models.JSONField(null=True, blank=True, help_text="{found, start, end, quote} for the video shown.")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.TODO)
+    mastery_before = models.FloatField(null=True, blank=True)
+    check_quiz = models.ForeignKey("quizzes.Quiz", on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name="watch_items")
+    watched_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["plan", "position"]
+
+    def __str__(self) -> str:
+        return f"{self.plan} · {self.topic}"

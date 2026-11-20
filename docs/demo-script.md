@@ -122,6 +122,28 @@ What the audience should notice, in one line each:
 - A Banglish or Bangla question finds English slides, and says what it searched for.
 - It all still works with the internet unplugged (say this if you used the offline path).
 
+## Part 3: watch plan (1.5 minutes, needs internet)
+
+Videos for what is costing her marks, picked from the learner model and the
+past papers (`docs/superpowers/specs/2026-11-20-watch-plan-design.md`). Do
+the preparation **after** any `seed_showcase --reset` (the reset deletes the
+plan): open the watch plan once, press **Build my watch plan** and
+**Find the part about ...** on each of the four items (searches are
+cached for 7 days; reading a video's captions takes 10-30 s through Tor, and
+the minute it finds is kept).
+
+| Time | Where | Do | Say / point at |
+|---|---|---|---|
+| 12:00-12:30 | Watch plan | Courses -> BIO 101 -> **Watch plan** (next to Generate quiz). Press **Refresh plan** (about 3 s). | Four videos, about 38 minutes, each with its reason: **"Light-dependent reactions - Missed 5 questions · ≈4.3 marks in past papers"**, then Calvin cycle (missed 3, ≈3.2 marks), Photolysis, Photosystem II. "A YouTube search gives her a hundred videos. StudyMate knows which questions she got wrong and what the exam asks, so it gives her four - in the order that costs her the most marks." |
+| 12:30-13:00 | First two items | Point at **Watch 0:37-1:35** on Light-dependent reactions and the caption line under it, then at the Calvin cycle item: a 17-minute video, **Watch 3:46-6:32**. | "It read the videos' captions and found the minutes that explain her weak concepts, so she does not watch 17 minutes for one idea." (A 50-minute RAG conference talk became **Watch 0:00-2:39**.) The quote under each title is her own slide sentence the video matches. Photolysis shows **"This video is in Hindi - try another video"**: its title is English, the speech is not - **Another video** swaps it. |
+| 13:00-13:30 | Check | **I watched it - check myself** -> answer the three questions -> **Back to the watch plan**. | The item now shows the score and **mastery before -> now** (rehearsed on another course: **"5/5 correct · Mastery 6% → 100%"** for Embedding Generation), and the progress bar moves. "The video is not the end: the check updates her concept map, and the next refresh moves on to what is still weak." The check changes her mastery: `seed_showcase --reset` afterwards, as for part 1. |
+| (if asked) | Browse all topics | Open any topic -> **Most viewed** / **Newest**. | Every concept of the course, searched only when opened (the YouTube quota is 100 searches a day). |
+
+Without internet or YouTube quota every item carries a **Search on YouTube**
+link instead of a video; the reasons and the check still work. A video whose
+captions are in Hindi says so ("This video is in Hindi - try another video");
+**Another video** swaps in the next match.
+
 ## 30-second version
 
 Prepare two tabs: **(1)** the concept map of BIO 101 (root-cause card on

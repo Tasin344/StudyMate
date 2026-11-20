@@ -145,16 +145,38 @@ def extract_video_id(url: str) -> str:
 
 def fetch_youtube_transcript(url: str) -> str:
     """Return the transcript text for the YouTube video at *url*."""
-    video_id = extract_video_id(url)
+    return _fetch_with_budget(extract_video_id(url), _parse_transcript_response)
+
+
+def fetch_youtube_segments(url_or_id: str) -> list[dict]:
+    """The video's captions as timed lines ``[{start, end, text}]`` (seconds).
+
+    Same route as the transcript import (proxy, new circuits, refusal pages never
+    parsed); raises ``TranscriptUnavailable`` (``no_captions`` / ``youtube_unreachable``).
+    """
+    video_id = url_or_id if _VIDEO_ID_RE.fullmatch(url_or_id or "") else extract_video_id(url_or_id)
+    return _fetch_with_budget(video_id, parse_segments)
+
+
+_VIDEO_ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
+
+
+def _fetch_with_budget(video_id: str, parse):
     _budget.rotations = int(getattr(settings, "YOUTUBE_MAX_ROTATIONS", 6)) if YOUTUBE_CIRCUIT.can_rotate() else 0
     _budget.deadline = time.monotonic() + 2 * float(getattr(settings, "YOUTUBE_DEADLINE", 30.0))
     try:
-        return _fetch_transcript(video_id)
+        return _fetch_transcript(video_id, parse)
     finally:
         _budget.rotations = 0
 
 
-def _fetch_transcript(video_id: str) -> str:
+def _found(result) -> bool:
+    return bool(result.strip()) if isinstance(result, str) else bool(result)
+
+
+def _fetch_transcript(video_id: str, parse=None):
+    """The video's captions through *parse* (a response -> text or timed lines)."""
+    parse = parse or _parse_transcript_response
 
     # First request: the watch page.  When this module is exercised in tests the
     # mocked response may itself be the transcript payload, so we handle both.
@@ -174,23 +196,25 @@ def _fetch_transcript(video_id: str) -> str:
         page_resp = None
         page_text = ""
     # Did YouTube itself answer (not a refusal of the exit node)? Then a
-    # missing transcript means the video has no captions.
-    reached = page_resp is not None and bool(page_text) and not _refused(page_resp)
+    # missing transcript means the video has no captions - unless the page
+    # lists caption tracks: then they exist and fetching them failed.
+    reached = (page_resp is not None and bool(page_text) and not _refused(page_resp)
+               and '"captionTracks"' not in page_text)
 
     # Watch page carries caption tracks -> fetch the transcript from there.
     if "captionTracks" in page_text or "INNERTUBE_API_KEY" in page_text:
-        transcript = _transcript_from_html(page_text, video_id)
-        if transcript.strip():
+        transcript = _transcript_from_html(page_text, video_id, parse)
+        if _found(transcript):
             return transcript
-        transcript = _transcript_from_innertube(page_text, video_id)
-        if transcript.strip():
+        transcript = _transcript_from_innertube(page_text, video_id, parse)
+        if _found(transcript):
             return transcript
 
     # The first response may itself be the transcript payload (common in tests);
     # never a refusal page ("confirm you're not a bot" was imported as the transcript).
     if page_resp is not None and not _refused(page_resp):
-        transcript = _parse_transcript_response(page_resp)
-        if transcript.strip():
+        transcript = parse(page_resp)
+        if _found(transcript):
             return transcript
 
     # Direct timedtext endpoint (legacy / simple mocks).
@@ -212,8 +236,8 @@ def _fetch_transcript(video_id: str) -> str:
             continue
         if _refused(resp):
             continue
-        transcript = _parse_transcript_response(resp)
-        if transcript.strip():
+        transcript = parse(resp)
+        if _found(transcript):
             return transcript
 
     if reached:
@@ -261,7 +285,8 @@ def _choose_track(tracks: list[dict]) -> dict:
     return tracks[0]
 
 
-def _transcript_from_html(html_text: str, video_id: str) -> str:
+def _transcript_from_html(html_text: str, video_id: str, parse=None):
+    parse = parse or _parse_transcript_response
     tracks = _extract_caption_tracks(html_text)
     if not tracks:
         return ""
@@ -282,10 +307,11 @@ def _transcript_from_html(html_text: str, video_id: str) -> str:
         resp.raise_for_status()
     except Exception:  # noqa: BLE001
         return ""
-    return _parse_transcript_response(resp)
+    return parse(resp)
 
 
-def _transcript_from_innertube(html_text: str, video_id: str) -> str:
+def _transcript_from_innertube(html_text: str, video_id: str, parse=None):
+    parse = parse or _parse_transcript_response
     key_match = re.search(r'"INNERTUBE_API_KEY"\s*:\s*"([^"]+)"', html_text)
     if not key_match:
         return ""
@@ -325,7 +351,7 @@ def _transcript_from_innertube(html_text: str, video_id: str) -> str:
         transcript_resp.raise_for_status()
     except Exception:  # noqa: BLE001
         return ""
-    return _parse_transcript_response(transcript_resp)
+    return parse(transcript_resp)
 
 
 def _parse_transcript_response(resp) -> str:
@@ -426,3 +452,66 @@ def _normalize(text: str) -> str:
     text = text.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
     text = re.sub(r"\s+", " ", text).strip()
     return text
+
+
+# --------------------------------------------------------------------------- #
+# Timed caption lines
+# --------------------------------------------------------------------------- #
+
+_DEFAULT_LINE_SECONDS = 4.0
+
+
+def parse_segments(resp) -> list[dict]:
+    """Timed caption lines from a caption-track response (legacy XML, srv3 or json3)."""
+    text = getattr(resp, "text", None)
+    if text is None:
+        try:
+            text = resp.content.decode("utf-8", "replace")
+        except Exception:  # noqa: BLE001
+            return []
+    raw: list[tuple[float, float | None, str]] = []
+    data = None
+    if text.lstrip()[:1] in ("{", "["):
+        try:
+            data = json.loads(text)
+        except (json.JSONDecodeError, ValueError):
+            data = None
+    if isinstance(data, dict) and isinstance(data.get("events"), list):
+        for event in data["events"]:
+            if not isinstance(event, dict) or "tStartMs" not in event:
+                continue
+            line = "".join(str(seg.get("utf8", "")) for seg in (event.get("segs") or []) if isinstance(seg, dict))
+            duration = event.get("dDurationMs")
+            raw.append((float(event["tStartMs"]) / 1000, float(duration) / 1000 if duration else None, line))
+    elif data is None and not re.search(r"<!(DOCTYPE|ENTITY)", text, re.IGNORECASE):
+        try:
+            root = ElementTree.fromstring(text)
+        except (ElementTree.ParseError, ValueError, TypeError):
+            return []
+        for element in root.iter():
+            tag = element.tag.split("}")[-1].lower()
+            try:
+                if tag == "text" and "start" in element.attrib:  # seconds
+                    start = float(element.attrib["start"])
+                    duration = float(element.attrib["dur"]) if element.attrib.get("dur") else None
+                elif tag == "p" and "t" in element.attrib:  # srv3: milliseconds
+                    start = float(element.attrib["t"]) / 1000
+                    duration = float(element.attrib["d"]) / 1000 if element.attrib.get("d") else None
+                else:
+                    continue
+            except ValueError:
+                continue
+            raw.append((start, duration, "".join(element.itertext())))
+    lines = [(start, duration, _normalize(line)) for start, duration, line in raw]
+    lines = [line for line in lines if line[2]]
+    lines.sort(key=lambda line: line[0])
+    segments = []
+    for index, (start, duration, line) in enumerate(lines):
+        if duration:
+            end = start + duration
+        elif index + 1 < len(lines):
+            end = lines[index + 1][0]
+        else:
+            end = start + _DEFAULT_LINE_SECONDS
+        segments.append({"start": round(start, 2), "end": round(max(end, start), 2), "text": line})
+    return segments
