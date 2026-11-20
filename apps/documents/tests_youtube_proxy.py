@@ -108,3 +108,41 @@ class TranscriptProxyTests(SimpleTestCase):
         with self.assertRaises(ValueError):
             self.fetch(get)
         self.assertEqual(len([c for c in calls if "/watch" in c["url"]]), 1)
+
+
+@override_settings(YOUTUBE_MAX_ROTATIONS=3, YOUTUBE_DEADLINE=30.0)
+class TranscriptFailureMessageTests(SimpleTestCase):
+    """A student was told "No transcript could be fetched for this YouTube video."
+    when Tor exits were refused; the retry a minute later imported it. Out of
+    reach and "this video has no captions" are different things to say."""
+
+    def fetch(self, get):
+        with mock.patch("apps.documents.youtube.requests.get", get):
+            return youtube.fetch_youtube_transcript(f"https://www.youtube.com/watch?v={VIDEO_ID}")
+
+    @override_settings(AI_HTTP_PROXY="socks5h://127.0.0.1:9050")
+    def test_youtube_out_of_reach_says_try_again(self):
+        get, _ = fake_get([BLOCKED] * 50)
+        with self.assertRaises(youtube.TranscriptUnavailable) as caught:
+            self.fetch(get)
+        self.assertEqual(caught.exception.code, "youtube_unreachable")
+        self.assertIn("try again", str(caught.exception).lower())
+
+    @override_settings(AI_HTTP_PROXY="socks5h://127.0.0.1:9050")
+    def test_a_bot_check_on_every_exit_is_out_of_reach_too(self):
+        get, _ = fake_get([BOT_CHECK] * 50)
+        with self.assertRaises(youtube.TranscriptUnavailable) as caught:
+            self.fetch(get)
+        self.assertEqual(caught.exception.code, "youtube_unreachable")
+
+    @override_settings(AI_HTTP_PROXY="")
+    def test_a_video_without_captions_says_so(self):
+        def get(url, **kwargs):
+            if "/watch" in url:
+                return Resp("<html><title>A video</title><body>no caption tracks here</body></html>")
+            return Resp("", status=200, content_type="text/xml")
+
+        with self.assertRaises(youtube.TranscriptUnavailable) as caught:
+            self.fetch(mock.Mock(side_effect=get))
+        self.assertEqual(caught.exception.code, "no_captions")
+        self.assertIn("no captions", str(caught.exception).lower())

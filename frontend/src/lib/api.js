@@ -1,6 +1,14 @@
 
 
 // ─── API Client ────────────────────────────────────────────────────────────────
+// An Error with the server's message (written for the student), its code and the HTTP status.
+function apiError(err, res) {
+    const failure = new Error(err?.error?.message || err?.detail || res.statusText);
+    failure.code = err?.error?.code || null;
+    failure.status = res.status;
+    return failure;
+}
+
 export const API = {
     base: '/api',
     token: null,
@@ -23,7 +31,7 @@ export const API = {
         if (res.status === 401) { this.clearToken(); window.location.hash = '#/login'; return null; }
         if (!res.ok) {
             const err = await res.json().catch(() => ({}));
-            throw new Error(err?.error?.message || err?.detail || res.statusText);
+            throw apiError(err, res);
         }
         if (res.status === 204) return null;
         return res.json();
@@ -39,7 +47,7 @@ export const API = {
         if (res.status === 401) { this.clearToken(); window.location.hash = '#/login'; return null; }
         if (!res.ok) {
             const err = await res.json().catch(() => ({}));
-            throw new Error(err?.error?.message || err?.detail || res.statusText);
+            throw apiError(err, res);
         }
         return res.json();
     },
@@ -55,7 +63,7 @@ export const API = {
         if (res.status === 401) { this.clearToken(); window.location.hash = '#/login'; return null; }
         if (!res.ok) {
             const err = await res.json().catch(() => ({}));
-            throw new Error(err?.error?.message || err?.detail || res.statusText);
+            throw apiError(err, res);
         }
         return res.json();
     },

@@ -54,6 +54,21 @@ def _requests():
     return _fallback
 
 
+class TranscriptUnavailable(ValueError):
+    """The transcript could not be imported; ``str()`` is written for the student.
+
+    ``code``: ``youtube_unreachable`` (every route was refused or failed - try
+    again) or ``no_captions`` (YouTube answered; the video has no captions).
+    """
+
+    def __init__(self, message: str, *, code: str):
+        super().__init__(message)
+        self.code = code
+
+
+UNREACHABLE_MESSAGE = "YouTube couldn't be reached just now. Please try again in a moment."
+NO_CAPTIONS_MESSAGE = "This video has no captions (subtitles), so there is no transcript to import."
+
 #: The rotation budget and deadline of the import running in this thread.
 _budget = threading.local()
 #: A page that is no answer but a refusal of the exit node (bot check, consent wall).
@@ -158,6 +173,9 @@ def _fetch_transcript(video_id: str) -> str:
     except Exception:  # noqa: BLE001
         page_resp = None
         page_text = ""
+    # Did YouTube itself answer (not a refusal of the exit node)? Then a
+    # missing transcript means the video has no captions.
+    reached = page_resp is not None and bool(page_text) and not _refused(page_resp)
 
     # Watch page carries caption tracks -> fetch the transcript from there.
     if "captionTracks" in page_text or "INNERTUBE_API_KEY" in page_text:
@@ -168,8 +186,9 @@ def _fetch_transcript(video_id: str) -> str:
         if transcript.strip():
             return transcript
 
-    # The first response may itself be the transcript payload (common in tests).
-    if page_resp is not None:
+    # The first response may itself be the transcript payload (common in tests);
+    # never a refusal page ("confirm you're not a bot" was imported as the transcript).
+    if page_resp is not None and not _refused(page_resp):
         transcript = _parse_transcript_response(page_resp)
         if transcript.strip():
             return transcript
@@ -191,11 +210,15 @@ def _fetch_transcript(video_id: str) -> str:
             resp.raise_for_status()
         except Exception:  # noqa: BLE001
             continue
+        if _refused(resp):
+            continue
         transcript = _parse_transcript_response(resp)
         if transcript.strip():
             return transcript
 
-    raise ValueError("No transcript could be fetched for this YouTube video.")
+    if reached:
+        raise TranscriptUnavailable(NO_CAPTIONS_MESSAGE, code="no_captions")
+    raise TranscriptUnavailable(UNREACHABLE_MESSAGE, code="youtube_unreachable")
 
 
 # --------------------------------------------------------------------------- #

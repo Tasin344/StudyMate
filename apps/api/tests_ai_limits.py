@@ -259,6 +259,30 @@ class UploadCapTests(APITestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.data["error"]["code"], "course_document_limit")
 
+    def test_a_failed_youtube_import_says_why_in_plain_words(self):
+        from apps.documents.youtube import TranscriptUnavailable
+
+        cases = [
+            (TranscriptUnavailable("YouTube couldn't be reached just now. Please try again in a moment.",
+                                   code="youtube_unreachable"), "youtube_unreachable", "try again"),
+            (TranscriptUnavailable("This video has no captions (subtitles), so there is no transcript to import.",
+                                   code="no_captions"), "no_captions", "no captions"),
+            # Anything unexpected: a plain message, never the exception text.
+            (RuntimeError("<!DOCTYPE html> SOCKSHTTPSConnectionPool(host='www.youtube.com')"), "transcript_failed",
+             "try again"),
+        ]
+        for exc, code, words in cases:
+            with self.subTest(code=code), \
+                    mock.patch("apps.api.views_documents.fetch_youtube_transcript", side_effect=exc):
+                response = self.client.post(reverse("api:document-youtube"),
+                                            {"course": str(self.course.id), "url": "https://youtu.be/dQw4w9WgXcQ"})
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.data["error"]["code"], code)
+                message = response.data["error"]["message"]
+                self.assertIn(words, message.lower())
+                self.assertNotIn("<!DOCTYPE", message)
+                self.assertNotIn("SOCKS", message)
+
     @override_settings(MAX_DOCUMENT_PAGES=1)
     def test_documents_over_the_page_cap_fail_with_a_clear_message(self):
         from reportlab.lib.pagesizes import letter

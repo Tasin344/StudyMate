@@ -93,12 +93,16 @@ _VIDEO_RE = re.compile(
     r"|\b(?:any|some|good|best|kono|kichu|ekta)\s+(?:good\s+|nice\s+|short\s+|video\s+)?(?:videos?|tutorials?)\b"
     r"|\btutorials?\s+(?:on|about|for)\b"
     r"|\bclass\s+videos?\b|\bvideo\s+(?:class(?:es)?|lectures?|tutorials?)\b|\bonline\s+class(?:es)?\b"
-    r"|\bwatch\b(?:\s+[\w'-]+){0,2}?\s+videos?\b"
+    r"|\bwatch\b(?:\s+[\w'-]+){0,2}?\s+(?:videos?|lectures?|tutorials?|class(?:es)?)\b"
+    r"|\b(?:any|some|good|best)\s+(?:good\s+|nice\s+|short\s+|video\s+|online\s+)?(?:lectures?|class(?:es)?)\s+(?:on|about|for)\b"
+    r"|\b(?:niye|nie|upor|opor|sombondhe)\s+(?:kono\s+|ekta\s+|kichu\s+|bhalo\s+|valo\s+)?(?:class(?:es)?|lectures?|tutorials?)"
+    r"\s+(?:suggest|recommend|dao|daw|den|din|chai|lagbe)\b"
+    r"|(?:নিয়ে|সম্পর্কে|উপর|ওপর)\s+(?:কোনো\s+|ভালো\s+|কিছু\s+|একটা\s+)?(?:ক্লাস|লেকচার|টিউটোরিয়াল)"
     r"|\bvideos?\s+(?:dao|daw|den|din|chai|lagbe|suggest|recommend|link)\b"
     r"|\b(?:er|niye|nie|upor|opor|sombondhe)\s+(?:kono\s+|ekta\s+|kichu\s+|bhalo\s+|valo\s+)?videos?\b"
 )
 #: A request verb: "suggest a video to summarize" stays a video request.
-_SUGGEST_RE = re.compile(r"\b(?:suggest|recommend|share|find|show|send|watch)\b|সাজেস্ট|দাও|দিন")
+_SUGGEST_RE = re.compile(r"\b(?:suggest|recommend|share|find|show|send|watch|search|look\s+up)\b|সাজেস্ট|দাও|দিন|খুঁজ|খুজ")
 #: "YouTube" alone is no request ("how does YouTube's algorithm work?"): it
 #: needs a video word or a request verb with it.
 _YOUTUBE_RE = re.compile(r"\byoutube\b|ইউটিউব")
@@ -137,6 +141,12 @@ _VIDEO_FILLER = frozenset(unicodedata.normalize("NFC", word) for word in """
 """.split())
 #: Only at the end of a question ("how does X work?").
 _TRAILING_FILLER = frozenset("work works mean means meaning happen happens বলে".split())
+#: Only at the start ("search youtube and suggest ...", "videos to learn SQL joins",
+#: "youtube e search kore ...", "ইউটিউবে খুঁজে ..."): "linear search" keeps its last word.
+_LEADING_FILLER = frozenset(unicodedata.normalize("NFC", word) for word in """
+    search searching look up and then also e te theke kore kre learn understand study revise master
+    খুঁজে খুজে খুঁজো সার্চ করে থেকে শিখতে বুঝতে
+""".split())
 _EDGE_PUNCT = ",.?!;:\"'()[]{}।…“”‘’"
 
 
@@ -153,7 +163,7 @@ def video_topic(text: str) -> str:
         bare = token.strip(_EDGE_PUNCT).casefold()
         return not bare or bare in _VIDEO_FILLER
 
-    while tokens and filler(tokens[0]):
+    while tokens and (filler(tokens[0]) or tokens[0].strip(_EDGE_PUNCT).casefold() in _LEADING_FILLER):
         tokens.pop(0)
     while tokens and (filler(tokens[-1]) or tokens[-1].strip(_EDGE_PUNCT).casefold() in _TRAILING_FILLER):
         tokens.pop()

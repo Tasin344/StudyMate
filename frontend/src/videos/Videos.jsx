@@ -52,8 +52,9 @@ function Thumbnail({ video }) {
 }
 
 function AddToCourse({ video, courseId }) {
-    // idle -> adding -> added | failed
+    // idle -> adding -> added | failed (failure: the server's error code, for the message)
     const [state, setState] = useState('idle');
+    const [failure, setFailure] = useState(null);
     const mounted = useRef(true);
     useEffect(() => () => { mounted.current = false; }, []);
     if (!courseId) return null;
@@ -63,7 +64,7 @@ function AddToCourse({ video, courseId }) {
             await API.post('/documents/youtube/', { course: courseId, url: video.url, title: video.title.slice(0, 255) });
             if (mounted.current) setState('added');
         } catch (err) {
-            if (mounted.current) setState('failed');
+            if (mounted.current) { setFailure(err && err.code); setState('failed'); }
         }
     };
     if (state === 'added') {
@@ -84,7 +85,9 @@ function AddToCourse({ video, courseId }) {
             {state === 'adding' && <span className="sr-only" role="status">{t('videos.adding')}</span>}
             {state === 'failed' && (
                 <p className="text-xs text-rose basis-full flex items-start gap-1.5" role="alert">
-                    <i className="bi bi-exclamation-circle mt-px" aria-hidden="true" />{t('videos.addFailed')}
+                    <i className="bi bi-exclamation-circle mt-px" aria-hidden="true" />
+                    {failure === 'youtube_unreachable' ? t('videos.addUnreachable')
+                        : failure === 'no_captions' ? t('videos.addNoCaptions') : t('videos.addFailed')}
                 </p>
             )}
         </>

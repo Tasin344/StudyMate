@@ -36,7 +36,7 @@ from .serializers import (
 from .throttling import AIRateLimitThrottle, UploadRateThrottle
 from .views_ai import document_cap_response
 
-from apps.documents.youtube import extract_video_id, fetch_youtube_transcript
+from apps.documents.youtube import TranscriptUnavailable, extract_video_id, fetch_youtube_transcript
 
 logger = logging.getLogger("studymate.api")
 
@@ -171,9 +171,23 @@ class DocumentViewSet(viewsets.ReadOnlyModelViewSet):
         try:
             video_id = extract_video_id(url)
             transcript = fetch_youtube_transcript(url)
-        except Exception as exc:  # noqa: BLE001
+        except TranscriptUnavailable as exc:
+            # "couldn't reach YouTube - try again" / "this video has no captions".
+            logger.warning("YouTube import of %s failed: %s", url[:120], exc.code)
             return Response(
-                {"error": {"code": "transcript_failed", "message": str(exc)}},
+                {"error": {"code": exc.code, "message": str(exc)}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except ValueError as exc:  # "Invalid YouTube URL."
+            return Response(
+                {"error": {"code": "invalid_url", "message": str(exc)}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except Exception:  # noqa: BLE001 - never the exception text (proxy errors, HTML pages)
+            logger.exception("YouTube import of %s failed", url[:120])
+            return Response(
+                {"error": {"code": "transcript_failed",
+                           "message": "The transcript couldn't be imported just now. Please try again in a moment."}},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 

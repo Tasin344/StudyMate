@@ -145,7 +145,7 @@ test.describe('tutor video suggestions', () => {
         await stubThumbnails(page);
         await page.route('**/api/learner/videos/**', route => route.fulfill({ json: fixture() }));
         await page.route('**/api/documents/youtube/', route => route.fulfill({
-            status: 400, json: { error: { code: 'transcript_failed', message: 'No transcript could be fetched for this YouTube video.' } },
+            status: 400, json: { error: { code: 'youtube_unreachable', message: "YouTube couldn't be reached just now. Please try again in a moment." } },
         }));
         await page.goto('/#/');
         const { course } = await seededCourse(page);
@@ -154,7 +154,9 @@ test.describe('tutor video suggestions', () => {
         await expect(conversation.locator('a[href^="#/read/"]').first()).toBeVisible({ timeout: 30_000 });
         await conversation.getByTestId('videos-on-this').click();
         await conversation.getByTestId('video-card').first().getByRole('button', { name: /Add to course: the transcript/ }).click();
-        await expect(conversation.getByRole('alert')).toContainText("Couldn't add this video");
+        // Out of reach is not "no captions": the student is told to try again, and can.
+        await expect(conversation.getByRole('alert')).toContainText("Couldn't reach YouTube just now - try again in a moment.");
+        await expect(conversation.getByTestId('video-card').first().getByRole('button', { name: /Add to course: the transcript/ })).toBeEnabled();
     });
 });
 

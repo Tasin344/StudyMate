@@ -39,6 +39,19 @@ VIDEO_REQUESTS = [
     ("ইউটিউবে ডিপ লার্নিং এর ভালো ক্লাস", "ডিপ লার্নিং"),
     ("What are some good videos on recursion?", "recursion"),
     ("Is there any youtube video for Dijkstra's algorithm?", "Dijkstra's algorithm"),
+    # "search youtube ..." and other ways students ask (seen 2026-11-20).
+    ("search youtube and suggest youtube classes on recursion", "recursion"),
+    ("search youtube for dynamic programming", "dynamic programming"),
+    ("Search on YouTube: binary search tree", "binary search tree"),
+    ("suggest youtube videos on linear search", "linear search"),
+    ("youtube e search kore recursion er video dao", "recursion"),
+    ("ইউটিউবে খুঁজে রিকার্শন নিয়ে ভিডিও দাও", "রিকার্শন"),
+    ("রিকার্শন নিয়ে ক্লাস সাজেস্ট করো", "রিকার্শন"),
+    ("recursion niye class suggest koro", "recursion"),
+    ("I want to watch a lecture on graph theory", "graph theory"),
+    ("any good lectures on operating system scheduling?", "operating system scheduling"),
+    ("can you suggest videos to learn SQL joins", "SQL joins"),
+    ("videos on machine learning", "machine learning"),
 ]
 NOT_VIDEO_REQUESTS = [
     "What is video compression?", "explain video streaming protocols", "What is the tutorial 3 deadline?",
@@ -47,6 +60,9 @@ NOT_VIDEO_REQUESTS = [
     # Questions ABOUT YouTube or video technology, not requests for videos.
     "How does YouTube's recommendation algorithm work?", "What is YouTube's video encoding pipeline?",
     "explain how youtube stores videos", "ভিডিও কম্প্রেশন কী?", "ইউটিউব কিভাবে ভিডিও সাজেস্ট করে কেন",
+    "How does YouTube search work?", "explain how youtube search ranks videos", "what is linear search?",
+    "OOP er class ki?", "ক্লাস টেস্টের তারিখ দাও", "summarize the lecture on graphs",
+    "what was covered in the lecture on Monday?", "search the web and tell me who is the pm of bd",
 ]
 
 

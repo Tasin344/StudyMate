@@ -2197,7 +2197,7 @@
     "adding": "Adding…",
     "added": "Added to your course - the tutor can use it in a minute.",
     "openLibrary": "Open library",
-    "addFailed": "Couldn't add this video. It may have no captions - try another one.",
+    "addFailed": "Couldn't add this video. Please try again.",
     "whyLabel": "Matches your notes",
     "fromPage": "from {document}, p. {page}",
     "fromDocument": "from {document}",
@@ -2211,7 +2211,9 @@
     "watchAVideo": "Watch a video",
     "hide": "Hide videos",
     "finding": "Finding videos that match your notes…",
-    "couldNotLoad": "Couldn't load videos."
+    "couldNotLoad": "Couldn't load videos.",
+    "addUnreachable": "Couldn't reach YouTube just now - try again in a moment.",
+    "addNoCaptions": "This video has no captions, so there is no transcript to add - try another one."
   },
   "web": {
     "searching": "Searching the web for {query}…",
