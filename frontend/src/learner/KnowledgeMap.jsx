@@ -8,6 +8,7 @@ import { t } from '../lib/i18n';
 import { BandBadge, ConceptGraph, Legend, Sparkline, pct, pctText } from './ConceptMap';
 import { RootCauseCard, repairLink } from './insight';
 import { teachLink } from '../teachback/links';
+import { VideoSuggestButton } from '../videos/Videos';
 
 function hashParams() {
     const query = (window.location.hash.split('?')[1] || '');
@@ -82,6 +83,8 @@ function ConceptPanel({ conceptId, onSelect, onClose }) {
             <p className="text-xs text-ink-muted">{t('learner.panel.items', { questions: data.questions.length, cards: data.flashcards.length })}</p>
             <a href={repairLink(data.id)} className={btn('primary') + ' w-full justify-center'}><i className="bi bi-tools" aria-hidden="true" />{t('learner.panel.practise')}</a>
             <a href={teachLink(data.id)} className={btn('ghost') + ' w-full justify-center'} title={t('teachback.explainItBackHint')}><i className="bi bi-chat-square-quote" aria-hidden="true" />{t('teachback.explainItBack')}</a>
+            <VideoSuggestButton courseId={data.course && data.course.id} concept={data.id} label={t('videos.watchAVideo')} icon="bi-play-btn"
+                                buttonClass={btn('ghost') + ' w-full justify-center'} testId="watch-a-video" />
         </div>
     );
 }

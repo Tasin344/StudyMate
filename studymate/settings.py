@@ -728,5 +728,5 @@ if _running_tests():
 import importlib as _importlib  # noqa: E402
 
 for _part in ("accounts", "staff", "ai_limits", "planner", "notifications", "learning", "infra", "research",
-              "ocr"):
+              "videos", "ocr"):
     _importlib.import_module(f"studymate.settings_parts.{_part}").apply(globals())

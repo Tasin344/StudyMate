@@ -1,4 +1,11 @@
-"""Fetch a YouTube video's transcript using only the standard library + requests."""
+"""Fetch a YouTube video's transcript using only the standard library + requests.
+
+Every request goes through ``settings.AI_HTTP_PROXY`` (Tor on a machine without
+direct internet). YouTube often refuses a Tor exit - an HTML 403 page, a bot
+check, a dropped connection - so a blocked request gets a new Tor circuit (new
+SOCKS credentials, see apps/core/outbound.py), at most ``YOUTUBE_MAX_ROTATIONS``
+times per import and within ``2 x YOUTUBE_DEADLINE`` seconds.
+"""
 
 from __future__ import annotations
 
@@ -6,10 +13,15 @@ import html
 import json
 import re
 import sys
+import threading
+import time
 from urllib.parse import parse_qs, urlparse
 from xml.etree import ElementTree
 
 import requests
+from django.conf import settings
+
+from apps.core.outbound import CONNECTION_ERRORS, YOUTUBE_CIRCUIT, looks_blocked
 
 #: User agent shared across requests so YouTube does not block us.
 _USER_AGENT = (
@@ -40,6 +52,49 @@ def _requests():
     import requests as _fallback
 
     return _fallback
+
+
+#: The rotation budget and deadline of the import running in this thread.
+_budget = threading.local()
+#: A page that is no answer but a refusal of the exit node (bot check, consent wall).
+_REFUSAL_RE = re.compile(
+    r"confirm you(?:'|\u2019|\\u2019)re not a bot|action=\"https://consent\.youtube\.com|unusual traffic",
+    re.IGNORECASE,
+)
+
+
+def _refused(response) -> bool:
+    if looks_blocked(response):
+        return True
+    text = getattr(response, "text", "")
+    return isinstance(text, str) and bool(_REFUSAL_RE.search(text[:200_000]))
+
+
+def _new_circuit() -> bool:
+    """Take one rotation of the import's budget; False when it is used up or past the deadline."""
+    left = getattr(_budget, "rotations", 0)
+    if left <= 0 or time.monotonic() >= getattr(_budget, "deadline", 0.0):
+        return False
+    _budget.rotations = left - 1
+    YOUTUBE_CIRCUIT.rotate()
+    return True
+
+
+def _send(method: str, url: str, **kwargs):
+    """``requests.get``/``post`` through the proxy, on a new circuit while the exit is refused."""
+    while True:
+        proxies = YOUTUBE_CIRCUIT.proxies()
+        if proxies:
+            kwargs["proxies"] = proxies
+        try:
+            response = getattr(_requests(), method)(url, **kwargs)
+        except CONNECTION_ERRORS:
+            if _new_circuit():
+                continue
+            raise
+        if _refused(response) and _new_circuit():
+            continue
+        return response
 
 
 def extract_video_id(url: str) -> str:
@@ -76,15 +131,26 @@ def extract_video_id(url: str) -> str:
 def fetch_youtube_transcript(url: str) -> str:
     """Return the transcript text for the YouTube video at *url*."""
     video_id = extract_video_id(url)
+    _budget.rotations = int(getattr(settings, "YOUTUBE_MAX_ROTATIONS", 6)) if YOUTUBE_CIRCUIT.can_rotate() else 0
+    _budget.deadline = time.monotonic() + 2 * float(getattr(settings, "YOUTUBE_DEADLINE", 30.0))
+    try:
+        return _fetch_transcript(video_id)
+    finally:
+        _budget.rotations = 0
+
+
+def _fetch_transcript(video_id: str) -> str:
 
     # First request: the watch page.  When this module is exercised in tests the
     # mocked response may itself be the transcript payload, so we handle both.
     page_resp = None
     page_text = ""
     try:
-        page_resp = _requests().get(
+        page_resp = _send(
+            "get",
             f"https://www.youtube.com/watch?v={video_id}",
-            headers={"User-Agent": _USER_AGENT, "Accept-Language": "en-US,en"},
+            # Skips the EU cookie-consent wall some exit nodes get.
+            headers={"User-Agent": _USER_AGENT, "Accept-Language": "en-US,en", "Cookie": "CONSENT=YES+cb; SOCS=CAI"},
             timeout=15,
         )
         page_resp.raise_for_status()
@@ -115,7 +181,8 @@ def fetch_youtube_transcript(url: str) -> str:
         {"v": video_id, "fmt": "json3"},
     ):
         try:
-            resp = _requests().get(
+            resp = _send(
+                "get",
                 "https://www.youtube.com/api/timedtext",
                 params=params,
                 headers={"User-Agent": _USER_AGENT, "Accept-Language": "en-US,en"},
@@ -183,7 +250,8 @@ def _transcript_from_html(html_text: str, video_id: str) -> str:
     if base_url.startswith("/"):
         base_url = "https://www.youtube.com" + base_url
     try:
-        resp = _requests().get(
+        resp = _send(
+            "get",
             base_url,
             headers={"User-Agent": _USER_AGENT, "Accept-Language": "en-US,en"},
             timeout=15,
@@ -200,7 +268,8 @@ def _transcript_from_innertube(html_text: str, video_id: str) -> str:
         return ""
     api_key = key_match.group(1)
     try:
-        resp = _requests().post(
+        resp = _send(
+            "post",
             f"https://www.youtube.com/youtubei/v1/player?key={api_key}",
             json={
                 "context": {"client": {"clientName": "ANDROID", "clientVersion": "20.10.38"}},
@@ -224,7 +293,8 @@ def _transcript_from_innertube(html_text: str, video_id: str) -> str:
     if not base_url:
         return ""
     try:
-        transcript_resp = _requests().get(
+        transcript_resp = _send(
+            "get",
             base_url,
             headers={"User-Agent": _USER_AGENT, "Accept-Language": "en-US,en"},
             timeout=15,

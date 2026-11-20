@@ -125,7 +125,7 @@ export function dueInfo(iso) {
 export function DueChip({ iso }) {
     const d = dueInfo(iso);
     if (!d) return null;
-    const tone = { rose: 'bg-rose/10 text-rose', accent: 'bg-accent/10 text-accent', muted: 'bg-white/5 text-ink-muted' }[d.tone];
+    const tone = { rose: 'bg-rose/10 text-rose-soft', accent: 'bg-accent/10 text-accent', muted: 'bg-white/5 text-ink-muted' }[d.tone];
     return (
         <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap ${tone}`}>
             <i className="bi bi-clock" />{d.label}

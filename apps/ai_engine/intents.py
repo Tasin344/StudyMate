@@ -8,6 +8,9 @@
   "key ideas". A similarity search returns the few passages that share words
   with the request, not the document; these read passages spread over the
   named document (or every document of the course).
+* ``videos`` - "youtube video on LDA", "suggest youtube classes on recursion",
+  "ভিডিও দাও": the tutor suggests YouTube videos for the topic, ranked
+  against the student's notes (apps/learner/videos.py), and asks no model.
 * ``question`` - everything else: the normal retrieval-augmented answer.
 
 The classifier is deterministic (no model call), works for English, Banglish
@@ -24,6 +27,7 @@ from dataclasses import dataclass, field
 
 SMALLTALK = "smalltalk"
 OVERVIEW = "overview"
+VIDEOS = "videos"
 QUESTION = "question"
 
 # -- small talk -------------------------------------------------------------
@@ -75,6 +79,94 @@ _FILLER = set(
 _BENGALI_FILLER = {"সারাংশ", "সারসংক্ষেপ", "সংক্ষেপে", "দাও", "দিন", "করো", "করুন", "বলো", "বলুন", "মূল", "বিষয়", "পয়েন্ট", "কথা", "ধারণা", "এর", "কী"}
 
 
+# -- video suggestions ------------------------------------------------------
+_VIDEO_RE = re.compile(
+    r"\byt\s+videos?\b|ভিডিও"
+    r"|\bvideos?\s+(?:on(?!\s+demand)|about|for|of|regarding|related\s+to|explaining|covering)\b"
+    r"|\b(?:suggest|recommend)\b(?:\s+[\w'-]+){0,3}?\s+class(?:es)?\s+(?:on|about)\b"
+    r"|\b(?:suggest|recommend|share|give|find|show|send)\b(?:\s+[\w'-]+){0,3}?\s+(?:videos?|tutorials?)\b"
+    r"|\b(?:any|some|good|best|kono|kichu|ekta)\s+(?:good\s+|nice\s+|short\s+|video\s+)?(?:videos?|tutorials?)\b"
+    r"|\btutorials?\s+(?:on|about|for)\b"
+    r"|\bclass\s+videos?\b|\bvideo\s+(?:class(?:es)?|lectures?|tutorials?)\b|\bonline\s+class(?:es)?\b"
+    r"|\bwatch\b(?:\s+[\w'-]+){0,2}?\s+videos?\b"
+    r"|\bvideos?\s+(?:dao|daw|den|din|chai|lagbe|suggest|recommend|link)\b"
+    r"|\b(?:er|niye|nie|upor|opor|sombondhe)\s+(?:kono\s+|ekta\s+|kichu\s+|bhalo\s+|valo\s+)?videos?\b"
+)
+#: A request verb: "suggest a video to summarize" stays a video request.
+_SUGGEST_RE = re.compile(r"\b(?:suggest|recommend|share|find|show|send|watch)\b|সাজেস্ট|দাও|দিন")
+#: "YouTube" alone is no request ("how does YouTube's algorithm work?"): it
+#: needs a video word or a request verb with it.
+_YOUTUBE_RE = re.compile(r"\byoutube\b|ইউটিউব")
+_VIDEO_WORD_RE = re.compile(
+    r"\b(?:videos?|tutorials?|class(?:es)?|lectures?|channels?|playlists?|links?)\b"
+    r"|ভিডিও|ক্লাস|টিউটোরিয়াল|লেকচার|চ্যানেল|প্লেলিস্ট|লিংক|লিঙ্ক"
+)
+#: A question about something ("what is video compression?", "ভিডিও কম্প্রেশন কী?")...
+_QUESTION_RE = re.compile(
+    r"^(?:how|what|whats|why|when|where|which|who|explain|define|describe|does|do|did|is|are|was|were)\b"
+)
+_BN_QUESTION_RE = re.compile(r"(?:^|\s)(?:কী|কি|কেন|কিভাবে|কীভাবে|কাকে)(?=\s|$|[?।])")
+#: ...stays a question unless it asks the tutor for videos: "videos on X",
+#: "can you suggest", "suggest me", or a Bangla imperative ("দাও", "সাজেস্ট করো").
+_ASKS_FOR_VIDEOS_RE = re.compile(
+    r"\b(?:videos?|tutorials?)\s+(?:on|about|for|regarding|explaining|covering)\b"
+    r"|\b(?:you|u)\s+(?:[\w'-]+\s+){0,2}?(?:suggest|recommend|share|find|show|send|give)\b"
+    r"|\b(?:suggest|recommend|share|find|show|send|give)\s+(?:me|us)\b"
+    r"|(?:^|\s)(?:দাও|দিন|দেখাও|দেখান|চাই|লাগবে|সাজেস্ট\s*(?:করো|করুন|কর|দাও|দিন))(?=\s|$|[?।!,.])"
+)
+_BANGLA_RE = re.compile(r"\b(?:bangla|bengali|banglay|banglai|bangla[-\s]?te)\b|বাংলা")
+
+#: Words around the topic of a video request ("suggest some youtube videos on ... please").
+_VIDEO_FILLER = frozenset(unicodedata.normalize("NFC", word) for word in """
+    suggest suggests suggestion suggestions recommend recommendation recommendations share give find show send
+    get me us i we my some any a an the good best nice great short simple easy quick free full
+    youtube yt video videos class classes tutorial tutorials lecture lectures channel channels link links playlist
+    on about for of regarding related to explaining explain explains explained covering cover covers that which
+    watch please pls plz can could would you will kindly want need like is are there with in into
+    bangla bengali banglay banglai english language
+    er r upor opor niye nie sombondhe kono ekta kichu bhalo valo dao daw den din koro korun kor chai lagbe
+    ta ti gula gulo amake amar jonno ache achhe hobe ki
+    what whats how why when where which who explain define describe does do did tell
+    ভিডিও ভিডিওর ভিডিওতে ইউটিউব ইউটিউবে ইউটিউবের দাও দিন নিয়ে নিয়ে সম্পর্কে উপর ওপর এর কিছু কোনো কোন একটা একটি ক্লাস টিউটোরিয়াল বাংলায় বাংলা
+    সাজেস্ট করো করুন লিংক লিঙ্ক আমাকে চাই ভালো আছে জন্য দেখাও দেখান সাজেশন প্লিজ কী কি কেন কিভাবে কীভাবে
+""".split())
+#: Only at the end of a question ("how does X work?").
+_TRAILING_FILLER = frozenset("work works mean means meaning happen happens বলে".split())
+_EDGE_PUNCT = ",.?!;:\"'()[]{}।…“”‘’"
+
+
+def mentions_bangla(text: str) -> bool:
+    """Does the student ask for Bangla ("in bangla", "বাংলায়")?"""
+    return bool(_BANGLA_RE.search(unicodedata.normalize("NFC", text or "").lower()))
+
+
+def video_topic(text: str) -> str:
+    """The topic of a video request: the request words around it removed, casing kept ("LDA", "C++")."""
+    tokens = unicodedata.normalize("NFC", text or "").split()
+
+    def filler(token: str) -> bool:
+        bare = token.strip(_EDGE_PUNCT).casefold()
+        return not bare or bare in _VIDEO_FILLER
+
+    while tokens and filler(tokens[0]):
+        tokens.pop(0)
+    while tokens and (filler(tokens[-1]) or tokens[-1].strip(_EDGE_PUNCT).casefold() in _TRAILING_FILLER):
+        tokens.pop()
+    return " ".join(tokens).strip(_EDGE_PUNCT + " ")
+
+
+def is_video_request(text: str) -> bool:
+    text = _normalise(text)
+    youtube = bool(_YOUTUBE_RE.search(text)) and bool(_VIDEO_WORD_RE.search(text) or _SUGGEST_RE.search(text))
+    if not (youtube or _VIDEO_RE.search(text)):
+        return False
+    if (_QUESTION_RE.match(text) or _BN_QUESTION_RE.search(text)) and not _ASKS_FOR_VIDEOS_RE.search(text):
+        # A question ABOUT videos or YouTube ("how does YouTube suggest videos?").
+        return False
+    # "summarize the youtube transcript" asks about the material, not for videos.
+    return not (_OVERVIEW_RE.search(text) and not _SUGGEST_RE.search(text))
+
+
 @dataclass
 class Intent:
     kind: str
@@ -107,6 +199,8 @@ def classify_intent(question: str) -> Intent:
         return Intent(QUESTION)
     if len(text) <= 60 and _SMALLTALK_RE.match(text):
         return Intent(SMALLTALK, flavour=_flavour(text))
+    if is_video_request(text):
+        return Intent(VIDEOS, topic=video_topic(question).split())
     if _OVERVIEW_RE.search(text):
         words = re.findall(r"[\w\u0980-\u09FF]+", text.replace("tl;dr", " "))
         topic = [w for w in words if w not in _FILLER and w not in _BENGALI_FILLER and not w.isdigit()]

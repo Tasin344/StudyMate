@@ -46,7 +46,8 @@ class ContentSecurityPolicyMiddleware:
                 f"script-src 'self' 'nonce-{nonce}'; "
                 "style-src 'self'; "
                 "font-src 'self' data:; "
-                "img-src 'self' data: blob:; "
+                # YouTube thumbnails of the tutor's video suggestions (images only).
+                "img-src 'self' data: blob: https://i.ytimg.com; "
                 f"connect-src 'self'{self.extra_connect}; "
                 "worker-src 'self'; "
                 "manifest-src 'self'; "

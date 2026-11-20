@@ -192,6 +192,9 @@ html[lang="bn"] [class*="tracking-"] { letter-spacing: 0; }
 .light .text-violet { color: #6d28d9; }
 .light .text-emerald { color: #047857; }
 .light .text-rose { color: #be123c; }
+/* Small rose text on a rose tint (due chips): #f43f5e is 4.43:1 there, #fb7185 6.05:1. */
+.text-rose-soft { color: #fb7185; }
+.light .text-rose-soft { color: #be123c; }
 .light .cite-badge { color: #6d28d9; }
 .light .placeholder-ink-muted\/50::placeholder, .light .placeholder-ink-muted\/40::placeholder, .light .placeholder-ink-muted\/60::placeholder { color: #71717a; }
 select option { background: #18181b; color: #fafafa; }

@@ -52,5 +52,20 @@ class SpaShellTests(TestCase):
         script_src = next(p for p in policy.split(";") if p.strip().startswith("script-src"))
         self.assertNotIn("unsafe-eval", script_src)
         self.assertNotIn("unsafe-inline", script_src)
-        self.assertNotIn("https:", policy.replace("https://", "https:"), policy)
+        # No third-party origin, except YouTube thumbnails as images (video suggestions).
+        for directive in policy.split(";"):
+            sources = directive.split()[1:]
+            self.assertNotIn("https:", sources, policy)
+            if directive.strip().startswith("img-src"):
+                self.assertEqual([s for s in sources if s.startswith("https://")], ["https://i.ytimg.com"])
+            else:
+                self.assertNotIn("https:", directive, policy)
         self.assertIn("frame-ancestors 'none'", policy)
+
+    def test_spa_csp_allows_youtube_thumbnails_only_as_images(self):
+        policy = self.client.get("/")["Content-Security-Policy"]
+        directives = {d.split()[0]: d.split()[1:] for d in policy.split(";") if d.strip()}
+        self.assertIn("https://i.ytimg.com", directives["img-src"])
+        for name in ("script-src", "style-src", "connect-src", "default-src", "font-src", "worker-src"):
+            self.assertNotIn("https://i.ytimg.com", directives.get(name, []), name)
+        self.assertNotIn("frame-src", directives)  # videos open on YouTube; nothing is embedded

@@ -10,6 +10,7 @@ import { fmtNum, t } from '../lib/i18n';
 import { BandBadge, bandOf, pctText } from '../learner/ConceptMap';
 import { mapLink } from '../learner/insight';
 import { vivaLink } from '../viva/links';
+import { VideoSuggestButton } from '../videos/Videos';
 import './forecast.css';
 
 const ACCEPT = '.pdf,.docx,.txt';
@@ -188,6 +189,10 @@ function ConceptRow({ row, rank, total, maxWeight, papers, courseId, open, onTog
                         <button type="button" onClick={() => onPractise([row.id])} disabled={practising} className={btn('ghost', 'sm')}>
                             <i className="bi bi-pencil-square" aria-hidden="true" />{t('forecast.row.practise')}
                         </button>
+                        {(row.band === 'high' || row.band === 'medium') && (
+                            <VideoSuggestButton courseId={courseId} concept={row.id} label={t('videos.watchAVideo')} icon="bi-play-btn"
+                                                buttonClass={btn('ghost', 'sm')} testId="forecast-video" />
+                        )}
                     </div>
                     {open && (
                         <div id={panelId} className="mt-3 space-y-3 fade-in">

@@ -55,3 +55,9 @@ urlpatterns += [
     path("learner/viva/<int:pk>/answer/", views_viva.VivaAnswerView.as_view(), name="learner-viva-answer"),
     path("learner/viva/<int:pk>/finish/", views_viva.VivaFinishView.as_view(), name="learner-viva-finish"),
 ]
+
+from . import views_videos  # noqa: E402 - YouTube video suggestions are appended to the learning area
+
+urlpatterns += [
+    path("learner/videos/", views_videos.VideoSuggestionsView.as_view(), name="learner-videos"),
+]

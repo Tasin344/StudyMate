@@ -8,6 +8,7 @@ import { ModelBadge, StrictToggle, VerificationPanel } from '../tutor/Verificati
 import { GlossaryMarkdown } from '../bilingual/glossary';
 import { AnswerLanguageSelect, HintDepthNote, RetrievalQueryLine, getAnswerLanguage } from '../bilingual/tutor';
 import { VoiceInputButton } from '../bilingual/VoiceInput';
+import { VideoCards, VideoSuggestButton } from '../videos/Videos';
 
 // Answer modes a chat can switch between (ChatSession.answer_style).
 const ANSWER_MODES = [
@@ -72,7 +73,7 @@ export function TypingDots() {
     );
 }
 
-export function ChatMessage({ m, streaming, checking, courseId }) {
+export function ChatMessage({ m, streaming, checking, courseId, question = '' }) {
     if (m.role === 'user') {
         return (
             <div className="flex justify-end item-in">
@@ -98,6 +99,10 @@ export function ChatMessage({ m, streaming, checking, courseId }) {
     const searched = m.retrieval_query || (m.metadata && m.metadata.retrieval_query);
     // The answer's own language (not the chips around it); offline answers quote the material as it is.
     const answerLang = !offline && (m.language === 'bn' || m.language === 'en') ? m.language : undefined;
+    // "youtube video on LDA": the tutor's reply carries video cards (live event or stored).
+    const videos = m.metadata && m.metadata.videos;
+    // Every real answer offers videos on its question (not small talk or a video reply).
+    const offerVideos = !streaming && !videos && question && m.answer_status && m.answer_status !== 'conversation' && m.answer_status !== 'error';
     return (
         <div className="flex gap-3 item-in">
             <span className="w-8 h-8 shrink-0 rounded-xl bg-violet/15 text-violet flex items-center justify-center" aria-hidden="true"><i className="bi bi-stars" /></span>
@@ -117,6 +122,7 @@ export function ChatMessage({ m, streaming, checking, courseId }) {
                 {!text && streaming && <TypingDots />}
                 {text && streaming && <p className="whitespace-pre-wrap">{text}<span className="stream-caret" aria-hidden="true" /></p>}
                 {text && !streaming && <div lang={answerLang}><GlossaryMarkdown text={text} courseId={courseId} /></div>}
+                {videos && <VideoCards payload={videos} courseId={courseId} className="mt-3" />}
                 {flagged && !streaming && (
                     <p className="mt-2 flex items-start gap-1.5 text-[11px] text-rose" data-testid="injection-flag">
                         <i className="bi bi-shield-exclamation mt-px" aria-hidden="true" />
@@ -145,6 +151,11 @@ export function ChatMessage({ m, streaming, checking, courseId }) {
                                 )}
                             </span>
                         ))}
+                    </div>
+                )}
+                {offerVideos && (
+                    <div className="mt-2">
+                        <VideoSuggestButton courseId={courseId} q={question} language={m.language === 'bn' ? 'bn' : 'en'} testId="videos-on-this" />
                     </div>
                 )}
             </div>
@@ -233,6 +244,11 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
                 sessionId, question: q, courseId: courseId || session.course,
                 onToken: (content) => { if (mountedRef.current) setMessages(prev => prev.map(m => (m.id === sid ? { ...m, content } : m))); },
                 onEvent: (evt) => {
+                    if (mountedRef.current && evt.videos && !evt.answer) {
+                        // The video cards of a "youtube video on ..." request, before done.
+                        setMessages(prev => prev.map(m => (m.id === sid ? { ...m, metadata: { ...(m.metadata || {}), videos: evt.videos } } : m)));
+                        return;
+                    }
                     if (mountedRef.current && evt.retrieval_query && !evt.answer) {
                         // "Searched your material for: ..." while the answer streams.
                         setMessages(prev => prev.map(m => (m.id === sid ? { ...m, retrieval_query: evt.retrieval_query } : m)));
@@ -296,7 +312,8 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
                             </div>
                         )}
                     </div>
-                ) : messages.map(m => <ChatMessage key={m.id} m={m} streaming={asking && m.id === streamingId} checking={checkingIds.includes(m.id)} courseId={courseId || (session && session.course)} />)}
+                ) : messages.map((m, i) => <ChatMessage key={m.id} m={m} streaming={asking && m.id === streamingId} checking={checkingIds.includes(m.id)} courseId={courseId || (session && session.course)}
+                                                    question={i > 0 && messages[i - 1].role === 'user' ? messages[i - 1].content : ''} />)}
             </div>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">

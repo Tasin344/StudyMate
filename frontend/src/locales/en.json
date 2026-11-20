@@ -2187,5 +2187,30 @@
       "transcript": "Full transcript",
       "again": "Same viva again"
     }
+  },
+  "videos": {
+    "watch": "Watch",
+    "watchTitle": "Watch “{title}” on YouTube (opens a new tab)",
+    "addToCourse": "Add to course",
+    "addToCourseTitle": "Add to course: the transcript of “{title}”",
+    "addToCourseHint": "Adds the video's captions to your course material, so the tutor can answer from it.",
+    "adding": "Adding…",
+    "added": "Added to your course - the tutor can use it in a minute.",
+    "openLibrary": "Open library",
+    "addFailed": "Couldn't add this video. It may have no captions - try another one.",
+    "whyLabel": "Matches your notes",
+    "fromPage": "from {document}, p. {page}",
+    "fromDocument": "from {document}",
+    "views": "{views} views",
+    "thumbnailAlt": "Thumbnail of “{title}”",
+    "listLabel": "Suggested videos on {topic}",
+    "moreOnYouTube": "More on YouTube",
+    "searchHint": "Video suggestions aren't available right now. Search YouTube for “{query}”.",
+    "searchOnYouTube": "Search on YouTube",
+    "videosOnThis": "Videos on this",
+    "watchAVideo": "Watch a video",
+    "hide": "Hide videos",
+    "finding": "Finding videos that match your notes…",
+    "couldNotLoad": "Couldn't load videos."
   }
 }
