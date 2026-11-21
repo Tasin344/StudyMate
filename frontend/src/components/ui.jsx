@@ -86,6 +86,32 @@ export const EYEBROW = 'text-accent font-mono text-xs uppercase tracking-widest 
 
 export const H1 = 'font-display text-4xl md:text-5xl font-semibold tracking-tight leading-[1.05]';
 
+/** A page panel: one surface, padding and header (PanelHeader) for every card of a page. */
+export const PANEL = 'glass rounded-3xl p-5';
+/** A text link in a panel header ("Exam prep >"), next to or instead of an icon button. */
+export const PANEL_LINK = 'inline-flex items-center gap-0.5 shrink-0 rounded-lg px-2 py-1.5 text-xs font-medium text-ink-muted hover:text-accent hover:bg-white/5 transition';
+
+/**
+ * The header of a panel: icon tile, title (h2), optional count and one action
+ * (an ICON_BTN or a PANEL_LINK) - the same on every panel of a page.
+ */
+export function PanelHeader({ id, icon, tone = 'text-accent', title, count, action, className = 'mb-4' }) {
+    return (
+        <div className={`flex items-center gap-3 min-h-8 ${className}`}>
+            {icon && (
+                <span className="w-8 h-8 shrink-0 rounded-xl bg-white/5 border border-white/5 flex items-center justify-center" aria-hidden="true">
+                    <i className={`bi ${icon} ${tone}`} />
+                </span>
+            )}
+            <h2 id={id} className="font-display text-lg font-semibold leading-tight min-w-0 flex-1 break-words">
+                {title}{count != null && <span className="sr-only">, {count}</span>}
+            </h2>
+            {count != null && <span className="shrink-0 text-xs tabular-nums px-2 py-0.5 rounded-full bg-white/5 text-ink-muted" aria-hidden="true">{count}</span>}
+            {action}
+        </div>
+    );
+}
+
 // Module-level handles so any component can raise a toast or a confirm
 // dialog without prop drilling.  <UIHost /> (mounted once in App) fills them.
 export const ui = {
@@ -325,7 +351,7 @@ export function Markdown({ text, className = '' }) {
     );
 }
 
-export function Tabs({ tabs, value, onChange, label = t('ui.sections') }) {
+export function Tabs({ tabs, value, onChange, label = t('ui.sections'), stretch = false }) {
     const refs = useRef({});
     const onKey = (e, i) => {
         if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
@@ -335,14 +361,15 @@ export function Tabs({ tabs, value, onChange, label = t('ui.sections') }) {
         if (refs.current[next.id]) refs.current[next.id].focus();
     };
     return (
-        <div role="tablist" aria-label={label} className="inline-flex max-w-full overflow-x-auto p-1 rounded-2xl bg-white/5 border border-white/5 gap-1">
+        <div role="tablist" aria-label={label} className={`${stretch ? 'flex w-full' : 'inline-flex max-w-full overflow-x-auto'} p-1 rounded-2xl bg-white/5 border border-white/5 gap-1`}>
             {tabs.map((t, i) => {
                 const active = value === t.id;
                 return (
-                    <button key={t.id} ref={el => { refs.current[t.id] = el; }} role="tab" aria-selected={active} tabIndex={active ? 0 : -1}
+                    <button key={t.id} ref={el => { refs.current[t.id] = el; }} type="button" role="tab" aria-selected={active} tabIndex={active ? 0 : -1}
+                            id={t.tabId} aria-controls={t.controls}
                             onClick={() => onChange(t.id)} onKeyDown={e => onKey(e, i)}
-                            className={`px-4 py-2 rounded-xl text-sm font-medium transition inline-flex items-center gap-2 whitespace-nowrap ${active ? 'bg-accent/15 text-accent' : 'text-ink-muted hover:text-ink'}`}>
-                        <i className={`bi ${t.icon}`} />{t.label}
+                            className={`${stretch ? 'flex-1 justify-center px-2' : 'px-4'} py-2 rounded-xl text-sm font-medium transition inline-flex items-center gap-2 whitespace-nowrap ${active ? 'bg-accent/15 text-accent' : 'text-ink-muted hover:text-ink'}`}>
+                        <i className={`bi ${t.icon}`} aria-hidden="true" />{t.label}
                         {t.count != null && <span className={`text-[11px] px-1.5 rounded-md ${active ? 'bg-accent/20' : 'bg-white/10'}`}>{t.count}</span>}
                     </button>
                 );

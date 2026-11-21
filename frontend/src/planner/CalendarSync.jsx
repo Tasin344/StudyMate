@@ -1,6 +1,6 @@
 // "Calendar sync" card: the user's secret iCalendar subscription link.
 import React, { useEffect, useState } from 'react';
-import { FIELD, btn, fmtDate, ui } from '../components/ui';
+import { btn, FIELD, fmtDate, PANEL, PanelHeader, ui } from '../components/ui';
 import { API } from '../lib/api';
 import { t } from '../lib/i18n';
 
@@ -63,11 +63,8 @@ export function CalendarSyncCard() {
     const help = HELP[app];
     const helpLink = feed && help.link ? help.link(feed) : null;
     return (
-        <section className="glass rounded-3xl p-5" aria-labelledby="calsync-h">
-            <div className="flex items-center gap-2 mb-1">
-                <i className="bi bi-calendar2-week text-accent" aria-hidden="true" />
-                <h2 id="calsync-h" className="font-display text-lg font-semibold">{t('calendarSync.calendarSync')}</h2>
-            </div>
+        <section className={PANEL} aria-labelledby="calsync-h">
+            <PanelHeader id="calsync-h" icon="bi-calendar2-week" title={t('calendarSync.calendarSync')} className="mb-3" />
             <p className="text-sm text-ink-muted mb-4">{t('calendarSync.deadlinesDatedTasksAndExam')}</p>
             {error && <p className="text-sm text-rose" role="alert">{error}</p>}
             {!feed && !error && <div className="h-11 rounded-xl bg-white/5 animate-pulse" aria-label={t('calendarSync.loadingCalendarLink')} />}

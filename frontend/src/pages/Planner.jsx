@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { DueChip, EYEBROW, FIELD, H1, ICON_BTN, ICON_BTN_DANGER, KIND_ICON, LABEL, LoadingSkeleton, Modal, ProgressRing, btn, fmtDate, ui } from '../components/ui';
+import { DueChip, EYEBROW, FIELD, H1, ICON_BTN, ICON_BTN_DANGER, KIND_ICON, LABEL, LoadingSkeleton, Modal, PANEL, PanelHeader, ProgressRing, Tabs, btn, fmtDate, ui } from '../components/ui';
+import { useMediaQuery } from '../lib/hooks';
 import { API, getAll } from '../lib/api';
 import { CalendarSyncCard } from '../planner/CalendarSync';
 import { TodayStudyCard } from '../planner/ExamPrep';
@@ -58,6 +59,9 @@ export function PlannerPage() {
         return () => document.removeEventListener('pointerdown', forget);
     }, []);
     const [dragOver, setDragOver] = useState(null); // { col, before }
+    // Phones show one board column at a time (tabs); a card moved with the keyboard takes its tab along.
+    const tabbed = !useMediaQuery('(min-width: 768px)');
+    const [boardTab, setBoardTab] = useState('todo');
 
     useEffect(() => {
         let alive = true;
@@ -200,8 +204,9 @@ export function PlannerPage() {
     const onCardKey = (e, item, colIndex) => {
         if (!e.altKey || editing) return;
         if (e.key.startsWith('Arrow')) refocusCard.current = item.key;
-        if (e.key === 'ArrowLeft' && colIndex > 0) { e.preventDefault(); moveItem(item, BOARD_COLUMNS[colIndex - 1].id); }
-        else if (e.key === 'ArrowRight' && colIndex < BOARD_COLUMNS.length - 1) { e.preventDefault(); moveItem(item, BOARD_COLUMNS[colIndex + 1].id); }
+        const target = e.key === 'ArrowLeft' && colIndex > 0 ? BOARD_COLUMNS[colIndex - 1].id
+            : e.key === 'ArrowRight' && colIndex < BOARD_COLUMNS.length - 1 ? BOARD_COLUMNS[colIndex + 1].id : null;
+        if (target) { e.preventDefault(); if (tabbed) setBoardTab(target); moveItem(item, target); }
         else if (item.kind === 'task' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
             e.preventDefault();
             const col = tasksIn(tasks.filter(t => !t.pending), item.col);
@@ -252,38 +257,51 @@ export function PlannerPage() {
     );
     const editingTask = modal && modal.task ? tasks.find(t => t.id === modal.task) : null;
 
+    const deadlinesOpen = deadlines.filter(d => !d.completed).length;
+    const tabFor = (id) => `board-tab-${id}`;
+    const columnId = (id) => `board-col-${id}`;
     return (
         <div className="space-y-6">
             <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
                     <p className={EYEBROW}>{t('common.planner')}</p>
                     <h1 className={H1}>{t('planner.yourPlan')}</h1>
-                    <p className="text-ink-muted mt-2">{t('planner.openTasks', { count: openCount })} · {t('planner.upcomingDeadlines', { count: deadlines.filter(d => !d.completed).length })}</p>
+                    <p className="text-ink-muted mt-2">{t('planner.openTasks', { count: openCount })} · {t('planner.upcomingDeadlines', { count: deadlinesOpen })}</p>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                    <button onClick={() => setModal('deadline')} className={btn('ghost')}><i className="bi bi-calendar-plus" />{t('common.deadline')}</button>
-                    <a href="#/notes/new" className={btn('ghost')}><i className="bi bi-journal-plus" />{t('planner.note')}</a>
-                    <button onClick={() => setModal('assignment')} className={btn('primary')}><i className="bi bi-plus-lg" />{t('common.assignment')}</button>
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                    <button onClick={() => setModal('deadline')} className={btn('ghost')}><i className="bi bi-calendar-plus" aria-hidden="true" />{t('common.deadline')}</button>
+                    <a href="#/notes/new" className={btn('ghost')}><i className="bi bi-journal-plus" aria-hidden="true" />{t('planner.note')}</a>
+                    <button onClick={() => setModal('assignment')} className={btn('primary') + ' col-span-2'}><i className="bi bi-plus-lg" aria-hidden="true" />{t('common.assignment')}</button>
                 </div>
             </header>
 
+            {/* xl: board and tools on the left, the lists on the right; narrower: board, lists, tools. */}
             <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
-                <section aria-label={t('planner.taskBoard')} aria-describedby="board-help" className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <section aria-label={t('planner.taskBoard')} aria-describedby="board-help" className="xl:col-start-1 xl:row-start-1">
                     <p id="board-help" className="sr-only">{t('planner.dragCardsBetweenColumnsOr')}</p>
+                    {tabbed && (
+                        <div className="mb-3">
+                            <Tabs stretch label={t('planner.taskBoard')} value={boardTab} onChange={setBoardTab}
+                                  tabs={BOARD_COLUMNS.map(col => ({ id: col.id, label: col.label, icon: col.icon, count: columnItems(col.id).length, tabId: tabFor(col.id), controls: columnId(col.id) }))} />
+                        </div>
+                    )}
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {BOARD_COLUMNS.map((col, ci) => {
                         const colItems = columnItems(col.id);
+                        const shown = !tabbed || boardTab === col.id;
                         return (
-                            <div key={col.id} onDragOver={e => { e.preventDefault(); if (!dragOver || dragOver.col !== col.id || dragOver.before) setDragOver({ col: col.id, before: null }); }}
+                            <div key={col.id} id={columnId(col.id)} hidden={!shown}
+                                 role={tabbed ? 'tabpanel' : undefined} aria-labelledby={tabbed ? tabFor(col.id) : undefined}
+                                 onDragOver={e => { e.preventDefault(); if (!dragOver || dragOver.col !== col.id || dragOver.before) setDragOver({ col: col.id, before: null }); }}
                                  onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setDragOver(null); }} onDrop={e => onDrop(e, col.id)}
-                                 className={`rounded-3xl border p-3 min-h-[220px] transition board-col ${dragOver && dragOver.col === col.id ? 'border-accent/50 bg-accent/5' : 'border-white/5'}`}>
-                                <h2 className="flex items-center gap-2 px-2 pt-1 pb-3 text-sm font-semibold">
-                                    <i className={`bi ${col.icon} ${col.id === 'done' ? 'text-emerald' : col.id === 'in_progress' ? 'text-accent' : 'text-ink-muted'}`} />
-                                    {col.label}<span className="ml-auto text-xs font-normal text-ink-muted">{colItems.length}</span>
-                                </h2>
+                                 className={`${PANEL} board-col min-h-[180px] md:min-h-[260px] transition ${dragOver && dragOver.col === col.id ? 'ring-2 ring-accent/50' : ''}`}>
+                                <PanelHeader title={col.label} count={colItems.length} icon={col.icon}
+                                             tone={col.id === 'done' ? 'text-emerald' : col.id === 'in_progress' ? 'text-accent' : 'text-ink-muted'}
+                                             className={tabbed ? 'sr-only' : 'mb-4'} />
                                 {col.id === 'todo' && (
-                                    <form onSubmit={addTask} className="mb-2">
+                                    <form onSubmit={addTask} className="mb-3">
                                         <input value={newTask} onChange={e => setNewTask(e.target.value)} placeholder={t('planner.addAPersonalTask')} maxLength={200}
-                                               aria-label={t('planner.addAPersonalTask2')} className="w-full px-3 py-2 rounded-xl bg-transparent border border-dashed border-white/15 text-sm text-ink placeholder-ink-muted/60 focus:border-accent focus:outline-none transition" />
+                                               aria-label={t('planner.addAPersonalTask2')} className="w-full px-3 py-2.5 rounded-xl bg-transparent border border-dashed border-white/15 text-sm text-ink placeholder-ink-muted/60 focus:border-accent focus:outline-none transition" />
                                     </form>
                                 )}
                                 <div className="space-y-2 stagger">
@@ -294,47 +312,47 @@ export function PlannerPage() {
                                                  onDragOver={item.kind === 'task' ? (e => { e.preventDefault(); e.stopPropagation(); if (!dragOver || dragOver.before !== item.id) setDragOver({ col: col.id, before: item.id }); }) : undefined}
                                                  style={{ '--i': i }}
                                                  className={`board-card group rounded-2xl p-3.5 cursor-grab active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${item.pending ? 'opacity-60' : ''} ${dragOver && dragOver.before === item.id ? 'shadow-[0_-3px_0_0_#f97316]' : ''}`}>
-                                            <div className="flex items-start gap-2">
-                                                <div className="flex-1 min-w-0">
-                                                    {editing && editing.key === item.key ? editInput() : (
-                                                        <p className={`text-sm font-medium break-words ${item.col === 'done' ? 'line-through text-ink-muted' : ''}`}>{item.title}</p>
-                                                    )}
-                                                </div>
-                                            </div>
+                                            {editing && editing.key === item.key ? editInput() : (
+                                                <p className={`text-sm font-medium break-words ${item.col === 'done' ? 'line-through text-ink-muted' : ''}`}>{item.title}</p>
+                                            )}
                                             <div className="flex items-center gap-2 mt-2 flex-wrap">
                                                 {item.kind === 'assignment'
                                                     ? <span className="text-[11px] font-mono text-accent">{item.course || t('common.assignment')}</span>
-                                                    : <span className="text-[11px] text-ink-muted">{item.course ? <span className="font-mono text-accent">{item.course}</span> : <><i className="bi bi-person mr-1" />{t('planner.personal')}</>}</span>}
+                                                    : <span className="text-[11px] text-ink-muted">{item.course ? <span className="font-mono text-accent">{item.course}</span> : <><i className="bi bi-person mr-1" aria-hidden="true" />{t('planner.personal')}</>}</span>}
                                                 {item.due && item.col !== 'done' && <DueChip iso={item.due} />}
                                                 {item.graded && <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-emerald/10 text-emerald">{t('planner.graded')}</span>}
-                                                {!item.pending && (
-                                                    <div className="hover-reveal ml-auto flex items-center -mr-1">
-                                                        {ci > 0 && <button onClick={() => moveItem(item, BOARD_COLUMNS[ci - 1].id)} aria-label={t('planner.moveToLabel', { label: BOARD_COLUMNS[ci - 1].label })} className={ICON_BTN}><i className="bi bi-arrow-left-short text-lg" /></button>}
-                                                        {ci < BOARD_COLUMNS.length - 1 && <button onClick={() => moveItem(item, BOARD_COLUMNS[ci + 1].id)} aria-label={t('planner.moveToLabel', { label: BOARD_COLUMNS[ci + 1].label })} className={ICON_BTN}><i className="bi bi-arrow-right-short text-lg" /></button>}
-                                                        {item.kind === 'task'
-                                                            ? <button onClick={() => setModal({ task: item.id })} aria-label={t('planner.editTaskTitle', { title: item.title })} className={ICON_BTN}><i className="bi bi-pencil" /></button>
-                                                            : <button onClick={() => setEditing({ key: item.key, text: item.title })} aria-label={t('planner.rename')} className={ICON_BTN}><i className="bi bi-pencil" /></button>}
-                                                        <button onClick={() => removeItem(item)} aria-label={t('common.delete')} className={ICON_BTN_DANGER}><i className="bi bi-trash3" /></button>
-                                                    </div>
-                                                )}
                                             </div>
+                                            {/* The actions always on their own row: every card of a column has the same shape. */}
+                                            {!item.pending && (
+                                                <div className="hover-reveal flex items-center justify-end mt-1.5 -mr-1.5 -mb-1.5">
+                                                    {ci > 0 && <button onClick={() => moveItem(item, BOARD_COLUMNS[ci - 1].id)} aria-label={t('planner.moveToLabel', { label: BOARD_COLUMNS[ci - 1].label })} className={ICON_BTN}><i className="bi bi-arrow-left-short text-lg" aria-hidden="true" /></button>}
+                                                    {ci < BOARD_COLUMNS.length - 1 && <button onClick={() => moveItem(item, BOARD_COLUMNS[ci + 1].id)} aria-label={t('planner.moveToLabel', { label: BOARD_COLUMNS[ci + 1].label })} className={ICON_BTN}><i className="bi bi-arrow-right-short text-lg" aria-hidden="true" /></button>}
+                                                    {item.kind === 'task'
+                                                        ? <button onClick={() => setModal({ task: item.id })} aria-label={t('planner.editTaskTitle', { title: item.title })} className={ICON_BTN}><i className="bi bi-pencil" aria-hidden="true" /></button>
+                                                        : <button onClick={() => setEditing({ key: item.key, text: item.title })} aria-label={t('planner.rename')} className={ICON_BTN}><i className="bi bi-pencil" aria-hidden="true" /></button>}
+                                                    <button onClick={() => removeItem(item)} aria-label={t('common.delete')} className={ICON_BTN_DANGER}><i className="bi bi-trash3" aria-hidden="true" /></button>
+                                                </div>
+                                            )}
                                         </article>
                                     ))}
-                                    {colItems.length === 0 && <p className="text-xs text-ink-muted text-center py-6">{col.id === 'done' ? t('planner.finishedWorkLandsHere') : t('planner.dropTasksHere')}</p>}
+                                    {colItems.length === 0 && (
+                                        <p className="text-xs text-ink-muted text-center py-8 rounded-2xl border border-dashed border-white/10">
+                                            {col.id === 'done' ? t('planner.finishedWorkLandsHere') : t('planner.dropTasksHere')}
+                                        </p>
+                                    )}
                                 </div>
                             </div>
                         );
                     })}
+                    </div>
                 </section>
 
-                <aside className="space-y-6">
-                    <section className="glass rounded-3xl p-5" aria-labelledby="deadlines-h">
-                        <div className="flex items-center justify-between mb-3">
-                            <h2 id="deadlines-h" className="font-display text-lg font-semibold">{t('common.deadlines')}</h2>
-                            <button onClick={() => setModal('deadline')} aria-label={t('planner.addDeadline')} className={ICON_BTN}><i className="bi bi-plus-lg" /></button>
-                        </div>
-                        {sortedDeadlines.length === 0 ? <p className="text-sm text-ink-muted py-2">{t('planner.noDeadlinesYet')}</p> : (
-                            <ul className="space-y-1">
+                <aside className="space-y-6 xl:col-start-2 xl:row-start-1 xl:row-span-2">
+                    <section className={PANEL} aria-labelledby="deadlines-h">
+                        <PanelHeader id="deadlines-h" icon="bi-calendar-event" title={t('common.deadlines')} count={deadlinesOpen}
+                                     action={<button onClick={() => setModal('deadline')} aria-label={t('planner.addDeadline')} className={ICON_BTN}><i className="bi bi-plus-lg" aria-hidden="true" /></button>} />
+                        {sortedDeadlines.length === 0 ? <p className="text-sm text-ink-muted">{t('planner.noDeadlinesYet')}</p> : (
+                            <ul className="space-y-1 -mx-2">
                                 {sortedDeadlines.map(d => (
                                     <li key={d.id} className="group flex items-start gap-3 p-2 rounded-xl hover:bg-white/5 transition">
                                         <input type="checkbox" checked={!!d.completed} onChange={() => toggleDeadline(d)} aria-label={d.completed ? t('planner.markNotDone', { title: d.title }) : t('planner.markDone', { title: d.title })} className="mt-1 w-4 h-4 rounded shrink-0 cursor-pointer" />
@@ -348,8 +366,8 @@ export function PlannerPage() {
                                             </div>
                                         </div>
                                         <div className="hover-reveal flex shrink-0">
-                                            <button onClick={() => setEditing({ key: 'd:' + d.id, text: d.title })} aria-label={t('planner.renameDeadline')} className={ICON_BTN}><i className="bi bi-pencil" /></button>
-                                            <button onClick={() => removeDeadline(d)} aria-label={t('planner.deleteDeadline')} className={ICON_BTN_DANGER}><i className="bi bi-trash3" /></button>
+                                            <button onClick={() => setEditing({ key: 'd:' + d.id, text: d.title })} aria-label={t('planner.renameDeadline')} className={ICON_BTN}><i className="bi bi-pencil" aria-hidden="true" /></button>
+                                            <button onClick={() => removeDeadline(d)} aria-label={t('planner.deleteDeadline')} className={ICON_BTN_DANGER}><i className="bi bi-trash3" aria-hidden="true" /></button>
                                         </div>
                                     </li>
                                 ))}
@@ -359,35 +377,34 @@ export function PlannerPage() {
 
                     <TodayStudyCard />
 
-                    <section className="glass rounded-3xl p-5" aria-labelledby="focus-h">
-                        <h2 id="focus-h" className="font-display text-lg font-semibold mb-4">{t('planner.focusTimer')}</h2>
-                        <PomodoroTimer />
-                    </section>
-
-                    <CalendarSyncCard />
-
-                    <section className="glass rounded-3xl p-5" aria-labelledby="notes-h">
-                        <div className="flex items-center justify-between mb-3">
-                            <h2 id="notes-h" className="font-display text-lg font-semibold">{t('planner.notes')}</h2>
-                            <a href="#/notes/new" aria-label={t('common.newNote')} className={ICON_BTN}><i className="bi bi-plus-lg" /></a>
-                        </div>
+                    <section className={PANEL} aria-labelledby="notes-h">
+                        <PanelHeader id="notes-h" icon="bi-journal-text" title={t('planner.notes')} count={notes.length || null}
+                                     action={<a href="#/notes/new" aria-label={t('common.newNote')} className={ICON_BTN}><i className="bi bi-plus-lg" aria-hidden="true" /></a>} />
                         {notes.length === 0 ? (
-                            <p className="text-sm text-ink-muted py-2">{t('planner.noNotesYet')} <a href="#/notes/new" className="text-accent hover:underline">{t('planner.writeYourFirstOne')}</a>.</p>
+                            <p className="text-sm text-ink-muted">{t('planner.noNotesYet')} <a href="#/notes/new" className="text-accent hover:underline">{t('planner.writeYourFirstOne')}</a>.</p>
                         ) : (
-                            <ul className="space-y-1">
+                            <ul className="space-y-1 -mx-2">
                                 {notes.slice(0, 8).map(n => (
                                     <li key={n.id} className="group flex items-center gap-2 rounded-xl hover:bg-white/5 transition">
                                         <a href={`#/notes/${n.id}`} className="flex-1 min-w-0 p-2">
                                             <p className="text-sm font-medium truncate">{n.title || t('planner.untitled')}</p>
-                                            <p className="text-xs text-ink-muted truncate">{[codeOf[n.course], fmtDate(n.updated_at)].filter(Boolean).join(' · ')}</p>
+                                            <p className="text-[11px] text-ink-muted truncate mt-1">{[codeOf[n.course], fmtDate(n.updated_at)].filter(Boolean).join(' · ')}</p>
                                         </a>
-                                        <button onClick={() => removeNote(n)} aria-label={t('planner.deleteNoteTitle', { title: n.title })} className={ICON_BTN_DANGER + ' hover-reveal mr-1'}><i className="bi bi-trash3" /></button>
+                                        <button onClick={() => removeNote(n)} aria-label={t('planner.deleteNoteTitle', { title: n.title })} className={ICON_BTN_DANGER + ' hover-reveal mr-1'}><i className="bi bi-trash3" aria-hidden="true" /></button>
                                     </li>
                                 ))}
                             </ul>
                         )}
                     </section>
                 </aside>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch xl:col-start-1 xl:row-start-2">
+                    <section className={PANEL + ' flex flex-col'} aria-labelledby="focus-h">
+                        <PanelHeader id="focus-h" icon="bi-stopwatch" title={t('planner.focusTimer')} />
+                        <div className="flex-1 flex items-center justify-center"><PomodoroTimer /></div>
+                    </section>
+                    <CalendarSyncCard />
+                </div>
             </div>
 
             {modal === 'deadline' && (

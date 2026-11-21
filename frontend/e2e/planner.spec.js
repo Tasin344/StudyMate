@@ -1,6 +1,6 @@
 // 4. Planner: personal tasks on the board (keyboard moves persist), an
 // exam-prep plan built from a deadline, and the calendar subscription feed.
-import { STATE, api, desktopOnly, expect, seededCourse, test, unique } from './fixtures.js';
+import { STATE, api, desktopOnly, expect, isMobile, seededCourse, test, unique } from './fixtures.js';
 
 test.use({ storageState: STATE.student });
 
@@ -50,8 +50,49 @@ test('a personal task gets a due date, moves to Done with the keyboard and stays
     }).toBe('done');
 
     await page.reload();
+    // Phones show one column at a time: the board opens on To do.
+    if (isMobile(testInfo)) {
+        await expect(page.getByRole('tab', { name: /To do/ })).toHaveAttribute('aria-selected', 'true');
+        await page.getByRole('tab', { name: /Done/ }).click();
+    }
     await expect(column(page, 'Done').getByRole('article', { name: `${title}, personal task` })).toBeVisible();
     await expect(column(page, 'To do').getByRole('article', { name: `${title}, personal task` })).toHaveCount(0);
+});
+
+test('every planner panel has the same surface, padding and header; the board and the lists start level', async ({ page }, testInfo) => {
+    await page.goto('/#/planner');
+    await expect(page.getByRole('heading', { level: 1, name: 'Your plan' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: /^Calendar sync/ })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: /^Today's study/ })).toBeVisible();
+    const panels = await page.locator('main .board-col, main section.glass').evaluateAll(nodes => nodes.map(n => {
+        const cs = getComputedStyle(n);
+        const h2 = n.querySelector('h2');
+        const hs = h2 ? getComputedStyle(h2) : null;
+        return { name: h2 ? h2.textContent : '', padding: cs.padding, radius: cs.borderRadius, background: cs.backgroundColor,
+                 font: hs ? `${hs.fontFamily.split(',')[0]} ${hs.fontSize} ${hs.fontWeight}` : '' };
+    }));
+    // Board columns (3), Deadlines, Today's study, Notes, Focus timer, Calendar sync.
+    expect(panels.length).toBe(8);
+    for (const key of ['padding', 'radius', 'background']) {
+        expect(new Set(panels.map(p => p[key])).size, `${key}: ${JSON.stringify(panels.map(p => [p.name, p[key]]))}`).toBe(1);
+    }
+    // Column headings are visually hidden on phones (the tabs name them); the others match everywhere.
+    const fonts = panels.filter((p, i) => !isMobile(testInfo) || i >= 3).map(p => p.font);
+    expect(new Set(fonts).size, JSON.stringify(fonts)).toBe(1);
+    if (!isMobile(testInfo)) {
+        const top = async (locator) => (await locator.boundingBox()).y;
+        const board = await top(page.locator('main .board-col').first());
+        const deadlines = await top(page.locator('section[aria-labelledby="deadlines-h"]'));
+        expect(Math.abs(board - deadlines)).toBeLessThanOrEqual(1);
+    } else {
+        // One column at a time, chosen with tabs that carry the counts.
+        const tabs = page.getByRole('tablist', { name: 'Task board' }).getByRole('tab');
+        await expect(tabs).toHaveCount(3);
+        await expect(page.locator('main .board-col:visible')).toHaveCount(1);
+        await tabs.nth(1).click();
+        await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+        await expect(page.locator('main .board-col:visible h2')).toHaveText(/In progress/);
+    }
 });
 
 test.describe('exam prep and calendar sync', () => {

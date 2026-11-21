@@ -149,8 +149,8 @@ html[lang="bn"] [class*="tracking-"] { letter-spacing: 0; }
 
 /* Menus, board */
 .menu-surface { background: rgba(20,20,23,.97); border: 1px solid rgba(255,255,255,.08); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
-.board-col { background: rgba(255,255,255,.015); }
-.board-card { background: rgba(24,24,27,.85); border: 1px solid rgba(255,255,255,.06); transition: border-color .2s, transform .2s, box-shadow .2s; }
+/* Cards inside a board panel (.glass): a lighter raised surface. */
+.board-card { background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.07); transition: border-color .2s, transform .2s, box-shadow .2s; }
 .board-card:hover { border-color: rgba(249,115,22,.3); box-shadow: 0 10px 30px -18px rgba(249,115,22,.45); }
 .board-card:active { transform: scale(.99); }
 .quiz-option:focus-within { outline: 2px solid #f97316; outline-offset: 2px; }
@@ -181,7 +181,6 @@ html[lang="bn"] [class*="tracking-"] { letter-spacing: 0; }
 
 /* Light mode for the components above, plus AA-contrast text tints */
 .light .menu-surface { background: rgba(255,255,255,.98); border-color: rgba(0,0,0,.08); }
-.light .board-col { background: rgba(0,0,0,.015); }
 .light .board-card, .light .flip-face { background: rgba(255,255,255,.92); border-color: rgba(0,0,0,.08); }
 .light .ring-track { stroke: rgba(0,0,0,.08); }
 .light .cal-0 { background: rgba(0,0,0,.06); }

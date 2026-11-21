@@ -1,6 +1,6 @@
 // Exam prep: study plans with a day-by-day schedule (#/exam-prep[/<planId>]).
 import React, { useEffect, useState } from 'react';
-import { EYEBROW, EmptyState, FIELD, H1, ICON_BTN_DANGER, LABEL, LoadingSkeleton, Modal, ProgressRing, btn, fmtDate, ui } from '../components/ui';
+import { btn, EmptyState, EYEBROW, FIELD, fmtDate, H1, ICON_BTN_DANGER, LABEL, LoadingSkeleton, Modal, PANEL, PANEL_LINK, PanelHeader, ProgressRing, ui } from '../components/ui';
 import { API, getAll } from '../lib/api';
 import { t } from '../lib/i18n';
 
@@ -75,13 +75,11 @@ export function TodayStudyCard() {
     if (sessions === null) return null;
     const left = sessions.filter(s => !s.done);
     return (
-        <section className="glass rounded-3xl p-5" aria-labelledby="today-study-h">
-            <div className="flex items-center justify-between mb-3">
-                <h2 id="today-study-h" className="font-display text-lg font-semibold">{t('examPrep.todaySStudy')}</h2>
-                <a href="#/exam-prep" className="text-xs text-accent hover:underline">{t('common.examPrep')}</a>
-            </div>
+        <section className={PANEL} aria-labelledby="today-study-h">
+            <PanelHeader id="today-study-h" icon="bi-mortarboard" title={t('examPrep.todaySStudy')} count={left.length || null}
+                         action={<a href="#/exam-prep" className={PANEL_LINK}>{t('common.examPrep')}<i className="bi bi-chevron-right text-[10px]" aria-hidden="true" /></a>} />
             {sessions.length === 0 ? (
-                <p className="text-sm text-ink-muted py-1">{t('examPrep.nothingScheduledPlan', { link: <a href="#/exam-prep" className="text-accent hover:underline">{t('examPrep.planForAnExam')}</a> })}</p>
+                <p className="text-sm text-ink-muted">{t('examPrep.nothingScheduledPlan', { link: <a href="#/exam-prep" className="text-accent hover:underline">{t('examPrep.planForAnExam')}</a> })}</p>
             ) : (
                 <>
                     <p className="text-xs text-ink-muted mb-2">{left.length ? t('examPrep.countSessionsLeftReduceMin', { count: left.length, reduce: left.reduce((m, s) => m + s.duration_minutes, 0) }) : t('examPrep.allDoneForToday')}</p>
