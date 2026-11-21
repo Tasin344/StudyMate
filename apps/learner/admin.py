@@ -20,6 +20,7 @@ from .models import (
     VivaTurn,
     WatchItem,
     WatchPlan,
+    WrittenAnswer,
 )
 
 
@@ -225,6 +226,18 @@ class VivaSessionAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
     readonly_fields = ("id", "created_at", "updated_at", "finished_at")
     date_hierarchy = "created_at"
     inlines = [VivaTurnInline]
+    list_per_page = 50
+
+
+@admin.register(WrittenAnswer)
+class WrittenAnswerAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
+    list_display = ("created_at", "user", "course", "awarded", "marks", "source", "past_question")
+    list_filter = ("source",)
+    search_fields = ("user__username", "course__code", "question")
+    list_select_related = ("user", "course", "past_question__paper")
+    raw_id_fields = ("user", "course", "past_question")
+    readonly_fields = ("created_at",)
+    date_hierarchy = "created_at"
     list_per_page = 50
 
 

@@ -968,11 +968,16 @@ class GeminiClient:
         return clean_transcript(raw)
 
     # -- reading PDF pages (scanned documents) ----------------------------
-    def read_pdf(
+    def read_pdf(self, data: bytes, prompt: str, **options) -> str:
+        """:meth:`read_file` for a PDF (pages without selectable text, see :mod:`apps.ai_engine.ocr`)."""
+        return self.read_file(data, prompt, mime_type="application/pdf", **options)
+
+    def read_file(
         self,
         data: bytes,
         prompt: str,
         *,
+        mime_type: str = "application/pdf",
         system_instruction: str | None = None,
         response_schema: dict | None = None,
         max_output_tokens: int = 8192,
@@ -980,10 +985,11 @@ class GeminiClient:
         timeout: float = 0,
         deadline: float | None = None,
     ) -> str:
-        """The model's JSON answer about a PDF it reads itself (Gemini document understanding).
+        """The model's JSON answer about a file it reads itself: a PDF or a photo (``mime_type``).
 
-        Used for pages without selectable text (see :mod:`apps.ai_engine.ocr`).
-        Only Gemini reads PDFs: without a Gemini key this raises
+        Used for pages without selectable text (see :mod:`apps.ai_engine.ocr`) and for
+        photographed answers (:mod:`apps.learner.marking`).
+        Only Gemini reads files: without a Gemini key this raises
         :class:`APIKeyMissingError`.  The request goes through the usual
         retries (new Tor circuit on a blocked exit, backoff on transient
         errors) with its own per-request ``timeout`` and ``deadline`` in
@@ -1009,17 +1015,18 @@ class GeminiClient:
         def _call() -> str:
             response = self._get_client().models.generate_content(
                 model=model,
-                contents=[types.Part.from_bytes(data=data, mime_type="application/pdf"), prompt],
+                contents=[types.Part.from_bytes(data=data, mime_type=mime_type), prompt],
                 config=types.GenerateContentConfig(**config_kwargs),
             )
             try:
                 text = self._extract_text(response)
             except GeminiError:  # nothing came back (e.g. a blocked candidate): the caller decides
                 text = ""
-            self._note_response("read_pdf", model, response, prompt, system_instruction, text)
+            self._note_response("read_pdf" if mime_type == "application/pdf" else "read_image",
+                                model, response, prompt, system_instruction, text)
             return text
 
-        text = self._call_with_retries(_call, description="Gemini PDF reading", deadline=deadline)
+        text = self._call_with_retries(_call, description=f"Gemini reading ({mime_type})", deadline=deadline)
         self._served(GEMINI, model)
         return text
 
@@ -1244,6 +1251,7 @@ class GeminiClient:
             AnswerEvaluation,
             FlashcardOutput,
             GlossaryOutput,
+            MarkedAnswer,
             QuizOutput,
             SummaryOutput,
             VivaOutput,
@@ -1273,6 +1281,12 @@ class GeminiClient:
             question = _extract_question_from_prompt(prompt)
             answer = _extract_student_answer(prompt)
             data = dev_provider.extractive_evaluation(question, answer, contexts)
+        elif pydantic_model is MarkedAnswer:
+            marks = re.search(r"MARKS AVAILABLE: (\d+(?:\.\d+)?)", prompt or "")
+            data = dev_provider.extractive_marking(
+                _extract_section(prompt, "EXAM QUESTION:", ("\n\nSTUDENT'S WRITTEN ANSWER:",)),
+                _extract_student_answer(prompt), contexts, marks=float(marks.group(1)) if marks else 10.0,
+            )
         else:
             raise StructuredOutputError(
                 f"The local fallback cannot generate {getattr(pydantic_model, '__name__', pydantic_model)}."

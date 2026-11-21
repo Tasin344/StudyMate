@@ -25,6 +25,7 @@ from .prompts import (
     VIVA_PROMPT,
     WEAK_TOPIC_QUIZ_PROMPT,
     DIAGNOSTIC_QUIZ_PROMPT,
+    MARKING_PROMPT,
     build_context_block,
     material_markers,
     new_nonce,
@@ -361,6 +362,30 @@ class GenerationService:
             )
 
         return self._generate(prompt, AnswerEvaluation, temperature=0.3)
+
+    def mark_written_answer(
+        self,
+        *,
+        question: str,
+        marks: float,
+        student_answer: str,
+        contexts: list[dict],
+    ):
+        """Mark an exam answer out of ``marks`` against ``contexts`` (see apps.learner.marking)."""
+        from .schemas import MarkedAnswer
+
+        if not contexts:
+            raise UserFacingAIError("No material is available for this course yet. Upload a document first.")
+        material_open, material_close = self._markers()
+        prompt = MARKING_PROMPT.format(
+            material_open=material_open,
+            material_close=material_close,
+            context=build_context_block(contexts),
+            marks=f"{marks:g}",
+            question=sanitize_untrusted_text(question, max_length=2000),
+            student_answer=sanitize_untrusted_text(student_answer, max_length=12000),
+        )
+        return self._generate(prompt, MarkedAnswer, temperature=0.2)
 
     # -- helpers --------------------------------------------------------
     @staticmethod

@@ -370,7 +370,7 @@ export function Tabs({ tabs, value, onChange, label = t('ui.sections'), stretch 
                             onClick={() => onChange(t.id)} onKeyDown={e => onKey(e, i)}
                             className={`${stretch ? 'flex-1 justify-center px-2' : 'px-4'} py-2 rounded-xl text-sm font-medium transition inline-flex items-center gap-2 whitespace-nowrap ${active ? 'bg-accent/15 text-accent' : 'text-ink-muted hover:text-ink'}`}>
                         <i className={`bi ${t.icon}`} aria-hidden="true" />{t.label}
-                        {t.count != null && <span className={`text-[11px] px-1.5 rounded-md ${active ? 'bg-accent/20' : 'bg-white/10'}`}>{t.count}</span>}
+                        {t.count != null && <span className={`text-[11px] px-1.5 rounded-md ${active ? 'bg-accent/20 text-ink' : 'bg-white/10'}`}>{t.count}</span>}
                     </button>
                 );
             })}

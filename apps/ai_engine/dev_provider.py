@@ -483,6 +483,60 @@ def extractive_evaluation(question: str, student_answer: str, contexts: list[dic
     }
 
 
+
+def extractive_marking(question: str, student_answer: str, contexts: list[dict], marks: float = 10.0) -> dict:
+    """Mark an answer offline: the scheme is the material's sentences closest to the question.
+
+    A point is made when the answer has at least half of its words, partly made
+    from a quarter; the post-processing in apps.learner.marking rescales the
+    marks and rounds them to halves.
+    """
+    question_tokens = set(tokenize(question))
+    candidates = []
+    for index, context in enumerate(contexts, start=1):
+        for sentence in _sentences(context.get("text", "")):
+            tokens = set(tokenize(sentence))
+            if len(tokens) < 3:
+                continue
+            candidates.append((len(tokens & question_tokens) / (len(question_tokens) or 1), -index, sentence, index, tokens))
+    candidates.sort(reverse=True)
+    wanted = max(2, min(6, round(marks / 2)))
+    picked, seen = [], set()
+    for _, _, sentence, index, tokens in candidates:
+        key = frozenset(tokens)
+        if key in seen:
+            continue
+        seen.add(key)
+        picked.append((sentence, index, tokens))
+        if len(picked) == wanted:
+            break
+    answer_sentences = _sentences(student_answer) or [student_answer]
+    share = marks / (len(picked) or 1)
+    points = []
+    for sentence, index, tokens in picked:
+        best, best_overlap = "", 0.0
+        for line in answer_sentences:
+            overlap = len(tokens & set(tokenize(line))) / len(tokens)
+            if overlap > best_overlap:
+                best, best_overlap = line, overlap
+        status = "made" if best_overlap >= 0.5 else "partial" if best_overlap >= 0.25 else "missing"
+        points.append({
+            "point": sentence, "marks": share, "status": status,
+            "awarded": share if status == "made" else share / 2 if status == "partial" else 0.0,
+            "quote": best.strip() if status != "missing" else "", "source": index,
+        })
+    got = sum(p["awarded"] for p in points)
+    missing = [p["point"] for p in points if p["status"] != "made"]
+    return {
+        "points": points,
+        "errors": [],
+        "comment": ("The answer covers the main points of the material." if got >= 0.7 * marks
+                    else "Several points from the material are missing or only touched on."),
+        "model_answer": " ".join(p["point"] for p in points),
+        "next_time": f"Add: {missing[0]}" if missing else "Keep this structure and add an example.",
+    }
+
+
 def _topic_from(context: dict, sentence: str) -> str:
     """Derive a short topic tag for a passage."""
     title = context.get("document_title", "")

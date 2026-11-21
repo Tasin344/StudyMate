@@ -168,6 +168,7 @@ class MasteryEvent(models.Model):
         HINT = "hint", "Hint request"
         TEACHBACK = "teachback", "Teach-back explanation"
         VIVA = "viva", "Viva answer"
+        WRITTEN = "written", "Written exam answer"
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="mastery_events")
     concept = models.ForeignKey(Concept, on_delete=models.CASCADE, related_name="events")
@@ -395,6 +396,38 @@ class PastQuestionConcept(models.Model):
 
     def __str__(self) -> str:
         return f"{self.question_id} ~ {self.concept}"
+
+
+class WrittenAnswer(models.Model):
+    """A written exam answer (typed, or photographed and read) marked out of its question's marks.
+
+    Photos are not kept: ``answer`` is the text the student checked before marking.
+    ``result`` is :func:`apps.learner.marking.payload` - the scheme's points with
+    marks, awards, the student's quotes and sources, errors, comment, model answer.
+    """
+
+    class Source(models.TextChoices):
+        TYPED = "typed", "Typed"
+        PHOTO = "photo", "Photographed"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="written_answers")
+    course = models.ForeignKey("courses.Course", on_delete=models.CASCADE, related_name="written_answers")
+    past_question = models.ForeignKey(PastQuestion, on_delete=models.SET_NULL, null=True, blank=True,
+                                      related_name="written_answers")
+    question = models.TextField()
+    marks = models.FloatField(help_text="Marks the question is worth.")
+    answer = models.TextField(help_text="As typed, or as read from the photos and checked by the student.")
+    source = models.CharField(max_length=6, choices=Source.choices, default=Source.TYPED)
+    awarded = models.FloatField(default=0.0)
+    result = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["user", "course", "-created_at"])]
+
+    def __str__(self) -> str:
+        return f"{self.user} · {self.awarded:g}/{self.marks:g} · {self.question[:40]}"
 
 
 class VivaSession(models.Model):

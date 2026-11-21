@@ -114,7 +114,7 @@ class Evidence:
 
     @property
     def is_direct(self) -> bool:
-        return self.source in (Source.QUIZ, Source.FLASHCARD, Source.TEACHBACK, Source.VIVA)
+        return self.source in (Source.QUIZ, Source.FLASHCARD, Source.TEACHBACK, Source.VIVA, Source.WRITTEN)
 
 
 @dataclass

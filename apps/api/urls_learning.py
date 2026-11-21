@@ -75,3 +75,12 @@ from . import views_diagnostic  # noqa: E402 - the starting check of a new cours
 urlpatterns += [
     path("learner/diagnostic/", views_diagnostic.DiagnosticView.as_view(), name="learner-diagnostic"),
 ]
+
+from . import views_marking  # noqa: E402 - a written exam answer marked out of its marks
+
+urlpatterns += [
+    path("learner/answers/questions/", views_marking.AnswerQuestionsView.as_view(), name="learner-answer-questions"),
+    path("learner/answers/read/", views_marking.AnswerReadView.as_view(), name="learner-answer-read"),
+    path("learner/answers/", views_marking.AnswerListView.as_view(), name="learner-answers"),
+    path("learner/answers/<int:pk>/", views_marking.AnswerDetailView.as_view(), name="learner-answer"),
+]

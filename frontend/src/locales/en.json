@@ -402,7 +402,8 @@
       "planner": "Tasks, deadlines and focus time",
       "examPrep": "A day-by-day plan to the exam",
       "forecast": "Likely questions and marks at risk",
-      "analytics": "Your progress over time"
+      "analytics": "Your progress over time",
+      "marking": "A written answer marked out of its marks"
     }
   },
   "groups": {
@@ -2354,5 +2355,82 @@
     "openMap": "Open my concept map",
     "hide": "Hide",
     "failed": "The check could not be started. Please try again."
+  },
+  "marking": {
+    "nav": "Answer marking",
+    "eyebrow": "Answer marking",
+    "title": "Mark my answer",
+    "subtitle": "Answer a past-paper question on paper or here. It is marked out of the question's marks against your own material, point by point.",
+    "backToCourse": "Back to {code}",
+    "course": "Course",
+    "noCourses": "Create a course and upload its material first.",
+    "step1": "1 · The question",
+    "pastTab": "Past papers",
+    "ownTab": "My own question",
+    "noPapers": "This course has no past papers yet.",
+    "uploadPapers": "Upload past papers",
+    "filter": "Find a question",
+    "marks": {
+      "one": "{count} mark",
+      "other": "{count} marks"
+    },
+    "ownQuestion": "Your question",
+    "ownPlaceholder": "e.g. Explain photolysis of water.",
+    "marksLabel": "Marks",
+    "step2": "2 · Your answer",
+    "photoTab": "Photo of my answer",
+    "typeTab": "Type it",
+    "photosOff": "Reading photos needs the online AI model, which is not available right now. Type your answer instead.",
+    "photoHelp": {
+      "one": "Write your answer on paper, then take a photo of the page in good light.",
+      "other": "Write your answer on paper, then photograph each page (up to {count}) in good light, straight from above."
+    },
+    "takePhoto": "Take a photo",
+    "addPage": "Add a page",
+    "pageN": "Page {n}",
+    "removePage": "Remove page {n}",
+    "read": "Read my handwriting",
+    "reading": "Reading…",
+    "readFailed": "The photos could not be read.",
+    "tooManyPhotos": {
+      "one": "Only {count} photo per answer.",
+      "other": "Up to {count} photos per answer."
+    },
+    "checkRead": "Check what was read and fix any word that was misread. You are marked on what you wrote, not on the reading.",
+    "retake": "Use other photos",
+    "answerLabel": "Your answer",
+    "answerPlaceholder": "Write your answer as you would in the exam…",
+    "words": {
+      "one": "{count} word",
+      "other": "{count} words"
+    },
+    "submit": {
+      "one": "Mark it out of {count}",
+      "other": "Mark it out of {count}"
+    },
+    "marking": "Marking…",
+    "privacy": "Photos are not kept; only the text is saved.",
+    "failed": "The answer could not be marked. Please try again.",
+    "history": "Marked answers",
+    "noHistory": "Your marked answers appear here.",
+    "scoreLabel": "{awarded} out of {marks} marks",
+    "scoreTitle": "{awarded} out of {marks}",
+    "scheme": "Marking scheme",
+    "status": {
+      "made": "Made",
+      "partial": "Partly made",
+      "missing": "Missing"
+    },
+    "pointMarks": "{awarded}/{marks}",
+    "source": "{title} · page {page}",
+    "errors": "Wrong according to your material",
+    "nextTime": "Next time",
+    "modelAnswer": "Model answer",
+    "yourAnswer": "Your answer",
+    "mastery": "Your mastery of {names} was updated.",
+    "openMap": "See the map",
+    "again": "Try this question again",
+    "another": "Answer another question",
+    "answerIt": "Answer it and get marked"
   }
 }

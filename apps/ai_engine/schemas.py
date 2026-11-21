@@ -400,3 +400,47 @@ class VerificationOutput(BaseModel):
                 if isinstance(data.get(key), list):
                     return {"verdicts": data[key]}
         return data
+
+
+class MarkedPoint(BaseModel):
+    """One point of a marking scheme and how the answer did on it."""
+
+    point: str = Field(description="What a full-marks answer must say.")
+    marks: float = Field(default=1.0, description="Marks the point is worth.")
+    awarded: float = Field(default=0.0, description="Marks the answer earns on it.")
+    status: Literal["made", "partial", "missing"] = Field(default="missing")
+    quote: str = Field(default="", description="The student's own words that earned it.")
+    source: int | None = Field(default=None, description="Number of the passage the point comes from.")
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def _coerce_status(cls, value):
+        value = str(value or "").strip().lower()
+        return value if value in ("made", "partial", "missing") else "missing"
+
+    @field_validator("source", mode="before")
+    @classmethod
+    def _coerce_source(cls, value):
+        try:
+            return int(str(value).strip().strip("[]"))
+        except (TypeError, ValueError):
+            return None
+
+
+class MarkedAnswer(BaseModel):
+    """A written exam answer marked against a scheme built from the material."""
+
+    points: list[MarkedPoint] = Field(default_factory=list)
+    errors: list[str] = Field(default_factory=list, description="Statements the material contradicts.")
+    comment: str = Field(default="", description="The examiner's comment.")
+    model_answer: str = Field(default="", description="An answer worth full marks.")
+    next_time: str = Field(default="", description="One specific thing to do next time.")
+
+    @field_validator("errors", mode="before")
+    @classmethod
+    def _coerce_errors(cls, value):
+        if value is None:
+            return []
+        if isinstance(value, str):
+            return [value] if value.strip() else []
+        return [str(item) for item in value if str(item).strip()]

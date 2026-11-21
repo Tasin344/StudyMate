@@ -97,6 +97,7 @@ class SearchResult:
         return [
             {
                 "text": chunk.text,
+                "document_id": str(chunk.document_id or ""),  # for links to the page (answer marking)
                 "document_title": chunk.document_title,
                 "page_label": chunk.page_label,
                 "page_number": chunk.page_number,

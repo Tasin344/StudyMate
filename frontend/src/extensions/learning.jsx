@@ -23,6 +23,7 @@ const ForecastPage = lazy(() => import('../forecast/Forecast').then(m => ({ defa
 // The viva simulator (#/viva, #/viva/<session>) loads on first use.
 const VivaPage = lazy(() => import('../viva/Viva').then(m => ({ default: m.VivaPage })));
 const WatchPlanPage = lazy(() => import('../watch/WatchPlan').then(m => ({ default: m.WatchPlanPage })));
+const MarkingPage = lazy(() => import('../marking/Marking').then(m => ({ default: m.MarkingPage })));
 const COURSE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const routes = [
@@ -50,10 +51,15 @@ export const routes = [
     { path: 'watch', render: ({ seg }) => (!seg[1] || COURSE_ID.test(seg[1])
         ? <Suspense fallback={<LoadingSkeleton />}><WatchPlanPage key={seg[1] || 'any'} courseId={seg[1] || ''} /></Suspense>
         : <NotFoundPage />) },
+    // Answer marking: a written answer (photo or typed) marked out of its question's marks (#/mark picks a course).
+    { path: 'mark', render: ({ seg }) => (!seg[1] || COURSE_ID.test(seg[1])
+        ? <Suspense fallback={<LoadingSkeleton />}><MarkingPage key={seg[1] || 'any'} courseId={seg[1] || ''} /></Suspense>
+        : <NotFoundPage />) },
 ];
 export const nav = [
     { group: 'practise', order: 4, path: '#/groups', icon: 'bi-people', get label() { return t('common.studyGroups'); }, get hint() { return t('nav.hint.groups'); } },
     { group: 'plan', order: 3, path: '#/forecast', icon: 'bi-graph-up-arrow', get label() { return t('forecast.nav'); }, get hint() { return t('nav.hint.forecast'); } },
+    { group: 'practise', order: 2.5, path: '#/mark', icon: 'bi-pen', get label() { return t('marking.nav'); }, get hint() { return t('nav.hint.marking'); } },
     { group: 'practise', order: 3, path: '#/viva', icon: 'bi-mic', get label() { return t('viva.nav'); }, get hint() { return t('nav.hint.viva'); } },
     { group: 'learn', order: 5, path: '#/watch', icon: 'bi-play-btn', get label() { return t('watch.nav'); }, get hint() { return t('nav.hint.watch'); } },
 ];

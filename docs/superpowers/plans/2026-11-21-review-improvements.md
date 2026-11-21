@@ -7,8 +7,8 @@ Order: smallest risk first; each item tested (Django + Playwright) and committed
 |---|---|---|
 | 1 | First day: diagnostic check after the first upload (seeds mastery for every learner feature) | done |
 | 2 | Menu: ~30 destinations grouped into 5 areas (Learn, Practise, Plan, Exams, Account) | done |
-| 3 | Handwritten answer marking: photo (or typed) answer to a past-paper question, marked out of its marks against the material | todo |
-| 4 | docs: related work + differentiation table; pilot-study kit (invite, schedule, what to measure) | todo |
+| 3 | Handwritten answer marking: photo (or typed) answer to a past-paper question, marked out of its marks against the material | done |
+| 4 | docs: related work + differentiation table; pilot-study kit (invite, schedule, what to measure) | done |
 | 5 | Class mode: one upload for the whole class (members read the course material; progress stays private) | todo |
 | - | Hosting + paid AI key: needs the user (server, payment); docs/deploy checklist only | user |
 
@@ -40,3 +40,24 @@ Order: smallest risk first; each item tested (Django + Playwright) and committed
 - Menus are opaque now (`.menu-surface`): inside the header's backdrop-filter the page text showed through.
 - Tests: e2e/nav.spec.js (panel by group, axe, Escape returns focus, outside click, account menu, phone sheet);
   research API test for `open`. Django 1689 OK; Playwright 252 passed, 1 load flake (planner, 29/29 on rerun).
+
+### 3. Answer marking
+- Spec: docs/superpowers/specs/2026-11-21-answer-marking-design.md. `apps/learner/marking.py` (read_photos,
+  payload trust rules, mark), `WrittenAnswer` (+admin, migration 0007), `MasteryEvent.Source.WRITTEN`,
+  `GeminiClient.read_file` (read_pdf wraps it), `MARKING_PROMPT` / `ANSWER_PHOTO_PROMPT`, offline
+  `dev_provider.extractive_marking`, API `apps/api/views_marking.py`, page `frontend/src/marking/Marking.jsx`
+  (`#/mark/<course>?q=<past question>`), Study tools > Practise, "Answer it and get marked" on forecast questions.
+- Live (Gemini): BIO 101 2022 Q1(b) 8 marks, typed answer with "photosystem I": 5.5/8, the error named, quotes
+  verbatim, sources = lecture pages; 2021 Q4 12 marks "all G3P makes glucose": 8/12 with the error; generated
+  photo read verbatim in 9 s (kept "spliting"), marked 8/8.
+- Fixed on the way: RAG contexts now carry `document_id` (source links); photo reading counted in the AI
+  quota/usage; tab count contrast on accent tabs (3.49 -> passes); phone grid overflow.
+- Tests: 18 Django (test_marking) + e2e/marking.spec.js (2 x 2 projects) + a11y 'marking' (dark/light/bn).
+  Django 1707 OK; Playwright 262 passed, 1 expected failure (nav test listed 4 Practise pages; now 5, 8/8).
+
+### 4. Related work and pilot kit
+- docs/related-work.md: Gemini Notebook, Sapling, Flourishly, Draimo vs StudyMate (checked 2026-11-21 on their
+  own pages, with links), what is not new, what StudyMate adds with its measured numbers, honest limits.
+- docs/pilot/README.md: runbook around docs/research/protocol.md - prerequisites (server, paid key, email,
+  course, supervisor), invitation in English and Bangla, day-by-day plan, feedback form (SUS + 4 questions),
+  what to bring to the defence, fallback to a usability study.

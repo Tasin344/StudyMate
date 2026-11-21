@@ -135,7 +135,7 @@ function HeatStrip({ concepts }) {
     );
 }
 
-function QuestionList({ questions, more }) {
+function QuestionList({ questions, more, courseId }) {
     return (
         <ul className="space-y-2">
             {questions.map(q => (
@@ -145,6 +145,11 @@ function QuestionList({ questions, more }) {
                         {q.marks != null && <span>{t('forecast.row.marks', { count: q.marks })}</span>}
                     </p>
                     <p className="text-sm mt-1">{q.text}</p>
+                    {courseId && (
+                        <a href={`#/mark/${courseId}?q=${q.id}`} className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-violet hover:underline">
+                            <i className="bi bi-pen" aria-hidden="true" />{t('marking.answerIt')}
+                        </a>
+                    )}
                 </li>
             ))}
             {more > 0 && <li className="text-xs text-ink-muted">{t('forecast.row.more', { count: more })}</li>}
@@ -196,7 +201,7 @@ function ConceptRow({ row, rank, total, maxWeight, papers, courseId, open, onTog
                     </div>
                     {open && (
                         <div id={panelId} className="mt-3 space-y-3 fade-in">
-                            <QuestionList questions={row.questions} more={row.question_count - row.questions.length} />
+                            <QuestionList questions={row.questions} more={row.question_count - row.questions.length} courseId={courseId} />
                             <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
                                 <a href={mapLink(courseId, row.id)} className="text-accent hover:underline inline-flex items-center gap-1.5"><i className="bi bi-diagram-3" aria-hidden="true" />{t('forecast.row.onMap')}</a>
                                 <a href={`#/teach/${row.id}`} className="text-accent hover:underline inline-flex items-center gap-1.5"><i className="bi bi-chat-square-quote" aria-hidden="true" />{t('forecast.row.teach')}</a>

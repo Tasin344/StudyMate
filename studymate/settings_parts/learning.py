@@ -68,6 +68,10 @@ def apply(ns: dict) -> None:
     ns["LEARNER_REPAIR_QUESTIONS"] = env_int("LEARNER_REPAIR_QUESTIONS", 5)
     #: Questions in the 3-minute check of a new course (one per main topic).
     ns["DIAGNOSTIC_QUESTIONS"] = min(12, max(3, env_int("DIAGNOSTIC_QUESTIONS", 8)))
+    #: Answer marking: photos per answer, size of each, the marks of an own question by default.
+    ns["MARKING_MAX_PHOTOS"] = min(8, max(1, env_int("MARKING_MAX_PHOTOS", 4)))
+    ns["MARKING_MAX_PHOTO_MB"] = min(20, max(1, env_int("MARKING_MAX_PHOTO_MB", 8)))
+    ns["MARKING_DEFAULT_MARKS"] = min(100, max(1, env_int("MARKING_DEFAULT_MARKS", 10)))
     #: Without a Celery broker, build concept maps in a background thread (inline in tests).
     ns["LEARNER_BUILD_IN_THREAD"] = not ns.get("CHROMA_IS_TEST_STORE", False)
 
