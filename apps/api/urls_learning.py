@@ -69,3 +69,9 @@ urlpatterns += [
     path("learner/watch-plan/items/<int:pk>/<slug:action>/", views_watchplan.WatchItemView.as_view(),
          name="learner-watch-item"),
 ]
+
+from . import views_diagnostic  # noqa: E402 - the starting check of a new course
+
+urlpatterns += [
+    path("learner/diagnostic/", views_diagnostic.DiagnosticView.as_view(), name="learner-diagnostic"),
+]

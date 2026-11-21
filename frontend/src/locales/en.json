@@ -2314,5 +2314,23 @@
       }
     },
     "playLabel": "{label}: “{title}” on YouTube (opens a new tab)"
+  },
+  "diagnostic": {
+    "eyebrow": "New course",
+    "title": "Start with a {minutes}-minute check",
+    "continueTitle": "Finish your starting check",
+    "text": {
+      "one": "{count} question on the main topic. Your concept map, exam forecast and watch plan start from your answer.",
+      "other": "{count} questions, one on each main topic. Your concept map, exam forecast and watch plan start from your answers."
+    },
+    "start": "Start the check",
+    "continue": "Continue",
+    "preparing": "Writing questions…",
+    "notNow": "Not now",
+    "doneTitle": "Your starting map is ready",
+    "doneText": "Your answers set the mastery of each topic. See where you stand, or watch videos for the weakest ones.",
+    "openMap": "Open my concept map",
+    "hide": "Hide",
+    "failed": "The check could not be started. Please try again."
   }
 }

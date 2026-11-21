@@ -43,8 +43,8 @@ STEPS = (
     },
     {
         "key": "quiz",
-        "label": "Take a quiz",
-        "description": "Test yourself and see what to review.",
+        "label": "Take the starting check",
+        "description": "A question on each main topic - your concept map starts from the answers.",
         "href": "#/quizzes",
     },
 )
@@ -76,6 +76,13 @@ def onboarding_status(user) -> dict:
         "quiz": QuizAttempt.objects.filter(user=user).exists(),
     }
     steps = [{**step, "done": done[step["key"]]} for step in STEPS]
+    # The check is taken on a course: the newest own course that has topics.
+    from apps.learner.models import Concept
+
+    checked = (Concept.objects.filter(course__owner=user).exclude(course__code__iexact=SAMPLE_CODE)
+               .order_by("-course__created_at").values_list("course_id", flat=True).first())
+    if checked:
+        steps = [{**step, "href": f"#/courses/{checked}"} if step["key"] == "quiz" else step for step in steps]
     completed = sum(1 for step in steps if step["done"])
     sample = sample_course_for(user)
     complete = completed == len(steps)

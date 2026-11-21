@@ -11,6 +11,7 @@ import { ShareModal } from '../learning/sharing';
 import { QuizInsight } from '../learner/insight';
 import { vivaLink } from '../viva/links';
 import { t, tEnum } from '../lib/i18n';
+import { DiagnosticCard } from '../learner/Diagnostic';
 
 // ─── Courses ───────────────────────────────────────────────────────────────────
 export function CourseCreateModal({ onClose, onCreated }) {
@@ -249,6 +250,7 @@ export function CourseDetailPage({ courseId }) {
     const [loading, setLoading] = useState(true);
     const [tab, setTab] = useState('materials');
     const [activeQuizId, setActiveQuizId] = useState(null);
+    const [quizReturns, setQuizReturns] = useState(0);
     const [generating, setGenerating] = useState(false);
     const [modal, setModal] = useState(null);
     const [sharing, setSharing] = useState(null);
@@ -302,7 +304,7 @@ export function CourseDetailPage({ courseId }) {
 
     if (loading) return <LoadingSkeleton />;
     if (!course) return <EmptyState icon="bi-journal-bookmark" title={t('courses.courseNotFound')} desc={t('common.itMayHaveBeenDeleted')} action={<a href="#/courses" className={btn('primary')}>{t('common.allCourses')}</a>} />;
-    if (activeQuizId) return <QuizRunner quizId={activeQuizId} exitLabel={t('courses.backToCode', { code: course.code })} onExit={() => { setActiveQuizId(null); setTab('quizzes'); loadQuizzes(); }} />;
+    if (activeQuizId) return <QuizRunner quizId={activeQuizId} exitLabel={t('courses.backToCode', { code: course.code })} onExit={() => { setActiveQuizId(null); setTab('quizzes'); loadQuizzes(); setQuizReturns(n => n + 1); }} />;
 
     const meta = [course.description, course.semester, course.instructor].filter(Boolean).join(' · ');
     const tabs = [
@@ -337,6 +339,8 @@ export function CourseDetailPage({ courseId }) {
                     </div>
                 </div>
             </div>
+
+            <DiagnosticCard courseId={courseId} onOpen={setActiveQuizId} refreshKey={quizReturns} />
 
             <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_420px] gap-6 items-start">
                 <div className="min-w-0">

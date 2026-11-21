@@ -27,6 +27,7 @@ class Quiz(models.Model):
         MISTAKES = "mistakes", "Practice my mistakes"
         SHARED = "shared", "Imported from a share"
         MANUAL = "manual", "Manually created"
+        DIAGNOSTIC = "diagnostic", "Starting check of a new course"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(

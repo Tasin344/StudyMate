@@ -24,6 +24,7 @@ from .prompts import (
     SUMMARY_PROMPT,
     VIVA_PROMPT,
     WEAK_TOPIC_QUIZ_PROMPT,
+    DIAGNOSTIC_QUIZ_PROMPT,
     build_context_block,
     material_markers,
     new_nonce,
@@ -178,6 +179,35 @@ class GenerationService:
                 )
 
         return self._generate(prompt, QuizOutput, temperature=0.5)
+
+    def generate_diagnostic_quiz(
+        self,
+        *,
+        user_id: str,
+        course_id: str,
+        topics: Sequence[str],
+        count: int = 8,
+    ) -> QuizOutput:
+        """A first-day check: one question on the central idea of each topic, in order."""
+        if not topics:
+            raise UserFacingAIError("No topics were supplied.")
+        listed = "\n".join(f"- {sanitize_untrusted_text(name, max_length=120)}" for name in topics[:12])
+        context = self.build_context(
+            user_id=user_id,
+            course_id=course_id,
+            query="key concepts: " + ", ".join(topics[:12]),
+            top_k=max(settings.RAG_TOP_K, 16),
+        )
+        self._require_material(context)
+        material_open, material_close = self._markers()
+        prompt = DIAGNOSTIC_QUIZ_PROMPT.format(
+            material_open=material_open,
+            material_close=material_close,
+            context=build_context_block(context.contexts),
+            count=count,
+            topics=listed,
+        )
+        return self._generate(prompt, QuizOutput, temperature=0.4)
 
     def generate_weak_topic_quiz(
         self,
