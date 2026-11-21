@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from rest_framework import viewsets
 from rest_framework.decorators import action
@@ -18,6 +19,29 @@ from .serializers import CourseSerializer
 
 logger = logging.getLogger("studymate.api")
 
+
+
+#: Attempts at deleting a course whose related rows change meanwhile.
+DELETE_ATTEMPTS = 3
+
+
+def _delete_course(course) -> None:
+    """Delete ``course`` and everything that belongs to it.
+
+    Django collects the related rows first and deletes the course last: a row
+    added in between - the course page's tutor opening its chat in another
+    tab, a quiz being saved - makes MySQL refuse the delete (error 1451).
+    Collect again and retry instead of failing the request.
+    """
+    for attempt in range(1, DELETE_ATTEMPTS + 1):
+        try:
+            with transaction.atomic():
+                course.delete()
+            return
+        except IntegrityError:
+            if attempt == DELETE_ATTEMPTS:
+                raise
+            logger.info("Course %s changed while it was deleted; trying again (%d)", course.pk, attempt)
 
 class CourseViewSet(viewsets.ModelViewSet):
     """CRUD for the signed-in user's courses.
@@ -87,7 +111,7 @@ class CourseViewSet(viewsets.ModelViewSet):
         except Exception:  # noqa: BLE001 - the rows are still deleted
             logger.warning("Could not remove the vectors of course %s", instance.id)
 
-        instance.delete()
+        _delete_course(instance)
 
     @action(detail=True, methods=["post"])
     def archive(self, request, pk=None):

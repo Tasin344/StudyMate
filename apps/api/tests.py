@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -247,6 +248,29 @@ class CourseTests(TransactionalAPITestCase):
         )
         self.assertEqual(response.status_code, 404)
         self.assertTrue(Course.objects.filter(pk=self.other_course.id).exists())
+
+    def test_a_row_added_while_the_course_is_deleted_does_not_fail_the_delete(self):
+        # The course page's tutor opens its chat in another tab at the moment the course is
+        # deleted: the database refuses the first delete (a new row points at the course).
+        from django.db import IntegrityError
+
+        real_delete = Course.delete
+        calls = []
+
+        def racing_delete(course, *args, **kwargs):
+            calls.append(1)
+            if len(calls) == 1:
+                ChatSession.objects.create(user=self.user, course=course, title="Course tutor")
+                raise IntegrityError(1451, "Cannot delete or update a parent row: a foreign key constraint fails")
+            return real_delete(course, *args, **kwargs)
+
+        with mock.patch.object(Course, "delete", racing_delete):
+            response = self.client.delete(reverse("api:course-detail", args=[str(self.course.id)]))
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(len(calls), 2)
+        self.assertFalse(Course.objects.filter(pk=self.course.id).exists())
+        # The chat that raced the delete went with the course (on_delete=CASCADE).
+        self.assertFalse(ChatSession.objects.filter(course_id=self.course.id).exists())
 
     def test_statistics_are_scoped_to_the_user(self):
         response = self.client.get(
