@@ -381,7 +381,29 @@
       "one": "Synced {count} offline review.",
       "other": "Synced {count} offline reviews."
     },
-    "adminConsole": "Admin console"
+    "adminConsole": "Admin console",
+    "tools": "Study tools",
+    "group": {
+      "learn": "Learn",
+      "practise": "Practise",
+      "plan": "Plan & exams",
+      "account": "Account"
+    },
+    "hint": {
+      "courses": "Your subjects and their material",
+      "tutor": "Answers from your own notes",
+      "library": "Everything you uploaded",
+      "map": "What you know, topic by topic",
+      "watch": "Videos for what costs you marks",
+      "quizzes": "Test yourself",
+      "flashcards": "Cards due today",
+      "viva": "Practise answering an examiner",
+      "groups": "Study with classmates",
+      "planner": "Tasks, deadlines and focus time",
+      "examPrep": "A day-by-day plan to the exam",
+      "forecast": "Likely questions and marks at risk",
+      "analytics": "Your progress over time"
+    }
   },
   "groups": {
     "newGroup": "New group",

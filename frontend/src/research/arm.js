@@ -6,6 +6,7 @@
 // ``undefined`` means "not known yet", so arm-specific cards wait instead of
 // flashing the wrong version.
 import { useEffect, useState } from 'react';
+import { setNavFlag } from '../components/navigation';
 import { API } from '../lib/api';
 
 let current;          // undefined until loaded, then 'repair' | 'control' | null
@@ -21,13 +22,17 @@ function publish(arm) {
 /** Fetch the arm (once; ``force`` asks the server again, e.g. after joining or leaving a study). */
 export function loadStudyArm(force = false) {
     if (!pending || force) {
-        pending = API.get('/research/me/').then(d => (d && d.arm) || null, () => null).then(publish);
+        pending = API.get('/research/me/').then(d => {
+            setNavFlag('studies', d && d.open); // "Studies" in the menu only when there is one to see
+            return (d && d.arm) || null;
+        }, () => null).then(publish);
     }
     return pending;
 }
 
 export function resetStudyArm() {
     pending = null;
+    setNavFlag('studies', false);
     publish(undefined);
 }
 

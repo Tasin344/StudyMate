@@ -1,7 +1,8 @@
 // Extension slot: Planner extras.
 // The app shell merges these exports (see ./index.js):
 //   routes:      [{ path: 'segment', render: ({ seg, user, setUser }) => <Page/> }]  -> #/segment/...
-//   nav:         [{ path: '#/segment', icon: 'bi-…', label: '…', staffOnly?: bool }]  -> More sheet + account menu
+//   nav:         [{ path: '#/segment', icon: 'bi-…', label: '…', group?: 'learn'|'practise'|'plan', hint?, order?, staffOnly?: bool }]
+//                -> Study tools panel + More sheet (with a group) or the account menu (without); see components/navigation.js
 //   headerItems: [Component]  rendered in the top bar (receives { user })
 //   globals:     [Component]  rendered once inside the signed-in app (receives { user, setUser })
 //   init():      optional, called once before the first render
@@ -13,7 +14,7 @@ export const routes = [
     { path: 'exam-prep', render: ({ seg }) => <ExamPrepPage key={seg[1] || 'list'} planId={seg[1]} /> },
 ];
 export const nav = [
-    { path: '#/exam-prep', icon: 'bi-mortarboard', get label() { return t('common.examPrep'); } },
+    { group: 'plan', order: 2, path: '#/exam-prep', icon: 'bi-mortarboard', get label() { return t('common.examPrep'); }, get hint() { return t('nav.hint.examPrep'); } },
 ];
 export const headerItems = [];
 export const globals = [];

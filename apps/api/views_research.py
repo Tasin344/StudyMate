@@ -130,6 +130,8 @@ class MeView(APIView):
             "arm": enrollment.arm.key if enrollment else None,
             "study": enrollment.study_id if enrollment else None,
             "state": services.state(enrollment) if enrollment else None,
+            # The menu shows "Studies" only when there is something to see.
+            "open": enrollment is not None or _has_studies(request.user),
         })
 
 
@@ -139,6 +141,11 @@ def _visible_studies(user):
         pk__in=list(enrolled_ids)
     ) | Study.objects.filter(status=Study.Status.RECRUITING)
     return candidates.distinct().order_by("-created_at")
+
+
+def _has_studies(user) -> bool:
+    """A study the student is (or was) in, or one that would take them."""
+    return any(_enrollment(study, user) is not None or services.accepting(study) for study in _visible_studies(user))
 
 
 class ActiveStudiesView(APIView):

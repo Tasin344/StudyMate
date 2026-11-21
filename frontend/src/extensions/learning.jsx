@@ -1,7 +1,8 @@
 // Extension slot: Learning (reader, sharing, groups).
 // The app shell merges these exports (see ./index.js):
 //   routes:      [{ path: 'segment', render: ({ seg, user, setUser }) => <Page/> }]  -> #/segment/...
-//   nav:         [{ path: '#/segment', icon: 'bi-…', label: '…', staffOnly?: bool }]  -> More sheet + account menu
+//   nav:         [{ path: '#/segment', icon: 'bi-…', label: '…', group?: 'learn'|'practise'|'plan', hint?, order?, staffOnly?: bool }]
+//                -> Study tools panel + More sheet (with a group) or the account menu (without); see components/navigation.js
 //   headerItems: [Component]  rendered in the top bar (receives { user })
 //   globals:     [Component]  rendered once inside the signed-in app (receives { user, setUser })
 //   init():      optional, called once before the first render
@@ -51,10 +52,10 @@ export const routes = [
         : <NotFoundPage />) },
 ];
 export const nav = [
-    { path: '#/groups', icon: 'bi-people', get label() { return t('common.studyGroups'); } },
-    { path: '#/forecast', icon: 'bi-graph-up-arrow', get label() { return t('forecast.nav'); } },
-    { path: '#/viva', icon: 'bi-mic', get label() { return t('viva.nav'); } },
-    { path: '#/watch', icon: 'bi-play-btn', get label() { return t('watch.nav'); } },
+    { group: 'practise', order: 4, path: '#/groups', icon: 'bi-people', get label() { return t('common.studyGroups'); }, get hint() { return t('nav.hint.groups'); } },
+    { group: 'plan', order: 3, path: '#/forecast', icon: 'bi-graph-up-arrow', get label() { return t('forecast.nav'); }, get hint() { return t('nav.hint.forecast'); } },
+    { group: 'practise', order: 3, path: '#/viva', icon: 'bi-mic', get label() { return t('viva.nav'); }, get hint() { return t('nav.hint.viva'); } },
+    { group: 'learn', order: 5, path: '#/watch', icon: 'bi-play-btn', get label() { return t('watch.nav'); }, get hint() { return t('nav.hint.watch'); } },
 ];
 export const headerItems = [];
 const announceSynced = (n) => ui.toast(t('nav.syncedCountOfflineReviews', { count: n }), 'success');

@@ -148,7 +148,8 @@ html[lang="bn"] [class*="tracking-"] { letter-spacing: 0; }
     border-radius: .35rem; font-size: .65rem; font-weight: 600; background: rgba(139,92,246,.18); color: #a78bfa; vertical-align: super; line-height: 1; }
 
 /* Menus, board */
-.menu-surface { background: rgba(20,20,23,.97); border: 1px solid rgba(255,255,255,.08); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
+/* Opaque: inside the header (its own backdrop-filter root) a translucent menu lets the page text show through. */
+.menu-surface { background: rgb(20,20,23); border: 1px solid rgba(255,255,255,.08); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
 /* Cards inside a board panel (.glass): a lighter raised surface. */
 .board-card { background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.07); transition: border-color .2s, transform .2s, box-shadow .2s; }
 .board-card:hover { border-color: rgba(249,115,22,.3); box-shadow: 0 10px 30px -18px rgba(249,115,22,.45); }
@@ -180,7 +181,7 @@ html[lang="bn"] [class*="tracking-"] { letter-spacing: 0; }
 .cal-4 { background: #f97316; box-shadow: 0 0 10px rgba(249,115,22,.55); }
 
 /* Light mode for the components above, plus AA-contrast text tints */
-.light .menu-surface { background: rgba(255,255,255,.98); border-color: rgba(0,0,0,.08); }
+.light .menu-surface { background: #fff; border-color: rgba(0,0,0,.08); }
 .light .board-card, .light .flip-face { background: rgba(255,255,255,.92); border-color: rgba(0,0,0,.08); }
 .light .ring-track { stroke: rgba(0,0,0,.08); }
 .light .cal-0 { background: rgba(0,0,0,.06); }

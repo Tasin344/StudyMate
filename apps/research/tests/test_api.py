@@ -31,6 +31,20 @@ class StudentApiTests(TestCase):
         self.assertIn(anonymous.post("/api/research/enroll/", {"study": self.study.pk, "consent": True},
                                      format="json").status_code, (401, 403))
 
+    def test_me_says_whether_the_studies_page_is_worth_showing(self):
+        # Recruiting study: the menu shows "Studies".
+        self.assertTrue(self.client.get("/api/research/me/").json()["open"])
+        # Nothing recruiting and never enrolled: hidden (students without a study never see it).
+        Study.objects.filter(pk=self.study.pk).update(status=Study.Status.CLOSED)
+        self.assertFalse(self.client.get("/api/research/me/").json()["open"])
+        # Enrolled in a study that has since closed: still shown (the student can read their part in it).
+        Study.objects.filter(pk=self.study.pk).update(status=Study.Status.RECRUITING)
+        classmate = enrolled(self.study, "classmate")
+        Study.objects.filter(pk=self.study.pk).update(status=Study.Status.CLOSED)
+        client = APIClient()
+        client.force_authenticate(classmate.user)
+        self.assertTrue(client.get("/api/research/me/").json()["open"])
+
     def test_active_studies_and_detail(self):
         make_study(title="Draft one", status=Study.Status.DRAFT)
         rows = self.client.get("/api/research/studies/active/").json()["results"]

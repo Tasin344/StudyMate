@@ -1,30 +1,10 @@
 import { extensionHeaderItems, extensionNav } from '../extensions';
 import React, { useState, useEffect, useRef } from 'react';
 import { LanguageMenuItems, LanguageToggle } from './LanguageSwitcher';
+import { DAILY, navFor, useNavFlags } from './navigation';
 import { Avatar, BTN_BASE, BTN_SIZES, Logo, btn } from './ui';
 import { useHashRoute } from '../lib/hooks';
 import { t } from '../lib/i18n';
-
-export const NAV_PRIMARY = [
-    { path: '#/', icon: 'bi-grid-1x2', get label() { return t('common.dashboard'); }, get short() { return t('shell.home'); } },
-    { path: '#/courses', icon: 'bi-journal-bookmark', get label() { return t('common.courses'); } },
-    { path: '#/quizzes', icon: 'bi-patch-question', get label() { return t('common.quizzes'); } },
-    { path: '#/chat', icon: 'bi-stars', get label() { return t('common.tutor'); } },
-    { path: '#/planner', icon: 'bi-calendar-check', get label() { return t('common.planner'); } },
-    { path: '#/documents', icon: 'bi-collection', get label() { return t('common.library'); } },
-    { path: '#/analytics', icon: 'bi-graph-up', get label() { return t('common.analytics'); } },
-];
-
-export const NAV_MOBILE = ['#/', '#/courses', '#/chat', '#/planner'];
-
-export const NAV_MORE = [
-    { path: '#/quizzes', icon: 'bi-patch-question', get label() { return t('common.quizzes'); } },
-    { path: '#/review', icon: 'bi-layers', get label() { return t('common.flashcards'); } },
-    { path: '#/documents', icon: 'bi-collection', get label() { return t('common.library'); } },
-    { path: '#/analytics', icon: 'bi-graph-up', get label() { return t('common.analytics'); } },
-    { path: '#/knowledge-map', icon: 'bi-diagram-3', get label() { return t('common.knowledgeMap'); } },
-    { path: '#/profile', icon: 'bi-person-circle', get label() { return t('shell.profile'); } },
-];
 
 export const isActive = (route, path) => (path === '#/' ? (route === '#/' || route === '#' || route === '') : (route === path || route.startsWith(path + '/')));
 
@@ -33,7 +13,9 @@ export function Shell({ user, onLogout, children }) {
     const [dark, setDark] = useState(() => localStorage.getItem('sm_theme') !== 'light');
     const [menuOpen, setMenuOpen] = useState(false);
     const [moreOpen, setMoreOpen] = useState(false);
+    const [toolsOpen, setToolsOpen] = useState(false);
     const menuRef = useRef(null);
+    const toolsRef = useRef(null);
 
     useEffect(() => {
         document.documentElement.classList.toggle('dark', dark);
@@ -45,12 +27,16 @@ export function Shell({ user, onLogout, children }) {
     }, [dark]);
 
     // Close menus and start each page at the top.
-    useEffect(() => { setMenuOpen(false); setMoreOpen(false); window.scrollTo(0, 0); }, [route]);
+    useEffect(() => { setMenuOpen(false); setMoreOpen(false); setToolsOpen(false); window.scrollTo(0, 0); }, [route]);
 
     useEffect(() => {
         const handler = (e) => {
             if (e.key !== 'Escape') return;
             setMenuOpen(false);
+            setToolsOpen(open => {
+                if (open && toolsRef.current) window.requestAnimationFrame(() => { const b = toolsRef.current && toolsRef.current.querySelector('button'); if (b) b.focus(); });
+                return false;
+            });
             const lastFocused = document.activeElement;
             const dialog = document.querySelector('[role="dialog"][aria-modal="true"]');
             if (dialog) dialog.click();
@@ -71,10 +57,21 @@ export function Shell({ user, onLogout, children }) {
         return () => document.removeEventListener('mousedown', onDown);
     }, [menuOpen]);
 
+    useEffect(() => {
+        if (!toolsOpen) return undefined;
+        const onDown = (e) => { if (toolsRef.current && !toolsRef.current.contains(e.target)) setToolsOpen(false); };
+        document.addEventListener('mousedown', onDown);
+        return () => document.removeEventListener('mousedown', onDown);
+    }, [toolsOpen]);
+
     const name = (user && (user.full_name || user.username)) || '';
-    const extNav = extensionNav.filter(n => !n.staffOnly || (user && user.is_staff));
-    const moreItems = NAV_MORE.concat(extNav);
-    const moreActive = moreItems.some(n => isActive(route, n.path)) && !NAV_MOBILE.some(p => isActive(route, p));
+    const navFlags = useNavFlags();
+    const { groups, account } = navFor(user, extensionNav, navFlags);
+    const daily = DAILY.map(n => n.path);
+    // The phone's More sheet: every group without the bottom-bar destinations, then the account.
+    const sheetGroups = groups.map(g => ({ ...g, items: g.items.filter(n => !daily.includes(n.path)) })).filter(g => g.items.length);
+    const toolsActive = groups.some(g => g.items.some(n => isActive(route, n.path))) && !DAILY.some(n => isActive(route, n.path));
+    const moreActive = !DAILY.some(n => isActive(route, n.path)) && (toolsActive || account.some(n => isActive(route, n.path)));
     const pageKey = route.split('?')[0];
 
     return (
@@ -88,8 +85,8 @@ export function Shell({ user, onLogout, children }) {
                         <Logo size={32} />
                         <span className="font-display font-semibold text-lg tracking-tight">StudyMate<span className="text-accent">{t('common.ai')}</span></span>
                     </a>
-                    <nav aria-label={t('shell.primary')} className="hidden lg:flex items-center gap-1">
-                        {NAV_PRIMARY.map(n => {
+                    <nav aria-label={t('shell.primary')} className="hidden lg:flex items-center gap-1 relative">
+                        {DAILY.map(n => {
                             const active = isActive(route, n.path);
                             return (
                                 <a key={n.path} href={n.path} aria-current={active ? 'page' : undefined} title={n.label}
@@ -98,6 +95,40 @@ export function Shell({ user, onLogout, children }) {
                                 </a>
                             );
                         })}
+                        <div ref={toolsRef}>
+                            <button type="button" onClick={() => setToolsOpen(o => !o)} aria-expanded={toolsOpen} aria-controls="study-tools" aria-label={t('nav.tools')} title={t('nav.tools')}
+                                    className={`px-3 py-2 rounded-lg text-sm font-medium transition inline-flex items-center gap-1.5 ${toolsActive || toolsOpen ? 'text-accent bg-accent/10' : 'text-ink-muted hover:text-ink hover:bg-white/5'}`}>
+                                <i className="bi bi-grid-3x3-gap" aria-hidden="true" /><span className="hidden xl:inline">{t('nav.tools')}</span><i className={`bi bi-chevron-down text-[10px] transition-transform ${toolsOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+                            </button>
+                            {toolsOpen && (
+                                <div className="absolute left-1/2 -translate-x-1/2 top-full mt-3 w-[min(760px,calc(100vw-2rem))]">
+                                <div id="study-tools" className="zoom-in origin-top menu-surface rounded-3xl p-3 shadow-2xl grid grid-cols-3 gap-1">
+                                    {groups.map(g => (
+                                        <div key={g.key} className="p-2">
+                                            <p id={`tools-${g.key}`} className="px-2 pb-2 text-[11px] font-mono uppercase tracking-widest text-ink-muted flex items-center gap-1.5"><i className={`bi ${g.icon}`} aria-hidden="true" />{g.label}</p>
+                                            <ul aria-labelledby={`tools-${g.key}`} className="space-y-0.5">
+                                                {g.items.map(n => {
+                                                    const active = isActive(route, n.path);
+                                                    return (
+                                                        <li key={n.path}>
+                                                            <a href={n.path} aria-current={active ? 'page' : undefined}
+                                                               className={`flex items-start gap-3 px-2 py-2 rounded-xl transition ${active ? 'bg-accent/10' : 'hover:bg-white/5'}`}>
+                                                                <span className={`w-8 h-8 shrink-0 rounded-lg flex items-center justify-center ${active ? 'bg-accent/15 text-accent' : 'bg-white/5 text-ink-muted'}`} aria-hidden="true"><i className={`bi ${n.icon}`} /></span>
+                                                                <span className="min-w-0">
+                                                                    <span className={`block text-sm font-medium ${active ? 'text-accent' : 'text-ink'}`}>{n.label}</span>
+                                                                    {n.hint && <span className="block text-xs text-ink-muted leading-snug">{n.hint}</span>}
+                                                                </span>
+                                                            </a>
+                                                        </li>
+                                                    );
+                                                })}
+                                            </ul>
+                                        </div>
+                                    ))}
+                                </div>
+                                </div>
+                            )}
+                        </div>
                     </nav>
                     <div className="flex items-center gap-2">
                         {extensionHeaderItems.map((H, i) => <H key={i} user={user} />)}
@@ -116,7 +147,7 @@ export function Shell({ user, onLogout, children }) {
                                         <Avatar user={user} size={40} />
                                         <div className="min-w-0"><p className="text-sm font-medium truncate">{name}</p><p className="text-xs text-ink-muted truncate">{user && user.email}</p></div>
                                     </div>
-                                    {[['#/profile', 'bi-person-circle', t('shell.profile')], ['#/review', 'bi-layers', t('common.flashcardReview')], ['#/knowledge-map', 'bi-diagram-3', t('common.knowledgeMap')]].concat(extNav.map(n => [n.path, n.icon, n.label])).map(([href, icon, label]) => (
+                                    {account.map(n => [n.path, n.icon, n.label]).map(([href, icon, label]) => (
                                         <a key={href} href={href} role="menuitem" className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-ink-muted hover:text-ink hover:bg-white/5">
                                             <i className={`bi ${icon}`} />{label}
                                         </a>
@@ -135,7 +166,7 @@ export function Shell({ user, onLogout, children }) {
             {/* Mobile / tablet bottom navigation: 4 destinations + More */}
             <nav aria-label={t('shell.primary')} className="bottom-nav fixed bottom-0 inset-x-0 z-50 glass border-t border-white/5 lg:hidden pb-[env(safe-area-inset-bottom)]">
                 <div className="grid grid-cols-5">
-                    {NAV_PRIMARY.filter(n => NAV_MOBILE.includes(n.path)).map(n => {
+                    {DAILY.map(n => {
                         const active = isActive(route, n.path);
                         return (
                             <a key={n.path} href={n.path} aria-current={active ? 'page' : undefined}
@@ -161,12 +192,19 @@ export function Shell({ user, onLogout, children }) {
                             <Avatar user={user} size={44} />
                             <div className="min-w-0"><p className="font-medium truncate">{name}</p><p className="text-xs text-ink-muted truncate">{user && user.email}</p></div>
                         </div>
-                        <div className="grid grid-cols-3 gap-3">
-                            {moreItems.map(n => (
-                                <a key={n.path} href={n.path}
-                                   className={`flex flex-col items-center gap-2 p-3 rounded-2xl text-xs text-center transition ${isActive(route, n.path) ? 'bg-accent/10 text-accent' : 'bg-white/5 text-ink hover:bg-white/10'}`}>
-                                    <i className={`bi ${n.icon} text-xl`} />{n.label}
-                                </a>
+                        <div className="max-h-[56vh] overflow-y-auto -mx-1 px-1 space-y-4">
+                            {sheetGroups.concat([{ key: 'account', icon: 'bi-person', label: t('nav.group.account'), items: account }]).map(g => (
+                                <section key={g.key} aria-labelledby={`more-${g.key}`}>
+                                    <h2 id={`more-${g.key}`} className="text-[11px] font-mono uppercase tracking-widest text-ink-muted mb-2 flex items-center gap-1.5"><i className={`bi ${g.icon}`} aria-hidden="true" />{g.label}</h2>
+                                    <div className="grid grid-cols-3 gap-2">
+                                        {g.items.map(n => (
+                                            <a key={n.path} href={n.path} aria-current={isActive(route, n.path) ? 'page' : undefined}
+                                               className={`flex flex-col items-center gap-1.5 p-3 rounded-2xl text-xs text-center transition ${isActive(route, n.path) ? 'bg-accent/10 text-accent' : 'bg-white/5 text-ink hover:bg-white/10'}`}>
+                                                <i className={`bi ${n.icon} text-xl`} aria-hidden="true" />{n.label}
+                                            </a>
+                                        ))}
+                                    </div>
+                                </section>
                             ))}
                         </div>
                         <div className="flex items-center justify-between gap-3 mt-5">

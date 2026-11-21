@@ -1,7 +1,7 @@
 // Extension slot: the classmate study (apps/research, docs/research/protocol.md).
 // The app shell merges these exports (see ./index.js):
 //   routes:  #/study (studies the student can join or takes part in), #/study/<id> (consent, tests, status)
-//   nav:     "Studies" in the More sheet / account menu
+//   nav:     "Studies" in the More sheet / account menu, only while a study is open to the student
 //   globals: keeps the study arm (repair / control / none) in step with the signed-in user
 import React, { Suspense, lazy, useEffect } from 'react';
 import { LoadingSkeleton } from '../components/ui';
@@ -18,7 +18,7 @@ export const routes = [
         </Suspense>
     ) },
 ];
-export const nav = [{ path: '#/study', icon: 'bi-clipboard2-pulse', get label() { return t('research.navLabel'); } }];
+export const nav = [{ flag: 'studies', path: '#/study', icon: 'bi-clipboard2-pulse', get label() { return t('research.navLabel'); } }];
 export const headerItems = [];
 
 /** Reload the arm whenever a different user signs in (the arm is per student). */

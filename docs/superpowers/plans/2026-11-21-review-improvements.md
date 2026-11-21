@@ -6,7 +6,7 @@ Order: smallest risk first; each item tested (Django + Playwright) and committed
 | # | Item | Status |
 |---|---|---|
 | 1 | First day: diagnostic check after the first upload (seeds mastery for every learner feature) | done |
-| 2 | Menu: ~30 destinations grouped into 5 areas (Learn, Practise, Plan, Exams, Account) | todo |
+| 2 | Menu: ~30 destinations grouped into 5 areas (Learn, Practise, Plan, Exams, Account) | done |
 | 3 | Handwritten answer marking: photo (or typed) answer to a past-paper question, marked out of its marks against the material | todo |
 | 4 | docs: related work + differentiation table; pilot-study kit (invite, schedule, what to measure) | todo |
 | 5 | Class mode: one upload for the whole class (members read the course material; progress stays private) | todo |
@@ -30,3 +30,13 @@ Order: smallest risk first; each item tested (Django + Playwright) and committed
   17f3f7d (retry in a transaction).
 - Tests: 9 Django (test_diagnostic) + 2 Playwright x2 projects; Django 1688 OK; Playwright 249 passed, the
   1 failure was the delete race (fixed, 25/25 on repeat).
+
+### 2. Grouped menu
+- `frontend/src/components/navigation.js` is the one source: DAILY (Dashboard, Courses, Tutor, Planner: header
+  + phone bottom bar), GROUPS Learn / Practise / Plan & exams (desktop "Study tools" panel with a one-line hint
+  per page; phone More sheet sections without the bottom-bar pages), and the account items (avatar menu,
+  last sheet section). Extensions name their `group`, `order`, `hint`; `flag` hides an item until set.
+- "Studies" only while a study is open to the student (`/api/research/me/` `open`).
+- Menus are opaque now (`.menu-surface`): inside the header's backdrop-filter the page text showed through.
+- Tests: e2e/nav.spec.js (panel by group, axe, Escape returns focus, outside click, account menu, phone sheet);
+  research API test for `open`. Django 1689 OK; Playwright 252 passed, 1 load flake (planner, 29/29 on rerun).
