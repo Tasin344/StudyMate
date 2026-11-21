@@ -170,7 +170,7 @@ def material_view(request):
     # ``question_count`` property, and Django cannot set an attribute on
     # an instance that has one.
     quizzes = (
-        Quiz.objects.filter(course=selected).annotate(
+        Quiz.objects.filter(course=selected, user=user).annotate(
             question_total=Count("questions")
         )
         if selected is not None

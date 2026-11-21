@@ -13,6 +13,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.api.serializers import QuizTakeSerializer
+from apps.courses.access import course_for
 from apps.courses.models import Course
 from apps.learner import diagnostic
 from apps.learner.throttles import LearnerRepairThrottle
@@ -23,10 +24,8 @@ def _error(code: str, message: str, http_status: int) -> Response:
 
 
 def _own_course(user, raw):
-    try:
-        return Course.objects.filter(pk=str(raw or "").strip(), owner=user).first()
-    except (ValueError, ValidationError):
-        return None
+    """An own course, or a shared course the user joined (class mode): read access."""
+    return course_for(user, raw)
 
 
 class DiagnosticThrottle(LearnerRepairThrottle):

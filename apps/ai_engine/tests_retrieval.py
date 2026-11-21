@@ -155,6 +155,36 @@ class RetrievalTests(TestCase):
         for chunk in result.chunks:
             self.assertNotIn(str(self.other_course.id), chunk.document_id)
 
+    # -- class mode (apps/courses/access.py) ------------------------------
+    def test_a_class_member_searches_the_shared_material_and_only_that(self):
+        from apps.courses import access
+
+        member = User.objects.create_user(username="carol", email="carol@test.com", password="StrongPass123!")
+        own = Course.objects.create(owner=member, code="CSE403", title="Carol's own")
+        question = "Retrieval Augmented Generation"
+        # Before joining: nothing (the old isolation holds).
+        self.assertEqual(RAGService().search(question, user_id=str(member.id), course_id=str(self.course.id)).chunks, [])
+        access.join(member, access.share(self.course))
+        found = RAGService().search(question, user_id=str(member.id), course_id=str(self.course.id))
+        self.assertTrue(found.chunks)
+        ids = {c.document_id for c in found.chunks}
+        self.assertEqual(Document.objects.filter(pk__in=ids).exclude(course=self.course).count(), 0)
+        # Her own course and an unshared stranger's course stay as before.
+        self.assertEqual(RAGService().search(question, user_id=str(member.id), course_id=str(own.id)).chunks, [])
+        self.assertEqual(RAGService().search(question, user_id=str(self.other.id), course_id=str(self.course.id)).chunks, [])
+        # Leaving ends it at once.
+        access.leave(member, self.course)
+        self.assertEqual(RAGService().search(question, user_id=str(member.id), course_id=str(self.course.id)).chunks, [])
+
+    def test_stop_sharing_ends_a_members_search(self):
+        from apps.courses import access
+
+        member = User.objects.create_user(username="dave", email="dave@test.com", password="StrongPass123!")
+        access.join(member, access.share(self.course))
+        access.stop_sharing(self.course)
+        result = RAGService().search("Retrieval Augmented Generation", user_id=str(member.id), course_id=str(self.course.id))
+        self.assertEqual(result.chunks, [])
+
     # -- vector store ---------------------------------------------------
     def test_deleting_a_document_removes_its_vectors(self):
         from apps.documents.models import Document as DocumentModel

@@ -99,8 +99,9 @@ def navigation_courses(user):
         Course.objects.filter(owner=user)
         .annotate(
             document_count=Count("documents", distinct=True),
-            artifact_count=Count("generated_artifacts", distinct=True),
-            note_count=Count("notes", distinct=True),
+            # Per-user rows: a shared course (class mode) also holds its members' artifacts and notes.
+            artifact_count=Count("generated_artifacts", distinct=True, filter=Q(generated_artifacts__user=user)),
+            note_count=Count("notes", distinct=True, filter=Q(notes__user=user)),
             ready_document_count=Count(
                 "documents",
                 distinct=True,

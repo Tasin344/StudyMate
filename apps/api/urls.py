@@ -37,6 +37,8 @@ router.register("dashboard", views_dashboard.DashboardViewSet, basename="dashboa
 router.register("search", views_dashboard.SearchViewSet, basename="search")
 
 urlpatterns = [
+    # Class mode: join a shared course with its code
+    path("classes/join/", views_courses.ClassJoinView.as_view(), name="class-join"),
     # Authentication
     path("auth/register/", views_auth.register_view, name="register"),
     path("auth/login/", views_auth.login_view, name="login"),

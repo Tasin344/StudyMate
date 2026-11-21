@@ -12,10 +12,17 @@ import { QuizInsight } from '../learner/insight';
 import { vivaLink } from '../viva/links';
 import { t, tEnum } from '../lib/i18n';
 import { DiagnosticCard } from '../learner/Diagnostic';
+import { ClassBadge, ClassShareModal, JoinClassModal, MemberBar } from '../courses/ClassMode';
 
 // ─── Courses ───────────────────────────────────────────────────────────────────
-export function CourseCreateModal({ onClose, onCreated }) {
-    const [form, setForm] = useState({ code: '', title: '', description: '', semester: '', instructor: '', color: 'indigo' });
+/** New course, or (``course`` given) edit its details and delete it - the owner's only. */
+export function CourseCreateModal({ onClose, onCreated, course = null, onSaved, onDeleted }) {
+    const editing = !!course;
+    const [form, setForm] = useState(() => {
+        const blank = { code: '', title: '', description: '', semester: '', instructor: '', color: 'indigo' };
+        if (!editing) return blank;
+        return Object.fromEntries(Object.keys(blank).map(k => [k, course[k] ?? blank[k]]));
+    });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
@@ -24,14 +31,35 @@ export function CourseCreateModal({ onClose, onCreated }) {
         e.preventDefault();
         setLoading(true); setError('');
         try {
-            const course = await API.post('/courses/', form);
-            if (course) { onCreated(course); onClose(); ui.toast(t('courses.codeCreated', { code: course.code }), 'success'); }
+            if (editing) {
+                const saved = await API.patch(`/courses/${course.id}/`, form);
+                onSaved(saved); onClose(); ui.toast(t('courses.saved'), 'success');
+            } else {
+                const created = await API.post('/courses/', form);
+                if (created) { onCreated(created); onClose(); ui.toast(t('courses.codeCreated', { code: created.code }), 'success'); }
+            }
         } catch (err) { setError(err.message); }
         finally { setLoading(false); }
     };
 
+    const remove = async () => {
+        const members = course.member_count || 0;
+        const ok = await ui.confirm({
+            title: t('courses.deleteTitle', { code: course.code }),
+            body: t('courses.deleteBody') + (members ? ' ' + t('courses.deleteBodyClass', { count: members }) : ''),
+            confirmLabel: t('courses.deleteCourse'), danger: true,
+        });
+        if (!ok) return;
+        setLoading(true);
+        try {
+            await API.delete(`/courses/${course.id}/`);
+            ui.toast(t('courses.deleted', { code: course.code }), 'success');
+            onClose(); onDeleted();
+        } catch (err) { setError(err.message); setLoading(false); }
+    };
+
     return (
-        <Modal title={t('common.newCourse')} onClose={onClose} width="max-w-lg">
+        <Modal title={editing ? t('courses.editTitle', { code: course.code }) : t('common.newCourse')} onClose={onClose} width="max-w-lg">
             {error && <div className="mb-4 px-4 py-3 rounded-xl bg-rose/10 border border-rose/20 text-rose text-sm" role="alert">{error}</div>}
             <form onSubmit={submit} className="space-y-4">
                 <div className="grid grid-cols-2 gap-3">
@@ -43,9 +71,22 @@ export function CourseCreateModal({ onClose, onCreated }) {
                 <div><label className={LABEL} htmlFor="c-desc">{t('courses.description')}</label><textarea id="c-desc" value={form.description} onChange={e => set('description', e.target.value)} className={FIELD} rows={3} placeholder={t('courses.whatTheCourseCovers')} /></div>
                 <div className="flex gap-3 pt-2">
                     <button type="button" onClick={onClose} className={btn('ghost') + ' flex-1'}>{t('common.cancel')}</button>
-                    <button type="submit" disabled={loading} className={btn('primary') + ' flex-1'}>{loading ? t('common.creating') : t('courses.createCourse')}</button>
+                    <button type="submit" disabled={loading} className={btn('primary') + ' flex-1'}>
+                        {editing ? (loading ? t('courses.saving') : t('courses.saveChanges')) : (loading ? t('common.creating') : t('courses.createCourse'))}
+                    </button>
                 </div>
             </form>
+            {editing && (
+                <section aria-labelledby="c-danger-h" className="mt-6 pt-5 border-t border-white/10">
+                    <h3 id="c-danger-h" className="text-sm font-medium text-rose">{t('courses.deleteCourse')}</h3>
+                    <p className="text-xs text-ink-muted mt-1 mb-3">
+                        {t('courses.deleteHint')}{course.member_count ? ' ' + t('courses.deleteBodyClass', { count: course.member_count }) : ''}
+                    </p>
+                    <button type="button" onClick={remove} disabled={loading} className={btn('subtle', 'sm') + ' text-rose'} data-testid="course-delete">
+                        <i className="bi bi-trash3" aria-hidden="true" />{t('courses.deleteCourse')}
+                    </button>
+                </section>
+            )}
         </Modal>
     );
 }
@@ -65,7 +106,7 @@ export function DocumentRow({ d, showCourse, onRemove, index = 0 }) {
             <div className="flex items-center gap-1 shrink-0">
                 {d.status === 'ready' && <a href={`#/read/${d.id}`} className={btn('subtle', 'sm')}><i className="bi bi-book" />{t('common.read')}</a>}
                 {d.status === 'ready' && <a href={`/api/documents/${d.id}/download/`} aria-label={t('courses.downloadTitle', { title: d.title })} title={t('common.download')} className={ICON_BTN}><i className="bi bi-download" /></a>}
-                {onRemove && <button onClick={() => onRemove(d)} aria-label={t('courses.removeTitle', { title: d.title })} className={ICON_BTN_DANGER}><i className="bi bi-trash3" /></button>}
+                {onRemove && d.is_mine !== false && <button onClick={() => onRemove(d)} aria-label={t('courses.removeTitle', { title: d.title })} className={ICON_BTN_DANGER}><i className="bi bi-trash3" /></button>}
             </div>
         </div>
     );
@@ -254,6 +295,8 @@ export function CourseDetailPage({ courseId }) {
     const [generating, setGenerating] = useState(false);
     const [modal, setModal] = useState(null);
     const [sharing, setSharing] = useState(null);
+    const [classOpen, setClassOpen] = useState(false);
+    const [editOpen, setEditOpen] = useState(false);
     const mountedRef = useRef(true);
 
     const loadQuizzes = useCallback(() => getAll('/quizzes/?course=' + courseId).then(q => { if (mountedRef.current) setQuizzes(q); }).catch(() => {}), [courseId]);
@@ -307,6 +350,7 @@ export function CourseDetailPage({ courseId }) {
     if (activeQuizId) return <QuizRunner quizId={activeQuizId} exitLabel={t('courses.backToCode', { code: course.code })} onExit={() => { setActiveQuizId(null); setTab('quizzes'); loadQuizzes(); setQuizReturns(n => n + 1); }} />;
 
     const meta = [course.description, course.semester, course.instructor].filter(Boolean).join(' · ');
+    const isOwner = course.role !== 'member';
     const tabs = [
         { id: 'materials', label: t('courses.materials'), icon: 'bi-collection', count: docs.length },
         { id: 'quizzes', label: t('common.quizzes'), icon: 'bi-patch-question', count: quizzes.length },
@@ -324,12 +368,14 @@ export function CourseDetailPage({ courseId }) {
                 <a href="#/courses" className="text-sm text-ink-muted hover:text-ink transition inline-flex items-center gap-2 mb-4"><i className="bi bi-arrow-left" />{t('common.courses')}</a>
                 <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                     <div className="min-w-0">
-                        <p className={EYEBROW}>{course.code}</p>
+                        <p className={EYEBROW}>{course.code} <ClassBadge course={course} className="ml-2 align-middle normal-case tracking-normal font-sans" /></p>
                         <h1 className={H1}>{course.title}</h1>
                         {meta && <p className="text-ink-muted mt-2">{meta}</p>}
                     </div>
                     <div className="flex flex-wrap gap-2 shrink-0">
-                        <MenuButton label={t('courses.addMaterial')} icon="bi-plus-lg" items={addItems} />
+                        {isOwner && <MenuButton label={t('courses.addMaterial')} icon="bi-plus-lg" items={addItems} />}
+                        {isOwner && <button type="button" onClick={() => setEditOpen(true)} className={btn('ghost')} aria-label={t('courses.editCourse')} title={t('courses.editCourse')} data-testid="course-edit"><i className="bi bi-pencil" aria-hidden="true" /></button>}
+                        {isOwner && <button type="button" onClick={() => setClassOpen(true)} className={btn('ghost')} data-testid="course-class"><i className="bi bi-people" aria-hidden="true" />{course.join_code ? t('classes.manage') : t('classes.shareShort')}</button>}
                         <a href={`#/forecast/${courseId}`} className={btn('ghost')}><i className="bi bi-graph-up-arrow" aria-hidden="true" />{t('forecast.openForecast')}</a>
                         <a href={vivaLink(courseId)} className={btn('ghost')} data-testid="course-viva"><i className="bi bi-mic" aria-hidden="true" />{t('viva.openViva')}</a>
                         <a href={`#/watch/${courseId}`} className={btn('ghost')} data-testid="course-watch"><i className="bi bi-play-btn" aria-hidden="true" />{t('watch.open')}</a>
@@ -340,16 +386,19 @@ export function CourseDetailPage({ courseId }) {
                 </div>
             </div>
 
+            {!isOwner && <MemberBar course={course} onLeft={() => { window.location.hash = '#/courses'; }} />}
             <DiagnosticCard courseId={courseId} onOpen={setActiveQuizId} refreshKey={quizReturns} />
 
             <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_420px] gap-6 items-start">
                 <div className="min-w-0">
                     <Tabs tabs={tabs} value={tab} onChange={setTab} label={t('courses.courseSections')} />
                     <div key={tab} className="mt-5 fade-in" role="tabpanel">
-                        {tab === 'materials' && (docs.length === 0 ? (
+                        {tab === 'materials' && (docs.length === 0 ? (!isOwner ? (
+                            <EmptyState icon="bi-collection" title={t('courses.noMaterialYet')} desc={t('classes.noMaterialMember', { owner: course.owner_name })} />
+                        ) : (
                             <EmptyState icon="bi-collection" title={t('courses.noMaterialYet')} desc={t('courses.uploadLectureNotesOrSlides')}
                                         action={<><button onClick={() => setModal('upload')} className={btn('primary')}><i className="bi bi-cloud-arrow-up" />{t('courses.uploadAFile')}</button><button onClick={() => setModal('clip')} className={btn('ghost')}><i className="bi bi-scissors" />{t('common.clipAWebPage')}</button></>} />
-                        ) : (
+                        )) : (
                             <div className="space-y-3 stagger">{docs.map((d, i) => <DocumentRow key={d.id} d={d} index={i} onRemove={removeDoc} />)}</div>
                         ))}
                         {tab === 'quizzes' && (quizzes.length === 0 ? (
@@ -379,6 +428,10 @@ export function CourseDetailPage({ courseId }) {
             {modal === 'clip' && <ClipUrlModal courses={[course]} onClose={() => setModal(null)} onUploaded={handleAdded} />}
             {modal === 'youtube' && <YouTubeClipModal courses={[course]} onClose={() => setModal(null)} onUploaded={handleAdded} />}
             {sharing && <ShareModal kind="quiz" id={sharing.id} title={sharing.title} onClose={() => setSharing(null)} />}
+            {editOpen && <CourseCreateModal course={course} onClose={() => setEditOpen(false)}
+                                            onSaved={saved => setCourse(c => ({ ...c, ...saved }))}
+                                            onDeleted={() => { window.location.hash = '#/courses'; }} />}
+            {classOpen && <ClassShareModal course={course} onClose={() => setClassOpen(false)} onChange={patch => setCourse(c => ({ ...c, ...patch }))} />}
         </div>
     );
 }
@@ -387,6 +440,7 @@ export function CoursesPage() {
     const [courses, setCourses] = useState([]);
     const [loading, setLoading] = useState(true);
     const [showCreate, setShowCreate] = useState(false);
+    const [showJoin, setShowJoin] = useState(false);
 
     useEffect(() => {
         let alive = true;
@@ -403,17 +457,22 @@ export function CoursesPage() {
                     <h1 className={H1}>{t('courses.yourCourses')}</h1>
                     <p className="text-ink-muted mt-2">{t('courses.countCourses', { count: courses.length })}</p>
                 </div>
-                <button onClick={() => setShowCreate(true)} className={btn('primary')}><i className="bi bi-plus-lg" />{t('common.newCourse')}</button>
+                <div className="flex flex-wrap gap-2">
+                    <button onClick={() => setShowJoin(true)} className={btn('ghost')} data-testid="join-class"><i className="bi bi-people" aria-hidden="true" />{t('classes.joinButton')}</button>
+                    <button onClick={() => setShowCreate(true)} className={btn('primary')}><i className="bi bi-plus-lg" />{t('common.newCourse')}</button>
+                </div>
             </header>
             {courses.length === 0 ? (
                 <EmptyState icon="bi-journal-bookmark" title={t('common.noCoursesYet')} desc={t('courses.createYourFirstCourseThen')}
-                            action={<button onClick={() => setShowCreate(true)} className={btn('primary')}><i className="bi bi-plus-lg" />{t('common.createACourse')}</button>} />
+                            action={<><button onClick={() => setShowCreate(true)} className={btn('primary')}><i className="bi bi-plus-lg" />{t('common.createACourse')}</button>
+                                    <button onClick={() => setShowJoin(true)} className={btn('ghost')}><i className="bi bi-people" aria-hidden="true" />{t('classes.joinButton')}</button></>} />
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 stagger">
                     {courses.map((c, i) => <CourseCard key={c.id} c={c} index={i} />)}
                 </div>
             )}
             {showCreate && <CourseCreateModal onClose={() => setShowCreate(false)} onCreated={c => setCourses(prev => [c, ...prev])} />}
+            {showJoin && <JoinClassModal onClose={() => setShowJoin(false)} onJoined={c => { setShowJoin(false); window.location.hash = `#/courses/${c.id}`; }} />}
         </div>
     );
 }

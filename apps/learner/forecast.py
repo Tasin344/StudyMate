@@ -149,7 +149,8 @@ def risk_band(risk: float) -> str:
 # The forecast of one student's course
 # ---------------------------------------------------------------------------
 def ready_papers(user, course):
-    return (PastPaper.objects.filter(owner=user, course=course, status=PastPaper.Status.READY)
+    # The course's papers (its owner's; class members read them too - the caller checked access).
+    return (PastPaper.objects.filter(course=course, status=PastPaper.Status.READY)
             .order_by("year", "created_at", "pk"))
 
 
@@ -221,7 +222,7 @@ def build_forecast(user, course, *, relink: bool = True) -> dict:
         })
     ranked.sort(key=lambda row: (-row["risk"], -row["weight"], row["name"]))
     newest_first = sorted(unlinked["questions"], key=lambda item: (-item[0].year, -item[0].order))
-    pending = PastPaper.objects.filter(owner=user, course=course).exclude(status=PastPaper.Status.READY).count()
+    pending = PastPaper.objects.filter(course=course).exclude(status=PastPaper.Status.READY).count()
     return {
         "course": {"id": str(course.pk), "code": course.code, "title": course.title},
         "papers": len(rows),
@@ -245,14 +246,14 @@ def exam_weights(user, course=None) -> list[tuple[str, float]]:
 
     Used by the exam-prep plan (``apps.planner.study_plan.collect_topics``).
     """
-    from apps.courses.models import Course
+    from apps.courses.access import readable
 
     try:
         courses = [course] if course is not None else list(
-            Course.objects.filter(owner=user, past_papers__status=PastPaper.Status.READY).distinct())
+            readable(user).filter(past_papers__status=PastPaper.Status.READY).distinct())
         weighted: list[tuple[str, float]] = []
         for item in courses:
-            if not PastPaper.objects.filter(owner=user, course=item, status=PastPaper.Status.READY).exists():
+            if not PastPaper.objects.filter(course=item, status=PastPaper.Status.READY).exists():
                 continue
             rows = build_forecast(user, item, relink=False)["concepts"]
             top = max((row["risk"] for row in rows), default=0.0)
@@ -330,7 +331,7 @@ def answer_key(user, concept: Concept, limit: int = 3) -> list[str]:
 
     points = [concept.description.strip()] if concept.description.strip() else []
     names = [concept.name, *[alias for alias in (concept.aliases or []) if alias]]
-    chunks = Chunk.objects.filter(owner=user, course_id=concept.course_id, document__status=Document.Status.READY)
+    chunks = Chunk.objects.filter(course_id=concept.course_id, document__status=Document.Status.READY)  # the course's material (its owner's; class members read it too)
     pattern = re.compile("|".join(re.escape(name) for name in names if name), re.IGNORECASE)
     candidates = list(chunks.filter(text__icontains=concept.name).order_by("document_id", "index")
                       .values_list("document_id", "page_number", "text")[:40])

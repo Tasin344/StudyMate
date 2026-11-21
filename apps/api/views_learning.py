@@ -39,7 +39,9 @@ class OwnCourseSerializer(serializers.Serializer):
     course = serializers.UUIDField()
 
     def validate_course(self, value):
-        course = Course.objects.filter(pk=value, owner=self.context["request"].user).first()
+        from apps.courses.access import course_for
+
+        course = course_for(self.context["request"].user, value)  # an own or joined course (own copy in it)
         if course is None:
             raise serializers.ValidationError("Pick one of your courses.")
         return course

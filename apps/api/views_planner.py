@@ -10,6 +10,7 @@ from rest_framework import mixins, permissions, serializers, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes, throttle_classes
 from rest_framework.response import Response
 
+from apps.courses.access import can_read
 from apps.planner import study_plan
 from apps.planner.calendar_views import site_base
 from apps.planner.models import Assignment, CalendarFeed, Deadline, PersonalTask, StudyPlan, StudySession
@@ -44,8 +45,8 @@ class DeadlineModelSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         if request is None:
             return value
-        if value.owner_id != request.user.id:
-            raise serializers.ValidationError("You do not own this course.")
+        if not can_read(request.user, value):  # own deadline in an own or joined course
+            raise serializers.ValidationError("That course does not exist.")  # same as a missing one: no existence leak
         return value
 
 
@@ -61,8 +62,8 @@ class AssignmentModelSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         if request is None:
             return value
-        if value.owner_id != request.user.id:
-            raise serializers.ValidationError("You do not own this course.")
+        if not can_read(request.user, value):  # own deadline in an own or joined course
+            raise serializers.ValidationError("That course does not exist.")  # same as a missing one: no existence leak
         return value
 
     def validate(self, attrs):

@@ -9,7 +9,7 @@ Order: smallest risk first; each item tested (Django + Playwright) and committed
 | 2 | Menu: ~30 destinations grouped into 5 areas (Learn, Practise, Plan, Exams, Account) | done |
 | 3 | Handwritten answer marking: photo (or typed) answer to a past-paper question, marked out of its marks against the material | done |
 | 4 | docs: related work + differentiation table; pilot-study kit (invite, schedule, what to measure) | done |
-| 5 | Class mode: one upload for the whole class (members read the course material; progress stays private) | todo |
+| 5 | Class mode: one upload for the whole class (members read the course material; progress stays private) | done |
 | - | Hosting + paid AI key: needs the user (server, payment); docs/deploy checklist only | user |
 
 ## Notes per item
@@ -61,3 +61,37 @@ Order: smallest risk first; each item tested (Django + Playwright) and committed
 - docs/pilot/README.md: runbook around docs/research/protocol.md - prerequisites (server, paid key, email,
   course, supervisor), invitation in English and Bangla, day-by-day plan, feedback form (SUS + 4 questions),
   what to bring to the defence, fallback to a usability study.
+
+### 5. Class mode (spec docs/superpowers/specs/2026-11-21-class-mode-design.md)
+- Access is decided in one place, `apps/courses/access.py`: `readable(user)` (own + joined courses),
+  `course_for(user, raw, edit=False)`, `can_read`, `material_owner_id`, share / stop_sharing /
+  remove_member / join / leave. `Course.join_code` (8 characters, no look-alikes) and `CourseMembership`
+  (+admin, migration courses/0003).
+- Course API: members list/retrieve/statistics/leave; everything else owner-only. Payload `role`,
+  `owner_name`, `member_count`, `join_code` (owner only). `POST /api/classes/join/` throttled
+  (`RATE_LIMIT_CLASS_JOIN` 20/hour), `CLASS_MAX_MEMBERS` 200.
+- Retrieval: `RAGPipeline.search` and the small-talk document list map a verified member to the course
+  owner's material for that course only; forecast / viva / teach-back read the course's chunks and papers
+  (the API checked access first).
+- Feature endpoints open to members for reading and their own work: documents (list, reader, pages,
+  download; `is_mine` false hides delete), concept map and concept pages, repair, teach-back, viva,
+  diagnostic, watch plan, forecast and past papers (read), answer marking, videos, glossary, tutor chats,
+  generation (quizzes, flashcards, summaries; picking documents of the shared course works), notes,
+  deadlines, weak-topic practice, dashboard analytics filter, upload limits. Owner-only: course edit and
+  delete, document upload/delete, paper upload/delete/reprocess, concept-map rebuild, sharing.
+- Per-user rows keep `user=request.user`; counts that summed the whole course (course quiz count,
+  statistics, course switcher, legacy export) now count the user's own.
+- A stranger with the course id gets 404 everywhere; course validators now say "That course does not
+  exist." instead of "You do not own this course." (no existence leak, rule 8).
+- SPA (`frontend/src/courses/ClassMode.jsx`): "Join a class" on the course list, class badges on cards and
+  the course header, the owner's share dialog (code, copy, members with remove, new code, stop sharing),
+  the member bar ("Shared by ... Your progress is private." + Leave class), no write controls for members.
+  Also new: the course page's "Edit course" dialog (details + delete); deleting a shared course says how many
+  classmates lose access (and the old template page's confirm says so too, rule 7).
+- Live (dev, Gemini): demo shared CSE 483; a second account joined with the code typed in lower case, saw the
+  PDF, the tutor answered from the owner's PDF with page citations (8/8 sentences supported), its own starting
+  check was generated (201); the owner saw "Shared · 1 classmate" and the member's name, not the chat; leaving
+  gave 404 on the course. Test account deleted and sharing stopped afterwards.
+- Tests: apps/courses/tests_access.py (15), apps/api/tests_classes.py (9), apps/api/tests_classes_features.py
+  (8), tests_retrieval class-mode cases (2); Playwright e2e/classes.spec.js (2 x desktop/phone, axe on the
+  dialogs and the member bar).

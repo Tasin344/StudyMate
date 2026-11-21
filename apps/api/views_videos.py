@@ -45,10 +45,9 @@ class VideoSuggestionsView(APIView):
         course_id = (params.get("course") or "").strip()
         if not course_id:
             return _error("missing_course", "Choose a course.", status.HTTP_400_BAD_REQUEST)
-        try:
-            course = Course.objects.filter(pk=course_id, owner=request.user).first()
-        except (ValueError, ValidationError):
-            course = None
+        from apps.courses.access import course_for
+
+        course = course_for(request.user, course_id)  # own or joined (class mode)
         if course is None:
             return _error("not_found", "That course does not exist.", status.HTTP_404_NOT_FOUND)
 

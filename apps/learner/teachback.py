@@ -315,7 +315,7 @@ def concept_passages(user, concept: Concept, *, related: Sequence[Concept] = (),
 
     limit = limit or int(settings.TEACHBACK_MAX_PASSAGES)
     base = Chunk.objects.filter(
-        owner=user, course_id=concept.course_id, document__status=Document.Status.READY,
+        course_id=concept.course_id, document__status=Document.Status.READY,  # the course's material (its owner's; class members read it too)
     ).select_related("document")
     rows: list[dict] = []
     seen: set = set()

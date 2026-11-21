@@ -45,10 +45,9 @@ class DashboardViewSet(viewsets.ViewSet):
         )
         if not course_id:
             return None
-        try:
-            return Course.objects.get(pk=course_id, owner=request.user)
-        except (Course.DoesNotExist, ValueError, TypeError):
-            return None
+        from apps.courses.access import course_for
+
+        return course_for(request.user, course_id)  # own or joined (the analytics stay the user's own)
 
     @action(detail=False, methods=["get"])
     def summary(self, request):
@@ -187,9 +186,10 @@ class SearchViewSet(viewsets.ViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        try:
-            course = Course.objects.get(pk=course_id, owner=request.user)
-        except (Course.DoesNotExist, ValueError, TypeError):
+        from apps.courses.access import course_for
+
+        course = course_for(request.user, course_id)  # own or joined (class material is searchable)
+        if course is None:
             return Response(
                 {
                     "error": {

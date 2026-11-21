@@ -232,6 +232,9 @@ class RAGService:
 
         The search is always scoped to ``user_id`` and ``course_id``; this is
         the enforcement point for per-user and per-course data isolation.
+        Class mode: a verified member of a shared course searches the course
+        owner's material for that course only (apps.courses.access.material_owner_id);
+        anyone else searches their own material, exactly as before.
 
         A Bangla or Banglish question is searched twice - as asked and as
         translated into English (see :meth:`understand`) - and the dense and
@@ -247,6 +250,10 @@ class RAGService:
         top_k = top_k or settings.RAG_TOP_K
         candidates = max(top_k, top_k * 2)
         scope_course = str(course_id) if course_id else None
+        from apps.courses.access import material_owner_id
+
+        requester = user_id
+        user_id = material_owner_id(user_id, scope_course)
 
         if understanding is None and translate:
             intent = classify_intent(question)
@@ -302,8 +309,9 @@ class RAGService:
         elapsed = int((time.perf_counter() - started) * 1000)
 
         logger.info(
-            "RAG search user=%s course=%s queries=%d chunks=%d top=%.3f in %dms",
-            user_id, course_id, len(queries), len(chunks), top, elapsed,
+            "RAG search user=%s course=%s queries=%d chunks=%d top=%.3f in %dms%s",
+            requester, course_id, len(queries), len(chunks), top, elapsed,
+            "" if str(requester) == str(user_id) else f" (class material of {user_id})",
         )
 
         return SearchResult(
@@ -359,13 +367,15 @@ class RAGService:
 
     def smalltalk_reply(self, search: "SearchResult", *, user_id: str, course_id: str, language: str) -> str:
         """The tutor's reply to small talk: what it can do with this course."""
+        from apps.courses.access import material_owner_id
         from apps.courses.models import Course
         from apps.documents.models import Document
 
         course = Course.objects.filter(pk=course_id).first()
         label = (getattr(course, "code", "") or getattr(course, "title", "") or "this course") if course else "this course"
         titles = list(
-            Document.objects.filter(owner_id=user_id, course_id=course_id, status=Document.Status.READY)
+            Document.objects.filter(owner_id=material_owner_id(user_id, course_id), course_id=course_id,
+                                    status=Document.Status.READY)
             .order_by("title").values_list("title", flat=True)
         )
         return smalltalk_reply(search.small_talk or classify_intent(""), language=language,

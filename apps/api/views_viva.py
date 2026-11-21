@@ -42,10 +42,10 @@ def _error(code: str, message: str, http_status: int) -> Response:
 
 
 def _own_course(user, value) -> Course | None:
-    try:
-        return Course.objects.filter(pk=value, owner=user).first() if value else None
-    except (ValueError, ValidationError):
-        return None
+    """An own course, or a shared course the user joined (class mode): read access."""
+    from apps.courses.access import course_for
+
+    return course_for(user, value)
 
 
 def _own_session(user, pk) -> VivaSession | None:

@@ -3,7 +3,7 @@ from django.db.models import Count
 
 from apps.documents.models import Document
 
-from .models import Course
+from .models import Course, CourseMembership
 
 
 class DocumentInline(admin.TabularInline):
@@ -34,3 +34,16 @@ class CourseAdmin(admin.ModelAdmin):
     @admin.display(description="Documents", ordering="_documents")
     def document_total(self, obj):
         return obj._documents
+
+
+@admin.register(CourseMembership)
+class CourseMembershipAdmin(admin.ModelAdmin):
+    """Who joined which shared course (class mode)."""
+
+    list_display = ("course", "user", "joined_at")
+    search_fields = ("course__code", "course__title", "user__username", "user__email")
+    list_select_related = ("course", "user")
+    raw_id_fields = ("course", "user")
+    readonly_fields = ("joined_at",)
+    date_hierarchy = "joined_at"
+    list_per_page = 50

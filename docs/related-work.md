@@ -36,6 +36,8 @@ Sources: [Gemini Notebook study tools](https://blog.google/innovation-and-ai/pro
 - A concept map with knowledge tracing: Sapling and Flourishly both build one from uploaded material;
   Flourishly also uses Bayesian Knowledge Tracing.
 - Teach-back: Sapling has a TeachBack mode.
+- Sharing material with others: Gemini Notebook notebooks can be shared. StudyMate's class mode adds
+  that every member's quizzes, chats and mastery stay private (the owner sees names, never progress).
 - Predicting exam topics from past papers: Draimo ranks topics by frequency, recency and marks, with
   quotes as evidence, and checks handwritten working (Ink).
 

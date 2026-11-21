@@ -872,7 +872,21 @@
       "other": "{count} courses"
     },
     "createYourFirstCourseThen": "Create your first course, then add lecture material to it.",
-    "newQuiz": "New quiz"
+    "newQuiz": "New quiz",
+    "editCourse": "Edit course",
+    "editTitle": "Edit {code}",
+    "saveChanges": "Save changes",
+    "saving": "Saving…",
+    "saved": "Course saved.",
+    "deleteCourse": "Delete course",
+    "deleteTitle": "Delete {code}?",
+    "deleteHint": "Deletes the course with its material, concept map and past papers, and everyone's quizzes, chats and progress on it.",
+    "deleteBody": "Its material, concept map, past papers and all quizzes, chats and progress on it are deleted. This cannot be undone.",
+    "deleteBodyClass": {
+      "one": "{count} classmate loses access, and their work on it is deleted too.",
+      "other": "{count} classmates lose access, and their work on it is deleted too."
+    },
+    "deleted": "{code} deleted."
   },
   "dashboard": {
     "goodNight": "Good night",
@@ -2432,5 +2446,57 @@
     "again": "Try this question again",
     "another": "Answer another question",
     "answerIt": "Answer it and get marked"
+  },
+  "classes": {
+    "badgeMember": "Class · {owner}",
+    "badgeOwner": {
+      "one": "Shared · {count} classmate",
+      "other": "Shared · {count} classmates"
+    },
+    "joinButton": "Join a class",
+    "joinTitle": "Join a class",
+    "joinHelp": "Whoever uploaded the course (your class representative or teacher) gives you an 8-character code. You read their material; your own quizzes, chats and progress stay private.",
+    "codeLabel": "Class code",
+    "join": "Join",
+    "joined": "You joined {code}.",
+    "joinFailed": "Could not join. Check the code.",
+    "shareShort": "Share with class",
+    "manage": "Class sharing",
+    "shareTitle": "Share {code} with your class",
+    "shareIntro": "Upload once for the whole class. Classmates join with a code and study your material.",
+    "ruleRead": "They read the material, ask the tutor, take quizzes and see the forecast.",
+    "rulePrivate": "Everyone's quizzes, chats and progress stay private - yours too.",
+    "ruleOwner": "Only you can add or remove material.",
+    "share": "Share with my class",
+    "codeIntro": "Give your classmates this code (Courses > Join a class):",
+    "copy": "Copy code",
+    "copied": "Code copied.",
+    "members": {
+      "one": "{count} classmate joined",
+      "other": "{count} classmates joined"
+    },
+    "noMembers": "Nobody has joined yet.",
+    "privacy": "You see who joined, never their progress.",
+    "newCode": "New code",
+    "newCodeTitle": "Make a new code?",
+    "newCodeBody": "The old code stops working. Classmates who already joined stay.",
+    "stop": "Stop sharing",
+    "stopTitle": "Stop sharing this course?",
+    "stopBody": {
+      "one": "The code stops working and {count} classmate loses access.",
+      "other": "The code stops working and {count} classmates lose access."
+    },
+    "removeTitle": "Remove {name}?",
+    "removeBody": "They lose access to this course at once. Their own quizzes stay theirs.",
+    "sharedBy": {
+      "one": "Shared by {owner} · you study with {count} classmate. Your progress is private.",
+      "other": "Shared by {owner} · you study with {count} classmates. Your progress is private."
+    },
+    "leave": "Leave class",
+    "leaveTitle": "Leave {code}?",
+    "leaveBody": "You lose access to the material. Your quizzes and progress are kept if you join again.",
+    "left": "You left {code}.",
+    "noMaterialMember": "{owner} has not added material yet. It appears here when they do.",
+    "sharedByOnly": "Shared by {owner}. Your progress is private."
   }
 }

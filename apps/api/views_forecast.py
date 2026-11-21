@@ -45,17 +45,21 @@ def _error(code: str, message: str, http_status: int) -> Response:
     return Response({"error": {"code": code, "message": message}}, status=http_status)
 
 
-def _own_course(user, value) -> Course | None:
-    if not value:
-        return None
-    try:
-        return Course.objects.filter(pk=value, owner=user).first()
-    except (ValueError, ValidationError):
-        return None
+def _own_course(user, value, *, edit: bool = False) -> Course | None:
+    """An own course, or (read) a shared course the user joined - class mode; ``edit``: own only."""
+    from apps.courses.access import course_for
+
+    return course_for(user, value, edit=edit)
 
 
-def _own_paper(user, pk) -> PastPaper | None:
-    return PastPaper.objects.select_related("course").filter(pk=pk, owner=user).first()
+def _own_paper(user, pk, *, edit: bool = False) -> PastPaper | None:
+    """A paper of an own course, or (read) of a joined one; ``edit``: own only."""
+    from apps.courses.access import readable
+
+    papers = PastPaper.objects.select_related("course")
+    if edit:
+        return papers.filter(pk=pk, owner=user).first()
+    return papers.filter(pk=pk, course__in=readable(user)).first()
 
 
 def paper_payload(paper: PastPaper) -> dict:
@@ -115,7 +119,10 @@ class PastPaperListView(APIView):
         return throttles
 
     def get(self, request):
-        queryset = PastPaper.objects.filter(owner=request.user)
+        from apps.courses.access import readable
+
+        # The papers of own and joined courses (a shared course's papers are its material).
+        queryset = PastPaper.objects.filter(course__in=readable(request.user))
         if "course" in request.query_params:
             course = _own_course(request.user, request.query_params.get("course"))
             if course is None:
@@ -127,7 +134,7 @@ class PastPaperListView(APIView):
         serializer = PastPaperUploadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        course = _own_course(request.user, data["course"])
+        course = _own_course(request.user, data["course"], edit=True)  # only the owner adds material
         if course is None:
             return _error("not_found", "That course does not exist.", status.HTTP_404_NOT_FOUND)
         uploaded = data["file"]
@@ -171,7 +178,7 @@ class PastPaperDetailView(APIView):
         return Response({**paper_payload(paper), "questions": [question_payload(q) for q in questions]})
 
     def delete(self, request, pk: int):
-        paper = _own_paper(request.user, pk)
+        paper = _own_paper(request.user, pk, edit=True)
         if paper is None:
             return _error("not_found", "That paper does not exist.", status.HTTP_404_NOT_FOUND)
         paper.delete()
@@ -185,7 +192,7 @@ class PastPaperReprocessView(APIView):
         return [*super().get_throttles(), PastPaperUploadThrottle()]
 
     def post(self, request, pk: int):
-        paper = _own_paper(request.user, pk)
+        paper = _own_paper(request.user, pk, edit=True)
         if paper is None:
             return _error("not_found", "That paper does not exist.", status.HTTP_404_NOT_FOUND)
         if paper.status == PastPaper.Status.PROCESSING:

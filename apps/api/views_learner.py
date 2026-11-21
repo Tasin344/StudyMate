@@ -22,6 +22,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.api.serializers import FlashcardSerializer, QuizTakeSerializer
+from apps.courses.access import course_for, readable
 from apps.courses.models import Course
 from apps.learner import services
 from apps.learner.models import Concept, ConceptMap
@@ -36,10 +37,11 @@ def _error(code: str, message: str, http_status: int) -> Response:
     return Response({"error": {"code": code, "message": message}}, status=http_status)
 
 
-def _own_course(user, value):
+def _own_course(user, value, *, edit: bool = False):
+    """An own course, or (read access) a shared course the user joined - class mode."""
     try:
-        return Course.objects.get(pk=uuid.UUID(str(value)), owner=user)
-    except (ValueError, TypeError, Course.DoesNotExist):
+        return course_for(user, uuid.UUID(str(value)), edit=edit)
+    except (ValueError, TypeError):
         return None
 
 
@@ -91,7 +93,7 @@ class ConceptDetailView(APIView):
 
     def get(self, request, pk: int):
         concept = (Concept.objects.select_related("course", "source_document")
-                   .filter(pk=pk, course__owner=request.user).first())
+                   .filter(pk=pk, course__in=readable(request.user)).first())
         if concept is None:
             return _error("not_found", "That concept does not exist.", status.HTTP_404_NOT_FOUND)
         return Response(services.concept_detail(request.user, concept))
@@ -109,7 +111,7 @@ class RepairView(APIView):
         serializer = RepairSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         concept = (Concept.objects.select_related("course", "source_document")
-                   .filter(pk=serializer.validated_data["concept"], course__owner=request.user).first())
+                   .filter(pk=serializer.validated_data["concept"], course__in=readable(request.user)).first())
         if concept is None:
             return _error("not_found", "That concept does not exist.", status.HTTP_404_NOT_FOUND)
         try:
@@ -141,7 +143,8 @@ class RebuildView(APIView):
     def post(self, request):
         serializer = RebuildSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        course = _own_course(request.user, serializer.validated_data["course"])
+        # Rebuilding the shared map is the owner's (class members read it).
+        course = _own_course(request.user, serializer.validated_data["course"], edit=True)
         if course is None:
             return _error("not_found", "That course does not exist.", status.HTTP_404_NOT_FOUND)
         if not course.documents.filter(status="ready").exists():

@@ -71,6 +71,8 @@ def apply(ns: dict) -> None:
     #: Answer marking: photos per answer, size of each, the marks of an own question by default.
     ns["MARKING_MAX_PHOTOS"] = min(8, max(1, env_int("MARKING_MAX_PHOTOS", 4)))
     ns["MARKING_MAX_PHOTO_MB"] = min(20, max(1, env_int("MARKING_MAX_PHOTO_MB", 8)))
+    #: Class mode: members per shared course.
+    ns["CLASS_MAX_MEMBERS"] = min(1000, max(2, env_int("CLASS_MAX_MEMBERS", 200)))
     ns["MARKING_DEFAULT_MARKS"] = min(100, max(1, env_int("MARKING_DEFAULT_MARKS", 10)))
     #: Without a Celery broker, build concept maps in a background thread (inline in tests).
     ns["LEARNER_BUILD_IN_THREAD"] = not ns.get("CHROMA_IS_TEST_STORE", False)
@@ -95,6 +97,8 @@ def apply(ns: dict) -> None:
             # Study group writes; joining by code is limited harder (guessing).
             "study_groups": f"{env_int('RATE_LIMIT_STUDY_GROUPS', 300)}/hour",
             "study_group_join": f"{env_int('RATE_LIMIT_STUDY_GROUP_JOIN', 30)}/hour",
+            # Joining a shared course by code (class mode): limited hard against guessing codes.
+            "class_join": f"{env_int('RATE_LIMIT_CLASS_JOIN', 20)}/hour",
             # Card reviews: one request per card, plus offline syncs.
             "flashcard_review": f"{env_int('RATE_LIMIT_FLASHCARD_REVIEW', 2000)}/hour",
             # Rebuilding a concept map may call the model once per document.

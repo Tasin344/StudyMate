@@ -17,6 +17,7 @@ from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
 from apps.api.serializers import QuizTakeSerializer
+from apps.courses.access import course_for
 from apps.courses.models import Course
 from apps.documents.youtube import TranscriptUnavailable
 from apps.learner import services, watchplan
@@ -40,11 +41,9 @@ def _error(code: str, message: str, http_status: int) -> Response:
     return Response({"error": {"code": code, "message": message}}, status=http_status)
 
 
-def _own_course(user, raw) -> Course | None:
-    try:
-        return Course.objects.filter(pk=str(raw or "").strip(), owner=user).first()
-    except (ValueError, ValidationError):
-        return None
+def _own_course(user, raw):
+    """An own course, or a shared course the user joined (class mode): read access."""
+    return course_for(user, raw)
 
 
 class BuildSerializer(serializers.Serializer):

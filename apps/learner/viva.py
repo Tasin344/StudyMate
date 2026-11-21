@@ -214,11 +214,11 @@ def _ref(concept: Concept | None) -> dict | None:
 
 
 def material_concept_ids(user, course) -> set[int]:
-    """Concepts of ``course`` whose source document is one of ``user``'s processed documents."""
+    """Concepts of ``course`` whose source document is one of the course's processed documents."""
     from apps.documents.models import Chunk, Document
 
     documents = set(Chunk.objects.filter(
-        owner=user, course=course, document__status=Document.Status.READY,
+        course=course, document__status=Document.Status.READY,  # the course's material (its owner's; class members read it too)
     ).values_list("document_id", flat=True).distinct())
     return set(Concept.objects.filter(course=course, source_document_id__in=documents).values_list("pk", flat=True))
 
@@ -362,7 +362,7 @@ def _source_sentence(user, concept: Concept) -> str:
 
     if not concept.source_document_id:
         return ""
-    chunk = Chunk.objects.filter(owner=user, document_id=concept.source_document_id,
+    chunk = Chunk.objects.filter(course_id=concept.course_id, document_id=concept.source_document_id,
                                  page_number=concept.source_page).order_by("index").first()
     return teachback.clean_passage(chunk.text)[:400] if chunk else ""
 

@@ -21,6 +21,7 @@ from apps.ai_engine.ocr import ocr_available
 from apps.api.views_ai import quota_exceeded_response
 from apps.core.models import UsageEvent
 from apps.core.usage import GENERATION, QuotaExceeded, enforce_quota, record_ai_usage, track_ai_usage
+from apps.courses.access import course_for
 from apps.courses.models import Course
 from apps.learner import marking
 from apps.learner.models import PastQuestion, WrittenAnswer
@@ -35,10 +36,8 @@ def _error(code: str, message: str, http_status: int = status.HTTP_400_BAD_REQUE
 
 
 def _own_course(user, raw):
-    try:
-        return Course.objects.filter(pk=str(raw or "").strip(), owner=user).first()
-    except (ValueError, ValidationError):
-        return None
+    """An own course, or a shared course the user joined (class mode): read access."""
+    return course_for(user, raw)
 
 
 def _photo_type(head: bytes) -> str | None:

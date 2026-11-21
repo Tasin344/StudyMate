@@ -82,11 +82,10 @@ class GenerationViewSet(QuotaGuardMixin, viewsets.ViewSet):
         """Keep only document ids that belong to this user's course."""
         if not document_ids:
             return []
+        # The course's documents (its owner's; the course itself was checked: own or joined).
         allowed = set(
             str(pk)
-            for pk in Document.objects.filter(
-                owner=self.request.user, course=course
-            ).values_list("id", flat=True)
+            for pk in Document.objects.filter(course=course).values_list("id", flat=True)
         )
         return [str(doc_id) for doc_id in document_ids if str(doc_id) in allowed]
 

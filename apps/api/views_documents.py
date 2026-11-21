@@ -14,10 +14,11 @@ from django.http import FileResponse
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
 
 from apps.core.models import UsageEvent
+from apps.courses.access import can_read, readable
 from apps.courses.models import Course
 from apps.documents.models import Chunk, Document, DocumentPage
 from apps.documents.validators import (
@@ -26,7 +27,6 @@ from apps.documents.validators import (
 )
 
 from apps.documents.views import _sanitize_filename
-from .permissions import IsOwnerOrAdmin
 from .serializers import (
     ChunkSerializer,
     DocumentPageSerializer,
@@ -41,15 +41,37 @@ from apps.documents.youtube import TranscriptUnavailable, extract_video_id, fetc
 logger = logging.getLogger("studymate.api")
 
 
+#: Read actions a class member may use on a shared course's documents; deleting stays the owner's.
+MEMBER_ACTIONS = {"list", "retrieve", "status", "pages", "chunks", "download"}
+
+
+class DocumentAccess(BasePermission):
+    """Members read (MEMBER_ACTIONS); only the owner changes. Second layer behind get_queryset."""
+
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_authenticated)
+
+    def has_object_permission(self, request, view, obj):
+        if getattr(view, "action", None) in MEMBER_ACTIONS:
+            return can_read(request.user, obj.course)
+        return obj.owner_id == request.user.pk
+
+
 class DocumentViewSet(viewsets.ReadOnlyModelViewSet):
     """List, inspect and delete the signed-in user's documents."""
 
     serializer_class = DocumentSerializer
-    permission_classes = [IsAuthenticated, IsOwnerOrAdmin]
+    permission_classes = [IsAuthenticated, DocumentAccess]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get_queryset(self):
-        queryset = Document.objects.filter(owner=self.request.user).select_related("course")
+        user = self.request.user
+        if self.action in MEMBER_ACTIONS:
+            # Reading: own documents and the material of joined courses (class mode).
+            queryset = Document.objects.filter(course__in=readable(user))
+        else:
+            queryset = Document.objects.filter(owner=user)
+        queryset = queryset.select_related("course")
 
         course_id = self.request.query_params.get("course")
         if course_id:

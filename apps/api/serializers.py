@@ -7,6 +7,8 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
+from apps.courses.access import can_read
+
 from apps.ai_engine.models import GeneratedArtifact, Note
 from apps.chat.models import ChatSession, Citation, Message, MessageFeedback
 from apps.courses.models import Course
@@ -195,6 +197,12 @@ class CourseSerializer(serializers.ModelSerializer):
     document_count = serializers.IntegerField(read_only=True)
     quiz_count = serializers.IntegerField(read_only=True)
     display_name = serializers.CharField(read_only=True)
+    # Class mode (apps/courses/access.py): the requester's role, whose course it is, how many joined;
+    # the join code only for the owner.
+    role = serializers.SerializerMethodField()
+    owner_name = serializers.SerializerMethodField()
+    member_count = serializers.SerializerMethodField()
+    join_code = serializers.SerializerMethodField()
 
     class Meta:
         model = Course
@@ -210,10 +218,33 @@ class CourseSerializer(serializers.ModelSerializer):
             "document_count",
             "quiz_count",
             "display_name",
+            "role",
+            "owner_name",
+            "member_count",
+            "join_code",
             "created_at",
             "updated_at",
         )
         read_only_fields = ("id", "created_at", "updated_at")
+
+    def _user(self):
+        request = self.context.get("request")
+        return getattr(request, "user", None)
+
+    def get_role(self, obj):
+        user = self._user()
+        return "owner" if user is not None and obj.owner_id == user.pk else "member"
+
+    def get_owner_name(self, obj):
+        owner = obj.owner
+        return (getattr(owner, "full_name", "") or owner.username) if owner else ""
+
+    def get_member_count(self, obj):
+        count = getattr(obj, "member_total", None)
+        return count if count is not None else obj.memberships.count()
+
+    def get_join_code(self, obj):
+        return obj.join_code if self.get_role(obj) == "owner" else None
 
     def validate_code(self, value):
         request = self.context.get("request")
@@ -235,6 +266,8 @@ class DocumentSerializer(serializers.ModelSerializer):
     file_type_display = serializers.CharField(source="get_file_type_display", read_only=True)
     course_code = serializers.CharField(source="course.code", read_only=True)
     size_kb = serializers.SerializerMethodField()
+    #: False for a shared course's material (class mode): read it, never delete it.
+    is_mine = serializers.SerializerMethodField()
 
     class Meta:
         model = Document
@@ -242,6 +275,7 @@ class DocumentSerializer(serializers.ModelSerializer):
             "id",
             "course",
             "course_code",
+            "is_mine",
             "title",
             "original_filename",
             "file_type",
@@ -279,13 +313,17 @@ class DocumentSerializer(serializers.ModelSerializer):
             "updated_at",
         )
 
+    def get_is_mine(self, obj):
+        request = self.context.get("request")
+        return bool(request is None or obj.owner_id == request.user.pk)
+
     def get_size_kb(self, obj) -> float:
         return round((obj.file_size or 0) / 1024, 1)
 
     def validate_course(self, value):
         request = self.context.get("request")
         if value.owner_id != request.user.id:
-            raise serializers.ValidationError("You do not own this course.")
+            raise serializers.ValidationError("That course does not exist.")  # same as a missing one: no existence leak
         return value
 
 
@@ -320,7 +358,7 @@ class DocumentUploadSerializer(serializers.Serializer):
         except (CourseModel.DoesNotExist, ValueError, TypeError) as exc:
             raise serializers.ValidationError("That course does not exist.") from exc
         if course.owner_id != request.user.id:
-            raise serializers.ValidationError("You do not own this course.")
+            raise serializers.ValidationError("That course does not exist.")  # same as a missing one: no existence leak
         return course
 
 
@@ -438,8 +476,8 @@ class ChatSessionSerializer(serializers.ModelSerializer):
 
     def validate_course(self, value):
         request = self.context.get("request")
-        if value.owner_id != request.user.id:
-            raise serializers.ValidationError("You do not own this course.")
+        if not can_read(request.user, value):  # own data in an own or joined course
+            raise serializers.ValidationError("That course does not exist.")  # same as a missing one: no existence leak
         return value
 
     def create(self, validated_data):
@@ -485,8 +523,8 @@ class AskQuestionSerializer(serializers.Serializer):
             course = CourseModel.objects.get(pk=value)
         except (CourseModel.DoesNotExist, ValueError, TypeError) as exc:
             raise serializers.ValidationError("That course does not exist.") from exc
-        if course.owner_id != request.user.id:
-            raise serializers.ValidationError("You do not own this course.")
+        if not can_read(request.user, course):  # own data in an own or joined course
+            raise serializers.ValidationError("That course does not exist.")  # same as a missing one: no existence leak
         return course
 
     def validate_session(self, value):
@@ -593,12 +631,12 @@ class QuizSerializer(serializers.ModelSerializer):
         return attempt.percentage if attempt else None
 
     def validate_course(self, value):
-        """Only a course the requesting user owns may be referenced."""
+        """Only an own course, or a shared course the user joined (their own quiz in it)."""
         if value is None:
             raise serializers.ValidationError("This field is required.")
         request = self.context.get("request")
-        if request is not None and value.owner_id != request.user.id:
-            raise serializers.ValidationError("You do not own this course.")
+        if request is not None and not can_read(request.user, value):
+            raise serializers.ValidationError("That course does not exist.")  # same as a missing one: no existence leak
         return value
 
 
@@ -811,8 +849,8 @@ class NoteSerializer(serializers.ModelSerializer):
 
     def validate_course(self, value):
         request = self.context.get("request")
-        if value.owner_id != request.user.id:
-            raise serializers.ValidationError("You do not own this course.")
+        if not can_read(request.user, value):  # own data in an own or joined course
+            raise serializers.ValidationError("That course does not exist.")  # same as a missing one: no existence leak
         return value
 
     def validate_source_message(self, value):
@@ -858,8 +896,8 @@ class GenerateRequestSerializer(serializers.Serializer):
             course = CourseModel.objects.get(pk=value)
         except (CourseModel.DoesNotExist, ValueError, TypeError) as exc:
             raise serializers.ValidationError("That course does not exist.") from exc
-        if course.owner_id != request.user.id:
-            raise serializers.ValidationError("You do not own this course.")
+        if not can_read(request.user, course):  # own data in an own or joined course
+            raise serializers.ValidationError("That course does not exist.")  # same as a missing one: no existence leak
         return course
 
     def validate(self, attrs):
@@ -875,11 +913,11 @@ class GenerateRequestSerializer(serializers.Serializer):
             return attrs
 
         course = attrs.get("course")
+        # The course's documents: validate_course already allowed only an own or a joined course,
+        # and a joined course's material is its owner's (class mode).
         allowed = set(
             str(pk)
-            for pk in Document.objects.filter(
-                owner=request.user, course_id=course.id
-            ).values_list("id", flat=True)
+            for pk in Document.objects.filter(course_id=course.id).values_list("id", flat=True)
         )
         attrs["document_ids"] = [
             doc_id for doc_id in document_ids if str(doc_id) in allowed
@@ -938,6 +976,6 @@ class WebSearchRequestSerializer(serializers.Serializer):
             course = CourseModel.objects.get(pk=value)
         except (CourseModel.DoesNotExist, ValueError, TypeError) as exc:
             raise serializers.ValidationError("That course does not exist.") from exc
-        if course.owner_id != request.user.id:
-            raise serializers.ValidationError("You do not own this course.")
+        if not can_read(request.user, course):  # own data in an own or joined course
+            raise serializers.ValidationError("That course does not exist.")  # same as a missing one: no existence leak
         return course

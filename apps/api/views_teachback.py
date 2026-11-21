@@ -40,7 +40,10 @@ def _own_concept(user, value) -> Concept | None:
         pk = int(value)
     except (TypeError, ValueError):
         return None
-    return Concept.objects.select_related("course", "source_document").filter(pk=pk, course__owner=user).first()
+    from apps.courses.access import readable
+
+    return (Concept.objects.select_related("course", "source_document")
+            .filter(pk=pk, course__in=readable(user)).first())  # own or joined course
 
 
 def concept_payload(concept: Concept) -> dict:

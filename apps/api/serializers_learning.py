@@ -117,7 +117,9 @@ class PracticeMistakesSerializer(serializers.Serializer):
     def validate_course(self, value):
         if value is None:
             return None
-        course = Course.objects.filter(pk=value, owner=self.context["request"].user).first()
+        from apps.courses.access import course_for
+
+        course = course_for(self.context["request"].user, value)  # own or joined
         if course is None:
             raise serializers.ValidationError("That course does not exist.")
         return course

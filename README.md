@@ -72,6 +72,7 @@ the rows that need a model are pending in the evaluation chapter.
 | **Password reset** | By e-mail, with a signed, time-limited link |
 | **E-mail verification** | A signed link confirms the address; the page says nothing about the account otherwise |
 | **Course management** | Create, edit and delete courses; every object is course-scoped |
+| **Class mode** | The owner shares a course with an 8-character code; classmates join, study the same material (tutor, quizzes, forecast, viva) and keep their own progress private; only the owner changes the material |
 | **Document upload** | Drag-and-drop upload with extension *and* magic-byte validation |
 | **Background processing** | Text extraction → chunking → embedding runs in a Celery worker |
 | **AI tutor (RAG)** | Answers from the student's own material, in English or Bangla |
@@ -84,6 +85,8 @@ the rows that need a model are pending in the evaluation chapter.
 | **Flashcards** | Generated decks with a spaced-review schedule for missed cards |
 | **Viva questions** | Oral-exam style questions with model answers and follow-up probes |
 | **Written answer feedback** | Score, gaps, errors, suggestions and a model answer |
+| **Answer marking** | A photographed or typed answer to a past-paper question, marked out of its marks: a scheme that sums to the marks, the student's own words quoted, the material's pages cited; feeds mastery |
+| **Starting check** | One question per main topic of a new course, so the concept map, exam forecast and watch plan start from the student's answers |
 | **Key-terms glossary** | Terms and definitions extracted from the material |
 | **Progress dashboard** | Activity chart, quiz scores, per-topic mastery, weak topics |
 | **Practice weak topics** | Generates a new quiz from the topics the student gets wrong |

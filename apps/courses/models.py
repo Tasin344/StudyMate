@@ -41,6 +41,9 @@ class Course(models.Model):
     instructor = models.CharField(max_length=150, blank=True)
     color = models.CharField(max_length=20, choices=Color.choices, default=Color.INDIGO)
     is_archived = models.BooleanField(default=False)
+    #: Class mode: anyone with this code can join as a member (read the material, keep their own
+    #: progress). Empty = not shared. See apps/courses/access.py.
+    join_code = models.CharField(max_length=16, unique=True, null=True, blank=True, default=None)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -97,3 +100,23 @@ class Course(models.Model):
     @quiz_count.setter
     def quiz_count(self, value: int) -> None:
         self.__dict__["_quiz_count"] = value
+
+
+class CourseMembership(models.Model):
+    """A classmate who joined a shared course (class mode, apps/courses/access.py).
+
+    Members read the course's material and use it; everything they create stays theirs.
+    Only the owner changes the course. The owner is never a member row.
+    """
+
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="memberships")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="course_memberships")
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["joined_at"]
+        constraints = [models.UniqueConstraint(fields=["course", "user"], name="unique_course_member")]
+        indexes = [models.Index(fields=["user"])]
+
+    def __str__(self) -> str:
+        return f"{self.user} in {self.course}"

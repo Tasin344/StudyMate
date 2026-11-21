@@ -6,15 +6,17 @@ import logging
 
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
-from rest_framework import viewsets
+from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import UserRateThrottle
+from rest_framework.views import APIView
 
-from apps.courses.models import Course
+from apps.courses import access
+from apps.courses.models import Course, CourseMembership
 from apps.core.models import UsageEvent
 
-from .permissions import IsOwnerOrAdmin
 from .serializers import CourseSerializer
 
 logger = logging.getLogger("studymate.api")
@@ -43,22 +45,46 @@ def _delete_course(course) -> None:
                 raise
             logger.info("Course %s changed while it was deleted; trying again (%d)", course.pk, attempt)
 
-class CourseViewSet(viewsets.ModelViewSet):
-    """CRUD for the signed-in user's courses.
+#: Actions a class member may use on a shared course; everything else is the owner's.
+MEMBER_ACTIONS = {"list", "retrieve", "statistics", "leave"}
 
-    The queryset is already scoped to the requesting user, so an id belonging
-    to somebody else simply returns 404 rather than exposing its existence.
+
+class CourseAccess(permissions.BasePermission):
+    """Members read (MEMBER_ACTIONS); only the owner changes. Second layer behind get_queryset."""
+
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_authenticated)
+
+    def has_object_permission(self, request, view, obj):
+        if getattr(view, "action", None) in MEMBER_ACTIONS:
+            return access.role(request.user, obj) is not None
+        return access.is_owner(request.user, obj)
+
+
+class ClassJoinThrottle(UserRateThrottle):
+    scope = "class_join"
+
+
+class CourseViewSet(viewsets.ModelViewSet):
+    """CRUD for the signed-in user's courses, plus the shared courses they joined (class mode).
+
+    The queryset is already scoped to the requesting user - joined courses only
+    for the read actions - so an id belonging to somebody else simply returns
+    404 rather than exposing its existence.
     """
 
     serializer_class = CourseSerializer
-    permission_classes = [IsAuthenticated, IsOwnerOrAdmin]
+    permission_classes = [IsAuthenticated, CourseAccess]
     pagination_class = None
 
     def get_queryset(self):
         user = self.request.user
-        queryset = Course.objects.filter(owner=user).annotate(
+        base = access.readable(user) if self.action in MEMBER_ACTIONS else Course.objects.filter(owner=user)
+        queryset = base.select_related("owner").annotate(
             document_count=Count("documents", distinct=True),
-            quiz_count=Count("quizzes", distinct=True),
+            # Only the requester's quizzes: a shared course also holds its members' quizzes.
+            quiz_count=Count("quizzes", distinct=True, filter=Q(quizzes__user=user)),
+            member_total=Count("memberships", distinct=True),
         )
         search = self.request.query_params.get("search")
         if search:
@@ -146,12 +172,79 @@ class CourseViewSet(viewsets.ModelViewSet):
                         "chunk_count", flat=True
                     )
                 ),
+                # The requester's own activity: a shared course also holds its members' chats and quizzes.
                 "questions_asked": Message.objects.filter(
-                    session__course=course, role="user"
+                    session__course=course, session__user=request.user, role="user"
                 ).count(),
-                "quizzes": Quiz.objects.filter(course=course).count(),
+                "quizzes": Quiz.objects.filter(course=course, user=request.user).count(),
                 "attempts": len(scored),
                 "average_score": round(sum(scored) / len(scored), 1) if scored else 0.0,
                 "best_score": max(scored) if scored else 0.0,
             }
         )
+
+    # -- class mode (apps/courses/access.py) ------------------------------------
+    @action(detail=True, methods=["post", "delete"])
+    def sharing(self, request, pk=None):
+        """Owner: POST turns sharing on or makes a new code; DELETE stops sharing (removes every member)."""
+        course = self.get_object()
+        if request.method == "DELETE":
+            removed = access.stop_sharing(course)
+            return Response({"join_code": None, "removed": removed})
+        try:
+            code = access.share(course)
+        except access.ClassError as exc:
+            return _class_error(exc)
+        return Response({"join_code": code, "member_count": course.memberships.count()})
+
+    @action(detail=True, methods=["get"])
+    def members(self, request, pk=None):
+        """Owner: who joined (names only - never their progress)."""
+        course = self.get_object()
+        rows = CourseMembership.objects.filter(course=course).select_related("user").order_by("joined_at")
+        return Response({"results": [
+            {"id": str(m.user_id), "name": getattr(m.user, "full_name", "") or m.user.username,
+             "joined_at": m.joined_at.isoformat()}
+            for m in rows
+        ]})
+
+    @action(detail=True, methods=["delete"], url_path=r"members/(?P<user_id>[0-9a-fA-F-]{1,40})")
+    def remove_member(self, request, pk=None, user_id=None):
+        course = self.get_object()
+        if not access.remove_member(course, user_id):
+            return Response({"error": {"code": "not_found", "message": "That student is not in this class."}},
+                            status=status.HTTP_404_NOT_FOUND)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=["post"])
+    def leave(self, request, pk=None):
+        """Member: leave the class (your own quizzes and progress are kept if you rejoin)."""
+        course = self.get_object()
+        if access.is_owner(request.user, course):
+            return Response({"error": {"code": "own_course", "message": "You own this course: delete it instead."}},
+                            status=status.HTTP_400_BAD_REQUEST)
+        access.leave(request.user, course)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _class_error(exc) -> Response:
+    return Response({"error": {"code": exc.code, "message": exc.message}}, status=exc.status)
+
+
+class ClassJoinView(APIView):
+    """``POST /api/classes/join/ {code}`` -> the course joined (rate-limited: codes must not be guessable)."""
+
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ClassJoinThrottle]
+
+    def post(self, request):
+        try:
+            course = access.join(request.user, (request.data or {}).get("code"))
+        except access.ClassError as exc:
+            return _class_error(exc)
+        course = access.readable(request.user).select_related("owner").annotate(
+            document_count=Count("documents", distinct=True),
+            quiz_count=Count("quizzes", distinct=True, filter=Q(quizzes__user=request.user)),
+            member_total=Count("memberships", distinct=True),
+        ).get(pk=course.pk)
+        return Response(CourseSerializer(course, context={"request": request}).data, status=status.HTTP_201_CREATED)

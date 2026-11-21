@@ -17,6 +17,7 @@ from rest_framework.response import Response
 from apps.ai_engine.exceptions import AIEngineError
 from apps.ai_engine.generation import GenerationService
 from apps.core.models import UsageEvent
+from apps.courses.access import can_read, course_for
 from apps.courses.models import Course
 from apps.quizzes.grading import grade_answers
 from apps.quizzes.models import Flashcard, FlashcardDeck, Question, QuestionResponse, Quiz, QuizAttempt
@@ -352,8 +353,8 @@ class QuizViewSet(viewsets.ModelViewSet):
                     course = CourseModel.objects.get(pk=value)
                 except (CourseModel.DoesNotExist, ValueError, TypeError) as exc:
                     raise serializers.ValidationError("That course does not exist.") from exc
-                if course.owner_id != request.user.id:
-                    raise serializers.ValidationError("You do not own this course.")
+                if not can_read(request.user, course):  # own practice in an own or joined course
+                    raise serializers.ValidationError("That course does not exist.")  # same as a missing one: no existence leak
                 return course
 
         serializer = PracticeWeakTopicsSerializer(data=request.data, context={"request": request})
@@ -466,7 +467,7 @@ class QuizViewSet(viewsets.ModelViewSet):
         )
         if course is None:
             course_id = latest_mistake_course_id(request.user)
-            course = Course.objects.filter(pk=course_id, owner=request.user).first() if course_id else None
+            course = course_for(request.user, course_id) if course_id else None
 
         questions = mistake_questions(request.user, course, limit) if course else []
         if not questions:

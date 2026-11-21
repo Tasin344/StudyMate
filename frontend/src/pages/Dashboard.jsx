@@ -5,6 +5,7 @@ import { OnboardingCard } from '../account/Onboarding';
 import { FocusCard } from '../learner/insight';
 import { StudyInvite } from '../research/StudyInvite';
 import { locale, t, tEnum } from '../lib/i18n';
+import { ClassBadge } from '../courses/ClassMode';
 
 export function DashboardPage({ user }) {
     const [state, setState] = useState({ loading: true });
@@ -179,6 +180,7 @@ export function CourseCard({ c, index = 0 }) {
                     <span className="block font-medium truncate">{c.title}</span>
                 </span>
             </div>
+            {(c.role === 'member' || c.join_code) && <ClassBadge course={c} className="-mt-3 mb-3" />}
             <div className="flex items-center justify-between text-xs text-ink-muted">
                 <span>{t('common.nDocuments', { count: c.document_count || 0 })} · {t('common.nQuizzes', { count: c.quiz_count || 0 })}</span>
                 <i className="bi bi-arrow-right transition group-hover:translate-x-1 group-hover:text-accent" />

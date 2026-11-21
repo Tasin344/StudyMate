@@ -64,9 +64,10 @@ def limits_view(request):
     course_info = None
     course_id = request.query_params.get("course")
     if course_id:
-        try:
-            course = Course.objects.get(pk=course_id, owner=request.user)
-        except (Course.DoesNotExist, ValueError, TypeError, DjangoValidationError):
+        from apps.courses.access import course_for
+
+        course = course_for(request.user, course_id)  # own or joined (a member sees the caps, cannot upload)
+        if course is None:
             return Response(
                 {"error": {"code": "not_found", "message": "That course does not exist."}},
                 status=status.HTTP_404_NOT_FOUND,
