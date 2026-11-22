@@ -18,6 +18,18 @@ try {
     document.documentElement.classList.toggle('dark', !light);
 } catch { /* storage blocked: keep the default dark theme */ }
 
+// A tab opened before a new release asks for code files the release replaced ("Failed to fetch
+// dynamically imported module"). Reload once to get the new release; never loop.
+window.addEventListener('vite:preloadError', (event) => {
+    try {
+        const last = Number(sessionStorage.getItem('sm_chunk_reload')) || 0;
+        if (Date.now() - last < 60000) return;  // reloaded a moment ago: let the error page show
+        sessionStorage.setItem('sm_chunk_reload', String(Date.now()));
+    } catch { /* storage blocked: still reload once */ }
+    event.preventDefault();
+    window.location.reload();
+});
+
 initExtensions();
 
 // ─── Mount ─────────────────────────────────────────────────────────────────────

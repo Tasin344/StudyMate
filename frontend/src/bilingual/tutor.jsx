@@ -1,7 +1,7 @@
 // Bangla-English pieces of the AI tutor: the answer-language choice, the
 // "Searched your material for: ..." line and the note on how a hint was adapted to
 // the student's mastery.
-import React, { useId, useState } from 'react';
+import React, { useState } from 'react';
 import { LANGUAGES, fmtNum, t } from '../lib/i18n';
 
 const STORAGE_KEY = 'sm_tutor_answer_lang';
@@ -17,23 +17,41 @@ export function getAnswerLanguage() {
     }
 }
 
+/** The answer language as a segmented control (same look as the answer modes). */
 export function AnswerLanguageSelect({ disabled = false }) {
     const [value, setValue] = useState(getAnswerLanguage);
-    const id = useId();
-    const change = (e) => {
-        setValue(e.target.value);
-        try { window.localStorage.setItem(STORAGE_KEY, e.target.value); } catch (err) { /* private mode: the choice lasts for this page */ }
+    const choose = (next) => {
+        setValue(next);
+        try { window.localStorage.setItem(STORAGE_KEY, next); } catch (err) { /* private mode: the choice lasts for this page */ }
+    };
+    const options = [{ code: 'auto', label: t('bilingual.answerAuto') }, ...LANGUAGES];
+    const onKey = (e) => {
+        const at = options.findIndex(o => o.code === value);
+        const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+        if (!step) return;
+        e.preventDefault();
+        const next = options[(at + step + options.length) % options.length].code;
+        choose(next);
+        const target = e.currentTarget.querySelector(`[data-code="${next}"]`);
+        if (target) target.focus();
     };
     return (
-        <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted" title={t('bilingual.answerLanguageHint')}>
-            <i className="bi bi-translate" aria-hidden="true" />
-            <label htmlFor={id} className="sr-only">{t('bilingual.answerLanguage')}</label>
-            <select id={id} value={value} onChange={change} disabled={disabled} data-testid="answer-language"
-                    className="px-2 py-1 rounded-lg bg-white/5 border border-white/10 text-ink text-xs focus:border-accent focus:outline-none">
-                <option value="auto">{t('bilingual.answerAuto')}</option>
-                {LANGUAGES.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
-            </select>
-        </span>
+        <div role="radiogroup" aria-label={t('bilingual.answerLanguage')} title={t('bilingual.answerLanguageHint')} onKeyDown={onKey}
+             data-testid="answer-language" className="inline-flex items-center p-0.5 rounded-xl bg-white/5 border border-white/10">
+            <i className="bi bi-translate text-ink-muted text-xs px-1.5" aria-hidden="true" />
+            {options.map(o => {
+                const on = value === o.code;
+                return (
+                    <button key={o.code} type="button" role="radio" aria-checked={on} data-code={o.code} tabIndex={on ? 0 : -1}
+                            onClick={() => choose(o.code)} disabled={disabled} lang={o.code === 'bn' ? 'bn' : undefined}
+                            className={on
+                                ? 'px-2.5 py-1 rounded-lg text-xs font-medium bg-violet/20 text-violet transition'
+                                : 'px-2.5 py-1 rounded-lg text-xs font-medium text-ink-muted hover:text-ink transition'}>
+                        {o.label}
+                    </button>
+                );
+            })}
+        </div>
     );
 }
 

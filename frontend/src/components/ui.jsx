@@ -16,7 +16,7 @@ export function BottomDock({ children }) {
         if (!el) {
             el = document.createElement('div');
             el.id = DOCK_ID;
-            el.className = 'fixed inset-x-0 bottom-24 lg:bottom-6 z-[55] px-4 flex flex-col items-center gap-3 pointer-events-none';
+            el.className = 'fixed inset-x-0 bottom-24 lg:bottom-6 z-[55] px-4 lg:px-6 flex flex-col items-center lg:items-start gap-3 pointer-events-none';
             document.body.appendChild(el);
         }
         setHost(el);
@@ -28,8 +28,8 @@ export function InstallBanner({ installable, onInstall, onDismiss }) {
     if (!installable) return null;
     return (
         <BottomDock>
-            <aside aria-label={t('ui.installStudymateForOneTap')} className="toast-in pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl glass border border-white/10 shadow-xl w-full max-w-md">
-                <Logo size={28} />
+            <aside aria-label={t('ui.installStudymateForOneTap')} className="toast-in pointer-events-auto flex items-center gap-3 pl-3 pr-2 py-2 rounded-2xl menu-surface border border-white/10 shadow-xl w-full max-w-sm">
+                <Logo size={24} />
                 <span className="text-sm flex-1 min-w-0">{t('ui.installStudymateForOneTap')}</span>
                 <button onClick={onInstall} className={btn('primary', 'sm')}>{t('ui.install')}</button>
                 <button onClick={onDismiss} aria-label={t('ui.dismiss')} className={ICON_BTN}><i className="bi bi-x-lg" /></button>
@@ -65,9 +65,9 @@ export const BTN_BASE = 'inline-flex items-center justify-center gap-2 rounded-x
 export const BTN_SIZES = { sm: 'px-3.5 py-2 text-sm', md: 'px-5 py-2.5 text-sm', lg: 'px-6 py-3.5 text-base' };
 
 export const BTN_KINDS = {
-    primary: 'bg-accent text-zinc-950 font-semibold hover:bg-accent/90 shadow-lg shadow-accent/20',
+    primary: 'btn-solid bg-accent text-zinc-950 font-semibold hover:bg-accent/90 shadow-lg shadow-accent/20',
     ghost: 'glass text-ink font-medium hover:bg-white/10',
-    ai: 'bg-violet/15 text-violet border border-violet/30 font-semibold hover:bg-violet/25 shadow-lg shadow-violet/10 hover:shadow-violet/25',
+    ai: 'btn-solid bg-violet/15 text-violet border border-violet/30 font-semibold hover:bg-violet/25 shadow-lg shadow-violet/10 hover:shadow-violet/25',
     danger: 'bg-[#e11d48] text-white font-semibold hover:bg-[#be123c]',
     subtle: 'bg-white/5 text-ink font-medium hover:bg-white/10',
 };
@@ -293,7 +293,7 @@ export function AnimatedBar({ value = 0, tone = 'accent' }) {
     const pct = Math.max(0, Math.min(100, Number(value) || 0));
     const [w, setW] = useState(() => (reducedMotion() ? pct : 0));
     useEffect(() => { const t = setTimeout(() => setW(pct), 40); return () => clearTimeout(t); }, [pct]);
-    const bg = { accent: 'bg-accent', violet: 'bg-violet', emerald: 'bg-emerald', rose: 'bg-rose' }[tone] || 'bg-accent';
+    const bg = { accent: 'bg-accent', violet: 'bg-violet', emerald: 'bg-emerald', rose: 'bg-rose', neutral: 'bar-neutral' }[tone] || 'bg-accent';
     return (
         <div className="h-2 rounded-full bg-white/5 overflow-hidden">
             <div className={`h-full rounded-full ${bg} bar-fill`} style={{ width: w + '%' }} />
@@ -378,28 +378,47 @@ export function Tabs({ tabs, value, onChange, label = t('ui.sections'), stretch 
     );
 }
 
-export function MenuButton({ label, icon, items, kind = 'ghost', align = 'right' }) {
+/** A button that opens a menu of actions. ``iconOnly``: the label becomes the accessible name.
+ *  Items: {label, icon, hint?, onSelect, testId?, danger?}. Arrow keys move, Escape closes and returns focus. */
+export function MenuButton({ label, icon, items, kind = 'ghost', align = 'right', iconOnly = false, testId }) {
     const [open, setOpen] = useState(false);
     const ref = useRef(null);
+    const triggerRef = useRef(null);
+    const close = (refocus) => { setOpen(false); if (refocus && triggerRef.current) triggerRef.current.focus(); };
     useEffect(() => {
         if (!open) return undefined;
         const onDown = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-        const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+        const onKey = (e) => {
+            if (e.key === 'Escape') { e.stopPropagation(); close(true); return; }
+            if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
+            const entries = ref.current ? [...ref.current.querySelectorAll('[role="menuitem"]')] : [];
+            if (!entries.length) return;
+            e.preventDefault();
+            const at = entries.indexOf(document.activeElement);
+            const next = e.key === 'Home' ? 0 : e.key === 'End' ? entries.length - 1
+                : e.key === 'ArrowDown' ? (at + 1) % entries.length : (at - 1 + entries.length) % entries.length;
+            entries[next].focus();
+        };
         document.addEventListener('mousedown', onDown);
         document.addEventListener('keydown', onKey);
+        const first = ref.current && ref.current.querySelector('[role="menuitem"]');
+        if (first) first.focus({ preventScroll: true });
         return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
     }, [open]);
     return (
         <div className="relative" ref={ref}>
-            <button onClick={() => setOpen(o => !o)} aria-haspopup="menu" aria-expanded={open} className={btn(kind)}>
-                <i className={`bi ${icon}`} />{label}<i className={`bi bi-chevron-down text-xs transition ${open ? 'rotate-180' : ''}`} />
+            <button ref={triggerRef} type="button" onClick={() => setOpen(o => !o)} aria-haspopup="menu" aria-expanded={open}
+                    aria-label={iconOnly ? label : undefined} title={iconOnly ? label : undefined} data-testid={testId}
+                    className={btn(kind) + (iconOnly ? ' !px-3' : '')}>
+                <i className={`bi ${icon}`} aria-hidden="true" />{!iconOnly && label}
+                {!iconOnly && <i className={`bi bi-chevron-down text-xs transition ${open ? 'rotate-180' : ''}`} aria-hidden="true" />}
             </button>
             {open && (
-                <div role="menu" className={`zoom-in absolute ${align === 'right' ? 'right-0 origin-top-right' : 'left-0 origin-top-left'} mt-2 w-64 menu-surface rounded-2xl p-1.5 z-40 shadow-2xl`}>
+                <div role="menu" aria-label={label} className={`zoom-in absolute ${align === 'right' ? 'right-0 origin-top-right' : 'left-0 origin-top-left'} mt-2 w-64 max-w-[calc(100vw-2rem)] menu-surface rounded-2xl p-1.5 z-40 shadow-2xl`}>
                     {items.map(it => (
-                        <button key={it.label} role="menuitem" onClick={() => { setOpen(false); it.onSelect(); }}
-                                className="w-full flex items-start gap-3 px-3 py-2.5 rounded-xl text-sm text-left hover:bg-white/10 transition">
-                            <i className={`bi ${it.icon} text-ink-muted mt-0.5`} />
+                        <button key={it.label} type="button" role="menuitem" data-testid={it.testId} onClick={() => { close(false); it.onSelect(); }}
+                                className={`w-full flex items-start gap-3 px-3 py-2.5 rounded-xl text-sm text-left hover:bg-white/10 focus-visible:bg-white/10 transition ${it.danger ? 'text-rose' : ''}`}>
+                            <i className={`bi ${it.icon} ${it.danger ? '' : 'text-ink-muted'} mt-0.5`} aria-hidden="true" />
                             <span className="flex-1"><span className="block font-medium">{it.label}</span>{it.hint && <span className="block text-xs text-ink-muted">{it.hint}</span>}</span>
                         </button>
                     ))}

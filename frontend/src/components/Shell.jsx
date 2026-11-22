@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { LanguageMenuItems, LanguageToggle } from './LanguageSwitcher';
 import { DAILY, navFor, useNavFlags } from './navigation';
 import { Avatar, BTN_BASE, BTN_SIZES, Logo, btn } from './ui';
-import { useHashRoute } from '../lib/hooks';
+import { install, useHashRoute } from '../lib/hooks';
 import { t } from '../lib/i18n';
 
 export const isActive = (route, path) => (path === '#/' ? (route === '#/' || route === '#' || route === '') : (route === path || route.startsWith(path + '/')));
@@ -152,6 +152,11 @@ export function Shell({ user, onLogout, children }) {
                                             <i className={`bi ${icon}`} />{label}
                                         </a>
                                     ))}
+                                    {typeof window !== 'undefined' && window.__deferredInstallPrompt && (
+                                        <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); install(); }} className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-ink-muted hover:text-ink hover:bg-white/5">
+                                            <i className="bi bi-download" aria-hidden="true" />{t('shell.installApp')}
+                                        </button>
+                                    )}
                                     <div className="border-t border-white/5 mt-1 pt-1"><LanguageMenuItems /></div>
                                     <button onClick={onLogout} role="menuitem" className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-rose hover:bg-rose/10">
                                         <i className="bi bi-box-arrow-right" />{t('shell.signOut')}

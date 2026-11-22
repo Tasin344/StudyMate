@@ -43,11 +43,13 @@ test('a personal task gets a due date, moves to Done with the keyboard and stays
     const done = column(page, 'Done').getByRole('article', { name: `${title}, personal task` });
     await expect(done).toBeFocused();
 
-    await expect.poll(async () => {
-        const tasks = await api(page, 'GET', 'tasks/?page_size=500');
-        const task = (Array.isArray(tasks) ? tasks : tasks.results).find(t => t.title === title);
-        return task && task.status;
-    }).toBe('done');
+    // Newest first: the list is paged (100 at most), and other runs' tasks must not hide this one.
+    const ownTask = async () => {
+        const tasks = await api(page, 'GET', 'tasks/?ordering=-created_at&page_size=50');
+        return (Array.isArray(tasks) ? tasks : tasks.results).find(t => t.title === title);
+    };
+    await expect.poll(async () => { const task = await ownTask(); return task && task.status; }).toBe('done');
+    const { id } = await ownTask();
 
     await page.reload();
     // Phones show one column at a time: the board opens on To do.
@@ -57,6 +59,7 @@ test('a personal task gets a due date, moves to Done with the keyboard and stays
     }
     await expect(column(page, 'Done').getByRole('article', { name: `${title}, personal task` })).toBeVisible();
     await expect(column(page, 'To do').getByRole('article', { name: `${title}, personal task` })).toHaveCount(0);
+    await api(page, 'DELETE', `tasks/${id}/`);  // leave the shared account as it was
 });
 
 test('every planner panel has the same surface, padding and header; the board and the lists start level', async ({ page }, testInfo) => {

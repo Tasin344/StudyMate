@@ -8,7 +8,6 @@ import { API } from '../lib/api';
 import { fmtNum, t } from '../lib/i18n';
 import { VoiceInput } from '../bilingual/VoiceInput';
 import { evidenceHref } from '../tutor/evidence';
-import { shortModel } from '../tutor/Verification';
 import { BandBadge, bandOf, deltaText, pct, pctText } from '../learner/ConceptMap';
 import { mapLink } from '../learner/insight';
 import '../tutor/verify.css';
@@ -157,7 +156,7 @@ function Result({ attempt, concept, onRetry, headingRef }) {
                     <h3 className="text-sm font-semibold text-violet flex items-center gap-2"><i className="bi bi-chat-quote" aria-hidden="true" />{t('teachback.tutorComment')}</h3>
                     <p className="mt-2 leading-relaxed" data-testid="teachback-comment">{attempt.comment}</p>
                     <p className="mt-2 text-xs text-ink-muted">
-                        {attempt.judge === 'lexical' ? t('teachback.checkedOffline') : t('teachback.checkedBy', { model: shortModel(attempt.model) })}
+                        {attempt.judge === 'lexical' ? t('teachback.checkedOffline') : t('teachback.checkedAI')}
                     </p>
                 </div>
             )}

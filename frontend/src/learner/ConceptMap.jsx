@@ -1,7 +1,7 @@
 // The concept map drawn in SVG: nodes coloured AND labelled by mastery, arrows
 // from a prerequisite to the concept that needs it, pan (drag), zoom (buttons,
 // ctrl/pinch + wheel, two-finger pinch) and keyboard selection.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react';
 import { ICON_BTN, reducedMotion } from '../components/ui';
 import { locale, t } from '../lib/i18n';
 import { layoutGraph } from './layout';
@@ -24,7 +24,7 @@ const BAND_CLASS = { mastered: 'cm-node cm-mastered', learning: 'cm-node cm-lear
 const BADGE_CLASS = {
     mastered: 'bg-emerald/10 text-emerald',
     learning: 'bg-accent/10 text-accent',
-    weak: 'bg-rose/10 text-rose',
+    weak: 'bg-rose/10 text-rose-soft',
     unknown: 'bg-white/10 text-ink-muted',
 };
 
@@ -34,6 +34,23 @@ export function BandBadge({ band, className = '' }) {
 
 const short = (name, max) => (name.length > max ? name.slice(0, max - 1) + '…' : name);
 
+/** A concept name on at most ``lines`` lines of about ``max`` characters (words kept whole). */
+export function wrapLabel(name, max = 16, lines = 2) {
+    const words = String(name || '').split(/\s+/).filter(Boolean);
+    const out = [];
+    let line = '';
+    for (const word of words) {
+        if (!line) { line = word; continue; }
+        if ((line + ' ' + word).length <= max) { line += ' ' + word; continue; }
+        out.push(line); line = word;
+        if (out.length === lines) break;
+    }
+    if (out.length < lines && line) { out.push(line); line = ''; }
+    const used = out.join(' ').length;
+    const cut = used < String(name || '').trim().length;
+    return out.map((l, i) => (i === out.length - 1 && cut ? short(l + '…', max) : short(l, max)));
+}
+
 /**
  * nodes: [{id, name, mastery, band, level, order}], edges: [{source, target, weight}]
  * values: optional {id: probability} overriding node.mastery (live updates)
@@ -42,7 +59,10 @@ export function ConceptGraph({ nodes, edges, selectedId = null, onSelect, values
     const wrapRef = useRef(null);
     const svgRef = useRef(null);
     const [boxWidth, setBoxWidth] = useState(0);
-    const vertical = !compact && boxWidth > 0 && boxWidth < 560;
+    // Levels run left to right while they fit side by side at a readable size; otherwise top to bottom.
+    const levelCount = new Set(nodes.map(n => n.level || 0)).size;
+    const minWidth = (levelCount - 1) * 138 + 140;
+    const vertical = !compact && boxWidth > 0 && (boxWidth < 560 || boxWidth / minWidth < 0.75);
     // Fit the layout to the width and a comfortable height (the full map scrolls when it is larger).
     const viewHeight = compact ? 240 : Math.min(680, Math.max(320, (typeof window !== 'undefined' ? window.innerHeight : 800) * 0.62));
     const aspect = boxWidth ? Math.round((boxWidth / viewHeight) * 10) / 10 : 0;
@@ -51,11 +71,17 @@ export function ConceptGraph({ nodes, edges, selectedId = null, onSelect, values
     const pointers = useRef(new Map());
     const gesture = useRef(null);
 
+    // Measure the frame before the first paint: the first render otherwise lays the map out
+    // for an unknown width and shows it too wide for a moment.
+    useLayoutEffect(() => {
+        const el = wrapRef.current;
+        if (el && el.clientWidth) setBoxWidth(Math.floor(el.clientWidth / 8) * 8);
+    }, []);
     useEffect(() => {
         const el = wrapRef.current;
         if (!el || typeof ResizeObserver === 'undefined') return undefined;
         const ro = new ResizeObserver(([entry]) => {
-            const width = Math.round(entry.contentRect.width / 8) * 8;
+            const width = Math.floor(entry.contentRect.width / 8) * 8;  // never wider than the frame
             setBoxWidth(prev => (prev === width ? prev : width));
         });
         ro.observe(el);
@@ -63,11 +89,15 @@ export function ConceptGraph({ nodes, edges, selectedId = null, onSelect, values
     }, [compact]);
 
     const key = nodes.map(n => n.id).join(',') + '|' + edges.map(e => `${e.source}>${e.target}`).join(',');
-    const layout = useMemo(() => layoutGraph(nodes, edges, { vertical, compact, aspect }), [key, vertical, compact, aspect]); // eslint-disable-line react-hooks/exhaustive-deps
+    const layout = useMemo(() => layoutGraph(nodes, edges, { vertical, compact, aspect, fitWidth: boxWidth }), [key, vertical, compact, aspect, boxWidth]); // eslint-disable-line react-hooks/exhaustive-deps
     const positions = layout.positions;
     const size = { width: layout.width, height: layout.height };
     // The full map never shrinks its text below ~75%: a larger map scrolls inside its frame instead.
-    const fit = boxWidth ? Math.min(boxWidth / size.width, compact ? viewHeight / size.height : 1.1) : 1;
+    // Fit the frame (width, and height while the text stays readable); never below ~75%.
+    const frameHeight = typeof window !== 'undefined' ? window.innerHeight * 0.8 : 720;
+    const heightFit = compact ? viewHeight / size.height : vertical ? 1.1 : Math.max(0.75, Math.min(1.1, frameHeight / size.height));
+    // Top to bottom the frame scrolls down: leave room for its scrollbar.
+    const fit = boxWidth ? Math.min((vertical ? boxWidth - 12 : boxWidth) / size.width, heightFit) : 1;
     const scale = compact ? fit : Math.max(0.75, fit);
     const svgStyle = compact ? undefined : { width: `${Math.round(size.width * scale)}px`, height: `${Math.round(size.height * scale)}px` };
     useEffect(() => { setView({ k: 1, x: 0, y: 0 }); }, [key, vertical]);
@@ -139,12 +169,13 @@ export function ConceptGraph({ nodes, edges, selectedId = null, onSelect, values
     const valueOf = (n) => (values && values[n.id] != null ? values[n.id] : n.mastery);
     const bandFor = (n) => (values && values[n.id] != null ? bandOf(values[n.id]) : n.band || bandOf(n.mastery));
     const C = 2 * Math.PI * (r + 4);
-    const nameMax = compact ? 16 : vertical ? 16 : 20;
+    const nameMax = compact ? 16 : 17;
 
     return (
         <div ref={wrapRef} className={`relative ${className}`}>
-            <div className={compact ? 'w-full h-full' : 'overflow-auto max-h-[72vh] rounded-2xl'}>
-            <svg ref={svgRef} viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="xMidYMid meet" style={svgStyle}
+            <div className={compact ? 'w-full h-full' : 'overflow-auto max-h-[80vh] rounded-2xl'}>
+            {/* The full map is drawn only once its frame's width is known: never too wide, not even for a frame. */}
+            {(compact || boxWidth > 0) && <svg ref={svgRef} viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="xMidYMid meet" style={svgStyle}
                  className={`cm-svg text-ink ${compact ? 'w-full h-full' : 'block mx-auto'} ${panning ? 'cm-panning' : ''}`} role="group" aria-label={label}
                  onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
                 <defs>
@@ -177,7 +208,7 @@ export function ConceptGraph({ nodes, edges, selectedId = null, onSelect, values
                         const band = bandFor(n);
                         const selected = n.id === selectedId;
                         const dim = selectedId != null && !related.has(n.id);
-                        const name = short(n.name, nameMax);
+                        const nameLines = compact ? [short(n.name, nameMax)] : wrapLabel(n.name, nameMax, 2);
                         // The accessible name starts with the visible text inside the control (the percentage);
                         // the name label below the circle is drawn outside it (WCAG 2.5.3 label in name).
                         const ariaLabel = t('learner.map.nodeLabel', { name: n.name, mastery: pctText(value), band: bandLabel(band) });
@@ -195,15 +226,17 @@ export function ConceptGraph({ nodes, edges, selectedId = null, onSelect, values
                                         <circle r={r + 4} className="cm-ring" strokeWidth="3" transform="rotate(-90)"
                                                 style={{ strokeDasharray: `${(Math.max(0, Math.min(1, value)) * C).toFixed(1)} ${C.toFixed(1)}` }} />
                                         <circle r={r} className="cm-disc" />
-                                        <text className="cm-pct" textAnchor="middle" dy="0.35em" fontSize={compact ? 11 : 12}>{pctText(value)}</text>
+                                        <text className="cm-pct" textAnchor="middle" dy="0.35em" fontSize={compact ? 11 : 12.5}>{pctText(value)}</text>
                                     </g>
                                 </g>
-                                <text className="cm-name" textAnchor="middle" y={r + 22} fontSize={compact ? 12 : 13} aria-hidden="true" onClick={select}>{name}</text>
+                                <text className="cm-name" textAnchor="middle" y={r + 22} fontSize={compact ? 12 : 14} aria-hidden="true" onClick={select}>
+                                    {nameLines.map((line, i) => <tspan key={i} x="0" dy={i === 0 ? 0 : '1.2em'}>{line}</tspan>)}
+                                </text>
                             </g>
                         );
                     })}
                 </g>
-            </svg>
+            </svg>}
             </div>
             {!compact && (
                 <div className="absolute top-2 right-2 flex flex-col gap-1">

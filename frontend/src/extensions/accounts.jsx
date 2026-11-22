@@ -26,7 +26,8 @@ export const headerItems = [];
 export const globals = [VerifyEmailBanner];
 
 // ``register`` is a core signed-out screen (App.jsx), linked from outside the app too.
-const PUBLIC_PATHS = routes.filter(r => r.public).map(r => r.path).concat('register');
+// '' = the bare address: the landing page for a signed-out visitor.
+const PUBLIC_PATHS = routes.filter(r => r.public).map(r => r.path).concat('register', '');
 
 // lib/api.js answers every 401 by sending the app to #/login, and the first
 // thing the app does for a signed-out visitor is an auth probe that answers
@@ -41,7 +42,7 @@ export function init() {
     const onChange = () => {
         window.removeEventListener('hashchange', onChange);
         if (window.location.hash === '#/login' && Date.now() - loadedAt < 15000) {
-            window.history.replaceState(null, '', initial);
+            window.history.replaceState(null, '', initial || '#/');
             window.dispatchEvent(new HashChangeEvent('hashchange'));
         }
     };

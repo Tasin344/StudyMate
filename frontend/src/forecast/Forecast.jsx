@@ -7,10 +7,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatedBar, EYEBROW, EmptyState, FIELD, H1, ICON_BTN_DANGER, LABEL, LoadingSkeleton, btn, ui } from '../components/ui';
 import { API, getAll } from '../lib/api';
 import { fmtNum, t } from '../lib/i18n';
-import { BandBadge, bandOf, pctText } from '../learner/ConceptMap';
+import { bandOf, pctText } from '../learner/ConceptMap';
 import { mapLink } from '../learner/insight';
 import { vivaLink } from '../viva/links';
 import { VideoSuggestButton } from '../videos/Videos';
+import { ExampleCard } from '../pages/Landing';
 import './forecast.css';
 
 const ACCEPT = '.pdf,.docx,.txt';
@@ -157,74 +158,120 @@ function QuestionList({ questions, more, courseId }) {
     );
 }
 
+const MASTERY_TONE = { mastered: 'emerald', learning: 'accent', weak: 'rose', unknown: 'rose' };
+
+function MiniBar({ label, value, text, tone }) {
+    return (
+        <div className="min-w-0">
+            <p className="flex justify-between gap-2 text-[11px] text-ink-muted"><span>{label}</span><span className="text-ink font-medium">{text}</span></p>
+            <div className="mt-1"><AnimatedBar value={value} tone={tone} /></div>
+        </div>
+    );
+}
+
 function ConceptRow({ row, rank, total, maxWeight, papers, courseId, open, onToggle, onPractise, practising }) {
     const panelId = `fc-q-${row.id}`;
     const last = row.last_seen && row.last_seen.year ? paperLabel(row.last_seen) : '';
+    const band = bandOf(row.mastery);
     return (
-        <li className="glass rounded-2xl p-4" style={{ '--i': Math.min(rank, 12) }} data-testid="forecast-concept">
-            <div className="flex items-start gap-3">
+        <li className={`glass rounded-2xl p-4 transition ${open ? 'ring-1 ring-white/10' : ''}`} style={{ '--i': Math.min(rank, 12) }} data-testid="forecast-concept">
+            <div className="grid grid-cols-[2rem_minmax(0,1fr)_auto] md:grid-cols-[2rem_minmax(0,1fr)_15rem_6.5rem] gap-x-3 md:gap-x-5 gap-y-3 items-start md:items-center">
                 <span className="fc-rank" aria-hidden="true">{fmtNum(rank)}</span>
-                <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-semibold text-base">{row.name}</h3>
+                <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <h3 className="font-semibold text-base leading-snug">{row.name}</h3>
                         <RiskBadge band={row.band} />
                     </div>
                     <p className="text-xs text-ink-muted mt-1">
                         {t('forecast.row.frequency', { count: row.frequency, total: papers })}
                         {last && <> · {t('forecast.row.lastSeen', { label: last })}</>}
-                        {total > 0 && <> · <span className="text-ink">{t('forecast.row.riskMarks', { marks: fmtNum(row.risk_marks) })}</span></>}
                     </p>
-                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2 mt-3 text-sm">
-                        <div>
-                            <dt className="flex justify-between gap-2 text-xs text-ink-muted"><span>{t('forecast.row.share')}</span>
-                                <span className="text-ink">{total > 0 ? t('forecast.row.shareValue', { pct: pct1(row.weight), marks: fmtNum(row.expected_marks) }) : pct1(row.weight)}</span></dt>
-                            <dd className="mt-1"><AnimatedBar value={maxWeight > 0 ? (row.weight / maxWeight) * 100 : 0} tone="accent" /></dd>
-                        </div>
-                        <div>
-                            <dt className="flex justify-between gap-2 text-xs text-ink-muted"><span>{t('forecast.row.mastery')}</span>
-                                <span className="inline-flex items-center gap-2 text-ink">{pctText(row.mastery)}<BandBadge band={bandOf(row.mastery)} /></span></dt>
-                            <dd className="mt-1"><AnimatedBar value={row.mastery * 100} tone="emerald" /></dd>
-                        </div>
-                    </dl>
-                    <div className="flex flex-wrap items-center gap-2 mt-3">
-                        <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={panelId} className={btn('subtle', 'sm')}>
-                            <i className={`bi ${open ? 'bi-chevron-up' : 'bi-chevron-down'}`} aria-hidden="true" />
-                            {t(open ? 'forecast.row.hideQuestions' : 'forecast.row.showQuestions', { count: row.question_count })}
-                        </button>
-                        <button type="button" onClick={() => onPractise([row.id])} disabled={practising} className={btn('ghost', 'sm')}>
-                            <i className="bi bi-pencil-square" aria-hidden="true" />{t('forecast.row.practise')}
+                    <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={panelId}
+                            className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline">
+                        {t(open ? 'forecast.row.hideQuestions' : 'forecast.row.showQuestions', { count: row.question_count })}
+                        <i className={`bi ${open ? 'bi-chevron-up' : 'bi-chevron-down'}`} aria-hidden="true" />
+                    </button>
+                </div>
+                <div className="col-span-3 row-start-2 md:col-span-1 md:row-start-1 md:col-start-3 grid grid-cols-2 md:grid-cols-1 gap-x-4 gap-y-2">
+                    <MiniBar label={t('forecast.row.share')} text={pct1(row.weight)} tone="neutral"
+                             value={maxWeight > 0 ? (row.weight / maxWeight) * 100 : 0} />
+                    <MiniBar label={t('forecast.row.mastery')} text={`${pctText(row.mastery)} · ${t('learner.band.' + band)}`}
+                             tone={MASTERY_TONE[band]} value={row.mastery * 100} />
+                </div>
+                {total > 0 ? (
+                    <p className="text-right leading-tight" title={t('forecast.row.riskMarks', { marks: fmtNum(row.risk_marks) })}>
+                        <span className={`block font-display text-2xl font-semibold ${row.band === 'high' ? 'text-rose-soft' : 'text-ink'}`}>{fmtNum(row.risk_marks)}</span>
+                        <span className="block text-[11px] text-ink-muted">{t('forecast.row.atRiskShort')}</span>
+                    </p>
+                ) : <span />}
+            </div>
+            {open && (
+                <div id={panelId} className="mt-4 pt-4 border-t border-white/10 space-y-4 fade-in md:pl-[3.25rem]">
+                    {total > 0 && <p className="text-xs text-ink-muted">{t('forecast.row.shareValue', { pct: pct1(row.weight), marks: fmtNum(row.expected_marks) })}</p>}
+                    <QuestionList questions={row.questions} more={row.question_count - row.questions.length} courseId={courseId} />
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button type="button" onClick={() => onPractise([row.id])} disabled={practising} className={btn('ai', 'sm')}>
+                            <i className="bi bi-stars" aria-hidden="true" />{t('forecast.row.practise')}
                         </button>
                         {(row.band === 'high' || row.band === 'medium') && (
                             <VideoSuggestButton courseId={courseId} concept={row.id} label={t('videos.watchAVideo')} icon="bi-play-btn"
                                                 buttonClass={btn('ghost', 'sm')} testId="forecast-video" />
                         )}
+                        <a href={mapLink(courseId, row.id)} className={btn('ghost', 'sm')}><i className="bi bi-diagram-3" aria-hidden="true" />{t('forecast.row.onMap')}</a>
+                        <a href={`#/teach/${row.id}`} className={btn('ghost', 'sm')}><i className="bi bi-chat-square-quote" aria-hidden="true" />{t('forecast.row.teach')}</a>
                     </div>
-                    {open && (
-                        <div id={panelId} className="mt-3 space-y-3 fade-in">
-                            <QuestionList questions={row.questions} more={row.question_count - row.questions.length} courseId={courseId} />
-                            <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
-                                <a href={mapLink(courseId, row.id)} className="text-accent hover:underline inline-flex items-center gap-1.5"><i className="bi bi-diagram-3" aria-hidden="true" />{t('forecast.row.onMap')}</a>
-                                <a href={`#/teach/${row.id}`} className="text-accent hover:underline inline-flex items-center gap-1.5"><i className="bi bi-chat-square-quote" aria-hidden="true" />{t('forecast.row.teach')}</a>
-                            </div>
-                        </div>
-                    )}
                 </div>
-            </div>
+            )}
         </li>
     );
 }
 
+/** "≈ 29.2 of 60 marks at risk" with the number set large, in any language's word order. */
+function AtRisk({ marks, total }) {
+    const MARK = '\u0000';
+    const [before, after] = t('forecast.summary.atRisk', { marks: MARK, total: fmtNum(total) }).split(MARK);
+    return (
+        <p data-testid="at-risk" className="flex flex-wrap items-baseline gap-x-2">
+            {before.trim() && <><span className="font-display text-4xl md:text-5xl text-ink-muted leading-none">{before.trim()}</span>{' '}</>}
+            <span className="font-display text-6xl md:text-7xl font-semibold text-rose-soft leading-none tabular-nums">{fmtNum(marks)}</span>
+            {' '}<span className="text-lg text-ink">{(after || '').trim()}</span>
+        </p>
+    );
+}
+
+function RiskLegend({ concepts }) {
+    const count = (band) => concepts.filter(c => c.band === band).length;
+    return (
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted" aria-label={t('forecast.legend')}>
+            {['high', 'medium', 'low'].map(band => (
+                <li key={band} className="inline-flex items-center gap-1.5">
+                    <span className={`w-2.5 h-2.5 rounded-full fc-heat-${band}`} aria-hidden="true" />
+                    {t('forecast.legendItem', { label: t('forecast.risk.' + band), count: count(band) })}
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+const TOP = 8;
+
 function EmptyForecast() {
     return (
-        <div className="glass rounded-3xl p-6 space-y-4" data-testid="forecast-empty">
-            <span className="w-12 h-12 rounded-2xl bg-violet/10 text-violet flex items-center justify-center"><i className="bi bi-graph-up-arrow text-xl" aria-hidden="true" /></span>
-            <h2 className="font-display text-2xl font-semibold">{t('forecast.empty.title')}</h2>
-            <p className="text-ink-muted">{t('forecast.empty.desc')}</p>
-            <ol className="space-y-2 text-sm list-decimal pl-5">
-                <li>{t('forecast.empty.step1')}</li>
-                <li>{t('forecast.empty.step2')}</li>
-                <li>{t('forecast.empty.step3')}</li>
-            </ol>
+        <div className="glass rounded-3xl p-6 md:p-8 grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-8 items-center" data-testid="forecast-empty">
+            <div className="space-y-4">
+                <span className="w-12 h-12 rounded-2xl bg-accent/10 text-accent flex items-center justify-center"><i className="bi bi-graph-up-arrow text-xl" aria-hidden="true" /></span>
+                <h2 className="font-display text-2xl font-semibold">{t('forecast.empty.title')}</h2>
+                <p className="text-ink-muted">{t('forecast.empty.desc')}</p>
+                <ol className="space-y-3 text-sm">
+                    {['step1', 'step2', 'step3'].map((k, i) => (
+                        <li key={k} className="flex gap-3">
+                            <span className="w-6 h-6 shrink-0 rounded-lg bg-white/5 font-mono text-xs flex items-center justify-center text-accent">{i + 1}</span>
+                            <span>{t('forecast.empty.' + k)}</span>
+                        </li>
+                    ))}
+                </ol>
+            </div>
+            <ExampleCard caption={t('forecast.empty.example')} />
         </div>
     );
 }
@@ -237,6 +284,7 @@ export function ForecastPage({ courseId: routeCourseId }) {
     const [failed, setFailed] = useState(false);
     const [open, setOpen] = useState(() => new Set());
     const [practising, setPractising] = useState(false);
+    const [showAll, setShowAll] = useState(false);
     const alive = useRef(true);
 
     useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -323,7 +371,7 @@ export function ForecastPage({ courseId: routeCourseId }) {
             {!routeCourseId && (
                 <div className="sm:w-80">
                     <label htmlFor="fc-course" className={LABEL}>{t('forecast.course')}</label>
-                    <select id="fc-course" value={courseId} onChange={e => { setOpen(new Set()); setCourseId(e.target.value); }} className={FIELD}>
+                    <select id="fc-course" value={courseId} onChange={e => { setOpen(new Set()); setShowAll(false); setCourseId(e.target.value); }} className={FIELD}>
                         {courses.map(c => <option key={c.id} value={c.id}>{c.code ? `${c.code} · ${c.title}` : c.title}</option>)}
                     </select>
                 </div>
@@ -335,38 +383,50 @@ export function ForecastPage({ courseId: routeCourseId }) {
                     <section className={ready ? 'space-y-4 min-w-0' : 'space-y-4 min-w-0 order-2 lg:order-1'} aria-labelledby={ready ? 'fc-rank-h' : undefined}>
                         {ready === 0 ? <EmptyForecast /> : (
                             <>
-                                <div className="glass rounded-3xl p-5 space-y-4">
-                                    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                                        <div>
-                                            <h2 id="fc-rank-h" className="font-display text-2xl font-semibold">{t('forecast.ranking.title')}</h2>
-                                            <p className="text-sm text-ink-muted mt-1">{t('forecast.ranking.hint')}</p>
+                                <div className="glass rounded-3xl p-6 space-y-5 relative overflow-hidden">
+                                    <div className="flex flex-col md:flex-row md:items-end justify-between gap-5">
+                                        <div className="min-w-0">
+                                            <h2 id="fc-rank-h" className="text-sm font-medium text-ink-muted mb-2">{t('forecast.ranking.title')}</h2>
+                                            {data.typical_total > 0
+                                                ? <AtRisk marks={data.at_risk_marks} total={data.typical_total} />
+                                                : <p className="font-display text-3xl font-semibold">{t('forecast.ranking.title')}</p>}
+                                            <p className="text-sm text-ink-muted mt-3">
+                                                {t('forecast.summary.papers', { count: data.papers, years: yearsText })} · {t('forecast.summary.questions', { count: data.questions })}
+                                            </p>
                                         </div>
                                         {concepts.length > 0 && (
                                             <div className="flex flex-wrap gap-2 shrink-0">
-                                                <button type="button" onClick={() => practise(null)} disabled={practising} className={btn('ai') + ' shrink-0'} data-testid="practise-these">
+                                                <button type="button" onClick={() => practise(null)} disabled={practising} className={btn('ai')} data-testid="practise-these">
                                                     {practising ? <><span className="spinner" aria-hidden="true" />{t('forecast.practice.building')}</> : <><i className="bi bi-stars" aria-hidden="true" />{t('forecast.practice.button')}</>}
                                                 </button>
-                                                <a href={vivaLink(courseId)} className={btn('ghost') + ' shrink-0'} data-testid="forecast-viva"><i className="bi bi-mic" aria-hidden="true" />{t('viva.rehearseRisky')}</a>
+                                                <a href={vivaLink(courseId)} className={btn('ghost')} data-testid="forecast-viva"><i className="bi bi-mic" aria-hidden="true" />{t('viva.rehearseRisky')}</a>
                                             </div>
                                         )}
                                     </div>
-                                    <p className="text-sm flex flex-wrap gap-x-4 gap-y-1">
-                                        {data.typical_total > 0 && <span className="font-semibold text-ink" data-testid="at-risk">{t('forecast.summary.atRisk', { marks: fmtNum(data.at_risk_marks), total: fmtNum(data.typical_total) })}</span>}
-                                        <span className="text-ink-muted">{t('forecast.summary.papers', { count: data.papers, years: yearsText })}</span>
-                                        <span className="text-ink-muted">{t('forecast.summary.questions', { count: data.questions })}</span>
-                                    </p>
-                                    {concepts.length > 0 && <HeatStrip concepts={concepts} />}
+                                    {concepts.length > 0 && (
+                                        <div className="space-y-2">
+                                            <HeatStrip concepts={concepts} />
+                                            <RiskLegend concepts={concepts} />
+                                        </div>
+                                    )}
+                                    <p className="text-xs text-ink-muted">{t('forecast.ranking.hint')}</p>
                                 </div>
                                 {concepts.length === 0 && (
                                     <EmptyState icon="bi-diagram-3" title={t('forecast.noConcepts')} desc={t('forecast.noConceptsDesc')}
                                                 action={<a href={`#/courses/${courseId}`} className={btn('primary')}>{t('forecast.openCourse')}</a>} />
                                 )}
                                 <ol className="space-y-3 stagger" aria-labelledby="fc-rank-h">
-                                    {concepts.map((row, i) => (
+                                    {(showAll ? concepts : concepts.slice(0, TOP)).map((row, i) => (
                                         <ConceptRow key={row.id} row={row} rank={i + 1} total={data.typical_total} maxWeight={maxWeight} papers={data.papers} courseId={courseId}
                                                     open={open.has(row.id)} onToggle={() => toggle(row.id)} onPractise={practise} practising={practising} />
                                     ))}
                                 </ol>
+                                {concepts.length > TOP && (
+                                    <button type="button" onClick={() => setShowAll(v => !v)} aria-expanded={showAll} className={btn('ghost') + ' w-full'} data-testid="forecast-all">
+                                        <i className={`bi ${showAll ? 'bi-chevron-up' : 'bi-chevron-down'}`} aria-hidden="true" />
+                                        {showAll ? t('forecast.list.showTop', { count: TOP }) : t('forecast.list.showAll', { count: concepts.length })}
+                                    </button>
+                                )}
                                 {unlinked && unlinked.count > 0 && (
                                     <section className="glass rounded-3xl p-5 space-y-3" aria-labelledby="fc-unlinked-h" data-testid="forecast-unlinked">
                                         <h2 id="fc-unlinked-h" className="font-display text-xl font-semibold flex items-center gap-2"><i className="bi bi-question-diamond text-ink-muted" aria-hidden="true" />{t('forecast.unlinked.title')}</h2>

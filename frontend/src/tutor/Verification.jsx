@@ -139,7 +139,7 @@ export function VerificationPanel({ message, checking }) {
                 </ol>
             )}
             <p className="mt-1.5 text-[10px] text-ink-muted">
-                {report.judge === 'lexical' ? t('selfCheck.checkedOffline') : t('selfCheck.checkedBy', { model: shortModel(report.model) })}
+                {report.judge === 'lexical' ? t('selfCheck.checkedOffline') : t('selfCheck.checkedAI')}
             </p>
         </div>
     );
@@ -184,9 +184,7 @@ export function ModelBadge() {
             </span>
         );
     }
-    return (
-        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-violet/10 text-[11px] text-violet max-w-[14rem]" title={t('selfCheck.modelBadgeTitle')} data-testid="model-badge">
-            <i className="bi bi-cpu" aria-hidden="true" /><span className="truncate">{t('selfCheck.modelBadge', { label: info.label || shortModel(info.model) })}</span>
-        </span>
-    );
+    // Online: no chip. Which model writes the answers is for whoever runs StudyMate (admin console),
+    // not something a student needs to read under every question.
+    return null;
 }

@@ -89,6 +89,73 @@ function ConceptPanel({ conceptId, onSelect, onClose }) {
     );
 }
 
+const OVERVIEW_BANDS = [
+    { band: 'mastered', bar: 'bg-emerald' },
+    { band: 'learning', bar: 'bg-accent' },
+    { band: 'weak', bar: 'bg-rose' },
+    { band: 'unknown', bar: 'bg-white/20' },
+];
+
+/** Before a concept is picked: where the student stands, and where to start. */
+function MapOverview({ nodes, edges, onSelect }) {
+    const count = (band) => nodes.filter(n => (n.band || 'unknown') === band).length;
+    const builtOn = (id) => edges.filter(e => e.source === id).length;
+    // The weakest concepts first; among equals, the ones most other concepts build on.
+    const start = nodes.filter(n => n.band === 'weak' || n.band === 'unknown')
+        .sort((a, b) => (a.mastery ?? 0) - (b.mastery ?? 0) || builtOn(b.id) - builtOn(a.id))
+        .slice(0, 5);
+    return (
+        <div className="space-y-5 fade-in">
+            <div>
+                <h2 id="concept-help-h" className="font-display text-xl font-semibold">{t('learner.overview.title')}</h2>
+                <p className="text-sm text-ink-muted mt-1">{t('learner.overview.count', { count: nodes.length })}</p>
+            </div>
+            <div>
+                <div className="flex h-2.5 rounded-full overflow-hidden gap-0.5 bg-white/5" aria-hidden="true">
+                    {OVERVIEW_BANDS.map(({ band, bar }) => count(band) > 0 && (
+                        <span key={band} className={bar} style={{ width: `${(count(band) / nodes.length) * 100}%` }} />
+                    ))}
+                </div>
+                <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5 mt-3 text-sm">
+                    {OVERVIEW_BANDS.map(({ band }) => (
+                        <li key={band} className="flex items-center justify-between gap-2">
+                            <BandBadge band={band} /><span className="font-semibold tabular-nums">{count(band)}</span>
+                        </li>
+                    ))}
+                </ul>
+            </div>
+            {start.length > 0 && (
+                <section aria-labelledby="overview-start-h">
+                    <h3 id="overview-start-h" className={LABEL}>{t('learner.overview.startWith')}</h3>
+                    <ul className="space-y-1.5">
+                        {start.map(n => (
+                            <li key={n.id}>
+                                <button type="button" onClick={() => onSelect(n.id)}
+                                        className="w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 hover:border-accent/30 text-left text-sm transition">
+                                    <span className="min-w-0">
+                                        <span className="block font-medium truncate">{n.name}</span>
+                                        {builtOn(n.id) > 0 && <span className="block text-[11px] text-ink-muted">{t('learner.overview.builtOn', { count: builtOn(n.id) })}</span>}
+                                    </span>
+                                    <span className="shrink-0 font-mono text-xs text-ink-muted">{pctText(n.mastery)}</span>
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
+            <details className="text-sm text-ink-muted group">
+                <summary className="cursor-pointer select-none text-ink font-medium inline-flex items-center gap-1.5">
+                    <i className="bi bi-info-circle" aria-hidden="true" />{t('learner.map.helpTitle')}
+                </summary>
+                <div className="space-y-2 mt-2">
+                    <p>{t('learner.map.helpSelect')}</p>
+                    <p>{t('learner.map.helpMastery')}</p>
+                </div>
+            </details>
+        </div>
+    );
+}
+
 function ConceptTable({ nodes, edges, selectedId, onSelect }) {
     const names = Object.fromEntries(nodes.map(n => [n.id, n.name]));
     const needs = (id) => edges.filter(e => e.target === id).map(e => names[e.source]).filter(Boolean);
@@ -126,7 +193,8 @@ export function ConceptMapPage() {
     const [courses, setCourses] = useState(null);
     const [courseId, setCourseId] = useState(() => hashParams().get('course') || '');
     const [selectedId, setSelectedId] = useState(() => Number(hashParams().get('concept')) || null);
-    const [view, setView] = useState('map');
+    // Phones open on the list: a deep prerequisite graph squeezed into a phone's width reads badly.
+    const [view, setView] = useState(() => (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 639px)').matches ? 'list' : 'map'));
     const [data, setData] = useState(null);
     const [diagnosis, setDiagnosis] = useState(null);
     const [failed, setFailed] = useState(false);
@@ -225,7 +293,7 @@ export function ConceptMapPage() {
                             {t('learner.map.nextStep', { name: <button type="button" className="font-semibold text-accent hover:underline" onClick={() => setSelectedId(step.id)}>{step.name}</button> })}
                         </p>
                     )}
-                    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-4">
+                    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4">
                         <section className="glass rounded-3xl p-3 md:p-4 min-w-0" aria-label={t('learner.map.mapRegion')}>
                             {view === 'map'
                                 ? <ConceptGraph nodes={nodes} edges={edges} selectedId={selectedId} onSelect={select} label={t('learner.map.mapLabel', { count: nodes.length })} />
@@ -241,13 +309,7 @@ export function ConceptMapPage() {
                         <aside className="glass rounded-3xl p-5" aria-labelledby={selectedId ? 'concept-panel-h' : 'concept-help-h'}>
                             {selectedId
                                 ? <ConceptPanel key={selectedId} conceptId={selectedId} onSelect={setSelectedId} onClose={() => setSelectedId(null)} />
-                                : (
-                                    <div className="text-sm text-ink-muted space-y-3">
-                                        <h2 id="concept-help-h" className="font-display text-lg font-semibold text-ink">{t('learner.map.helpTitle')}</h2>
-                                        <p>{t('learner.map.helpSelect')}</p>
-                                        <p>{t('learner.map.helpMastery')}</p>
-                                    </div>
-                                )}
+                                : <MapOverview nodes={nodes} edges={edges} onSelect={setSelectedId} />}
                         </aside>
                     </div>
                 </>

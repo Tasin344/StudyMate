@@ -78,6 +78,8 @@ async function signUpUnverified(page, testInfo, language) {
     await api(page, 'POST', 'auth/login/', { username, password });
     await api(page, 'PATCH', 'auth/profile/', { preferred_language: language });
     await page.evaluate(lang => window.localStorage.setItem('sm_lang', lang), language);
+    // The install banner is only offered to someone who used the app on 3 different days.
+    await page.evaluate(() => window.localStorage.setItem('sm_visit_days', JSON.stringify(['2026-01-01', '2026-01-02', '2026-01-03'])));
 }
 
 const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;

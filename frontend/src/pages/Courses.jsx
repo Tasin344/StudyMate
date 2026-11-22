@@ -9,10 +9,10 @@ import { ShortAnswerField, ShortAnswerResult, TYPE_LABEL, TrueFalseChoice, isAns
 import { PracticeMistakesButton } from '../learning/practice';
 import { ShareModal } from '../learning/sharing';
 import { QuizInsight } from '../learner/insight';
-import { vivaLink } from '../viva/links';
 import { t, tEnum } from '../lib/i18n';
 import { DiagnosticCard } from '../learner/Diagnostic';
 import { ClassBadge, ClassShareModal, JoinClassModal, MemberBar } from '../courses/ClassMode';
+import { CourseTools } from '../courses/CourseTools';
 
 // ─── Courses ───────────────────────────────────────────────────────────────────
 /** New course, or (``course`` given) edit its details and delete it - the owner's only. */
@@ -94,16 +94,24 @@ export function CourseCreateModal({ onClose, onCreated, course = null, onSaved, 
 export function DocumentRow({ d, showCourse, onRemove, index = 0 }) {
     const icon = { pdf: 'bi-file-earmark-pdf', docx: 'bi-file-earmark-word', pptx: 'bi-file-earmark-slides', txt: 'bi-file-earmark-text', md: 'bi-markdown' }[d.file_type] || 'bi-file-earmark';
     const meta = [showCourse && d.course_code, d.page_count ? t('courses.countPages', { count: d.page_count }) : null, d.file_type_display || String(d.file_type || '').toUpperCase(), fmtDate(d.created_at)].filter(Boolean).join(' · ');
+    // Phones: title and summary get the full width, the actions a row of their own underneath.
     return (
-        <div style={{ '--i': index }} className="glass rounded-2xl p-4 flex items-start gap-4 group">
-            <span className="w-11 h-11 shrink-0 rounded-xl bg-accent/10 text-accent flex items-center justify-center"><i className={`bi ${icon} text-lg`} /></span>
-            <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap"><h3 className="font-medium truncate max-w-full">{d.title}</h3><DocStatus status={d.status} /></div>
+        <div style={{ '--i': index }} className="glass rounded-2xl p-4 grid grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[auto_minmax(0,1fr)_auto] gap-x-4 gap-y-2 items-start group" data-testid="document-row">
+            <span className="w-11 h-11 shrink-0 rounded-xl bg-accent/10 text-accent flex items-center justify-center sm:row-span-2"><i className={`bi ${icon} text-lg`} aria-hidden="true" /></span>
+            <div className="min-w-0 self-center sm:self-start">
+                <div className="flex items-center gap-x-2 gap-y-1 flex-wrap">
+                    <h3 className="font-medium line-clamp-2 break-words min-w-0">{d.status === 'ready' ? <a href={`#/read/${d.id}`} className="hover:text-accent transition">{d.title}</a> : d.title}</h3>
+                    <DocStatus status={d.status} />
+                </div>
                 <p className="text-xs text-ink-muted mt-0.5">{meta}</p>
-                {d.summary && <p className="text-sm text-ink-muted mt-2 line-clamp-2">{d.summary}</p>}
-                {d.status === 'failed' && d.status_message && <p className="text-xs text-rose mt-2">{d.status_message}</p>}
             </div>
-            <div className="flex items-center gap-1 shrink-0">
+            {(d.summary || (d.status === 'failed' && d.status_message)) && (
+                <div className="col-span-2 sm:col-span-1 sm:col-start-2 min-w-0">
+                    {d.summary && <p className="text-sm text-ink-muted line-clamp-3 sm:line-clamp-2">{d.summary}</p>}
+                    {d.status === 'failed' && d.status_message && <p className="text-xs text-rose mt-1">{d.status_message}</p>}
+                </div>
+            )}
+            <div className="col-span-2 sm:col-span-1 sm:col-start-3 sm:row-start-1 flex items-center justify-end gap-1 shrink-0 -mb-1 sm:mb-0">
                 {d.status === 'ready' && <a href={`#/read/${d.id}`} className={btn('subtle', 'sm')}><i className="bi bi-book" />{t('common.read')}</a>}
                 {d.status === 'ready' && <a href={`/api/documents/${d.id}/download/`} aria-label={t('courses.downloadTitle', { title: d.title })} title={t('common.download')} className={ICON_BTN}><i className="bi bi-download" /></a>}
                 {onRemove && d.is_mine !== false && <button onClick={() => onRemove(d)} aria-label={t('courses.removeTitle', { title: d.title })} className={ICON_BTN_DANGER}><i className="bi bi-trash3" /></button>}
@@ -285,6 +293,7 @@ export function QuizRunner({ quizId, onExit, exitLabel = t('courses.back') }) {
 
 export function CourseDetailPage({ courseId }) {
     const isWide = useMediaQuery('(min-width: 1024px)');
+    const isSmUp = useMediaQuery('(min-width: 640px)');
     const [course, setCourse] = useState(null);
     const [docs, setDocs] = useState([]);
     const [quizzes, setQuizzes] = useState([]);
@@ -366,25 +375,25 @@ export function CourseDetailPage({ courseId }) {
         <div className="space-y-6">
             <div>
                 <a href="#/courses" className="text-sm text-ink-muted hover:text-ink transition inline-flex items-center gap-2 mb-4"><i className="bi bi-arrow-left" />{t('common.courses')}</a>
-                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
                         <p className={EYEBROW}>{course.code} <ClassBadge course={course} className="ml-2 align-middle normal-case tracking-normal font-sans" /></p>
                         <h1 className={H1}>{course.title}</h1>
-                        {meta && <p className="text-ink-muted mt-2">{meta}</p>}
+                        {meta && <p className="text-ink-muted mt-2 max-w-3xl">{meta}</p>}
                     </div>
-                    <div className="flex flex-wrap gap-2 shrink-0">
-                        {isOwner && <MenuButton label={t('courses.addMaterial')} icon="bi-plus-lg" items={addItems} />}
-                        {isOwner && <button type="button" onClick={() => setEditOpen(true)} className={btn('ghost')} aria-label={t('courses.editCourse')} title={t('courses.editCourse')} data-testid="course-edit"><i className="bi bi-pencil" aria-hidden="true" /></button>}
-                        {isOwner && <button type="button" onClick={() => setClassOpen(true)} className={btn('ghost')} data-testid="course-class"><i className="bi bi-people" aria-hidden="true" />{course.join_code ? t('classes.manage') : t('classes.shareShort')}</button>}
-                        <a href={`#/forecast/${courseId}`} className={btn('ghost')}><i className="bi bi-graph-up-arrow" aria-hidden="true" />{t('forecast.openForecast')}</a>
-                        <a href={vivaLink(courseId)} className={btn('ghost')} data-testid="course-viva"><i className="bi bi-mic" aria-hidden="true" />{t('viva.openViva')}</a>
-                        <a href={`#/watch/${courseId}`} className={btn('ghost')} data-testid="course-watch"><i className="bi bi-play-btn" aria-hidden="true" />{t('watch.open')}</a>
-                        <button onClick={generateQuiz} disabled={generating} className={btn('ai')}>
-                            {generating ? <><span className="spinner" aria-hidden="true" />{t('courses.generating')}</> : <><i className="bi bi-stars" />{t('courses.generateQuiz')}</>}
-                        </button>
-                    </div>
+                    {isOwner && (
+                        <div className="flex items-center gap-2 shrink-0 pt-1">
+                            <MenuButton label={t('courses.addMaterial')} icon="bi-plus-lg" items={addItems} kind="primary" iconOnly={!isSmUp} />
+                            <MenuButton label={t('courses.options')} icon="bi-three-dots" iconOnly testId="course-more" items={[
+                                { label: t('courses.editCourse'), icon: 'bi-pencil', onSelect: () => setEditOpen(true), testId: 'course-edit' },
+                                { label: course.join_code ? t('classes.manage') : t('classes.shareShort'), icon: 'bi-people', onSelect: () => setClassOpen(true), testId: 'course-class' },
+                            ]} />
+                        </div>
+                    )}
                 </div>
             </div>
+
+            <CourseTools courseId={courseId} onQuiz={generateQuiz} generating={generating} />
 
             {!isOwner && <MemberBar course={course} onLeft={() => { window.location.hash = '#/courses'; }} />}
             <DiagnosticCard courseId={courseId} onOpen={setActiveQuizId} refreshKey={quizReturns} />

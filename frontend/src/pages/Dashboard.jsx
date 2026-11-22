@@ -62,8 +62,9 @@ export function DashboardPage({ user }) {
             <StudyInvite />
             <FocusCard />
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <section className="lg:col-span-2 glass rounded-3xl p-5 md:p-6" aria-labelledby="today-h">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+                <div className="lg:col-span-2 space-y-6 min-w-0">
+                <section className="glass rounded-3xl p-5 md:p-6" aria-labelledby="today-h">
                     <div className="flex items-center justify-between mb-4">
                         <h2 id="today-h" className="font-display text-xl font-semibold">{t('common.today')}</h2>
                         <a href="#/planner" className="text-sm text-ink-muted hover:text-ink">{t('common.planner')} <i className="bi bi-arrow-right" /></a>
@@ -103,6 +104,21 @@ export function DashboardPage({ user }) {
                         )}
                     </ul>
                 </section>
+                <section aria-labelledby="continue-h">
+                    <div className="flex items-center justify-between mb-3">
+                        <h2 id="continue-h" className="font-display text-xl font-semibold">{t('dashboard.continueLearning')}</h2>
+                        <a href="#/courses" className="text-sm text-ink-muted hover:text-ink">{t('common.allCourses')} <i className="bi bi-arrow-right" /></a>
+                    </div>
+                    {recent.length === 0 ? (
+                        <EmptyState icon="bi-journal-bookmark" title={t('common.noCoursesYet')} desc={t('dashboard.createACourseUploadYour')}
+                                    action={<a href="#/courses" className={btn('primary')}><i className="bi bi-plus-lg" />{t('common.createACourse')}</a>} />
+                    ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 stagger">
+                            {recent.map((c, i) => <CourseCard key={c.id} c={c} index={i} />)}
+                        </div>
+                    )}
+                </section>
+                </div>
 
                 <aside className="glass rounded-3xl p-5 md:p-6 flex flex-col gap-5" aria-labelledby="progress-h">
                     <h2 id="progress-h" className="font-display text-xl font-semibold">{t('dashboard.yourProgress')}</h2>
@@ -142,28 +158,7 @@ export function DashboardPage({ user }) {
                 </aside>
             </div>
 
-            <section aria-labelledby="continue-h">
-                <div className="flex items-center justify-between mb-3">
-                    <h2 id="continue-h" className="font-display text-xl font-semibold">{t('dashboard.continueLearning')}</h2>
-                    <a href="#/courses" className="text-sm text-ink-muted hover:text-ink">{t('common.allCourses')} <i className="bi bi-arrow-right" /></a>
-                </div>
-                {recent.length === 0 ? (
-                    <EmptyState icon="bi-journal-bookmark" title={t('common.noCoursesYet')} desc={t('dashboard.createACourseUploadYour')}
-                                action={<a href="#/courses" className={btn('primary')}><i className="bi bi-plus-lg" />{t('common.createACourse')}</a>} />
-                ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 stagger">
-                        {recent.map((c, i) => <CourseCard key={c.id} c={c} index={i} />)}
-                    </div>
-                )}
-            </section>
 
-            <nav aria-label={t('dashboard.shortcuts')} className="flex flex-wrap gap-2">
-                {[['#/documents/clip', 'bi-scissors', t('common.clipAWebPage')], ['#/notes/new', 'bi-journal-plus', t('common.newNote')], ['#/review', 'bi-layers', t('common.flashcards')], ['#/knowledge-map', 'bi-diagram-3', t('common.knowledgeMap')]].map(([href, icon, label]) => (
-                    <a key={href} href={href} className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/5 border border-white/5 text-sm text-ink-muted hover:text-ink hover:border-accent/30 transition">
-                        <i className={`bi ${icon} text-accent`} />{label}
-                    </a>
-                ))}
-            </nav>
         </div>
     );
 }

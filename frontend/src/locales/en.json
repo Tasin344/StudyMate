@@ -353,7 +353,8 @@
     "signOut": "Sign out",
     "lightMode": "Light mode",
     "darkMode": "Dark mode",
-    "home": "Home"
+    "home": "Home",
+    "installApp": "Install the app"
   },
   "ui": {
     "installStudymateForOneTap": "Install StudyMate for one-tap access",
@@ -886,7 +887,13 @@
       "one": "{count} classmate loses access, and their work on it is deleted too.",
       "other": "{count} classmates lose access, and their work on it is deleted too."
     },
-    "deleted": "{code} deleted."
+    "deleted": "{code} deleted.",
+    "toolsLabel": "Study this course",
+    "options": "Course options",
+    "toolHint": {
+      "quiz": "Five questions from your material",
+      "mark": "Photo or typed, marked out of its marks"
+    }
   },
   "dashboard": {
     "goodNight": "Good night",
@@ -914,7 +921,6 @@
     "masteryByCourse": "Mastery by course",
     "continueLearning": "Continue learning",
     "createACourseUploadYour": "Create a course, upload your material, and the tutor and quizzes come with it.",
-    "shortcuts": "Shortcuts",
     "documentsLower": "documents",
     "questionsLower": "questions",
     "dueThisWeek": {
@@ -1415,7 +1421,6 @@
     "evidenceOn": "{title} · p. {page}",
     "openEvidence": "{verdict}: {sentence} Open the evidence in {title}, page {page}",
     "verdictOnly": "{verdict}: {sentence}",
-    "checkedBy": "Checked by {model}",
     "checkedOffline": "Checked offline by word matching",
     "checkFailed": "This answer could not be checked.",
     "strictMode": "Strict mode",
@@ -1437,8 +1442,6 @@
     "evidenceHighlighted": "Evidence for your tutor's answer",
     "evidenceNotLocated": "The exact sentence could not be found on this page; it is quoted above.",
     "clearHighlight": "Clear the highlight",
-    "modelBadge": "{label}",
-    "modelBadgeTitle": "The AI model that writes the tutor's answers",
     "offlineBadge": "Offline mode",
     "offlineBadgeTitle": "No AI model is reachable right now, so the tutor quotes matching passages from your material.",
     "staffGrounding": "Tutor grounding (7 days)",
@@ -1454,7 +1457,8 @@
       "no_material": "No material was found for this question",
       "cross_language": "Could not compare the languages offline",
       "not_checked": "Not checked: the answer has too many sentences"
-    }
+    },
+    "checkedAI": "Each sentence checked against your material"
   },
   "learner": {
     "band": {
@@ -1617,6 +1621,18 @@
       },
       "startQuiz": "Start the quiz",
       "preparing": "Preparing your session… if new questions are needed, generating them can take a minute."
+    },
+    "overview": {
+      "title": "Where you stand",
+      "count": {
+        "one": "{count} concept in this course",
+        "other": "{count} concepts in this course"
+      },
+      "startWith": "Start with these",
+      "builtOn": {
+        "one": "{count} concept builds on it",
+        "other": "{count} concepts build on it"
+      }
     }
   },
   "bilingual": {
@@ -1700,7 +1716,6 @@
     "masteryAria": "Mastery changed from {before} to {after}",
     "masteryUnchanged": "Mastery unchanged - nothing could be scored.",
     "tutorComment": "Tutor’s comment",
-    "checkedBy": "Checked by {model}",
     "checkedOffline": "Checked offline by word matching",
     "yourSentences": "Your explanation, sentence by sentence",
     "verdict": {
@@ -1739,7 +1754,8 @@
     "historyEmpty": "No attempts yet. Your explanations will show up here.",
     "historyAria": "Scores of your last {count} attempts: from {from} to {to}",
     "viewAttempt": "View",
-    "viewAttemptAria": "View attempt from {date}"
+    "viewAttemptAria": "View attempt from {date}",
+    "checkedAI": "Checked against your material"
   },
   "forecast": {
     "nav": "Exam forecast",
@@ -1796,7 +1812,8 @@
       "desc": "StudyMate splits each paper into questions with their marks, finds the concepts of your own material that each question asks about, and ranks them by how many marks you are likely to lose.",
       "step1": "Upload past papers of this course: the more years, the better the forecast.",
       "step2": "Give each one its year and exam, for example 2023 Final.",
-      "step3": "Practise the concepts at the top of the list first."
+      "step3": "Practise the concepts at the top of the list first.",
+      "example": "What it looks like once a course has past papers (an example)"
     },
     "ranking": {
       "title": "Likely to cost you marks",
@@ -1847,7 +1864,8 @@
       },
       "onMap": "See it on the concept map",
       "teach": "Explain it back",
-      "practise": "Practise this"
+      "practise": "Practise this",
+      "atRiskShort": "marks at risk"
     },
     "unlinked": {
       "title": "Not in your material",
@@ -1864,6 +1882,12 @@
         "one": "Practice set ready: {count} past question, marked against your material.",
         "other": "Practice set ready: {count} past questions, marked against your material."
       }
+    },
+    "legend": "Risk levels",
+    "legendItem": "{label} · {count}",
+    "list": {
+      "showAll": "Show all {count} topics",
+      "showTop": "Show only the top {count}"
     }
   },
   "research": {
@@ -2498,5 +2522,94 @@
     "left": "You left {code}.",
     "noMaterialMember": "{owner} has not added material yet. It appears here when they do.",
     "sharedByOnly": "Shared by {owner}. Your progress is private."
+  },
+  "landing": {
+    "skip": "Skip to content",
+    "navLabel": "Account",
+    "footerLabel": "About StudyMate",
+    "eyebrow": "For university courses · English and বাংলা",
+    "title": "Know what will cost you marks. Fix it before the exam.",
+    "lead": "StudyMate reads your own lecture slides and past papers. It ranks the topics most likely to cost you marks, finds the weak idea underneath, and checks every sentence its tutor tells you against your material.",
+    "cta": "Create an account",
+    "haveAccount": "I have an account",
+    "points": {
+      "p1": "Answers cite your own pages",
+      "p2": "Ask in English, Bangla or Banglish",
+      "p3": "Keeps working when the AI is offline"
+    },
+    "example": {
+      "papers": "4 past papers · 2021–2024",
+      "atRisk": "of 60 marks at risk",
+      "causeEyebrow": "Why you are getting this wrong",
+      "cause": "Fix Light-dependent reactions first",
+      "grounded": "Tutor answer: 7 of 7 sentences found in your material",
+      "caption": "Example from the BIO 101 demo course"
+    },
+    "features": {
+      "eyebrow": "What it does differently",
+      "title": "Not another chatbot over your notes.",
+      "risk": {
+        "title": "Marks at risk, for you",
+        "body": "Past papers show what the exam asks; your answers show what you know. The forecast multiplies the two, so two classmates get different lists."
+      },
+      "cause": {
+        "title": "Why you get it wrong",
+        "body": "A map of your course's concepts finds the weak prerequisite behind the questions you miss, then gives you a 5-minute repair."
+      },
+      "check": {
+        "title": "A tutor that checks itself",
+        "body": "Every sentence of an answer is marked supported, partly supported or not in your material, with the page it came from."
+      },
+      "bangla": {
+        "title": "Bangla and Banglish",
+        "body": "Ask “photosynthesis e chlorophyll er kaj ki?” and it searches your English slides, then answers in your language."
+      },
+      "mark": {
+        "title": "Your answer, marked",
+        "body": "Photograph a handwritten answer to a past-paper question. It is marked out of that question's marks, quoting what you wrote."
+      },
+      "offline": {
+        "title": "Works without the AI",
+        "body": "Search, quizzes, flashcards and plain answers from your pages keep working when the AI service is down."
+      }
+    },
+    "steps": {
+      "title": "How it works",
+      "one": {
+        "title": "Add your material",
+        "body": "Upload slides, notes or a lecture video's transcript, and the past papers of the course."
+      },
+      "two": {
+        "title": "Take the starting check",
+        "body": "One question on each main topic, about two minutes. Your map and forecast start from your answers."
+      },
+      "three": {
+        "title": "Study what costs marks",
+        "body": "Repair weak ideas, practise the likely questions, rehearse a viva and get written answers marked."
+      }
+    },
+    "proof": {
+      "title": "Measured, not promised",
+      "lead": "Each feature is tested against labelled answers. The numbers below come from the project's evaluation report.",
+      "check": {
+        "value": "0.96",
+        "label": "F1 for catching tutor sentences that your material does not back (182 labelled sentences)"
+      },
+      "forecast": {
+        "value": "0.73",
+        "label": "NDCG@5 for predicting the newest paper's topics from older papers (counting past questions: 0.66)"
+      },
+      "bangla": {
+        "value": "0.51 → 0.86",
+        "label": "How well Bangla and Banglish questions find the right English slide (MRR, 52 questions)"
+      },
+      "note": "Measured on small test sets written for this project. A pilot study with students comes next."
+    },
+    "classes": {
+      "title": "One upload for the whole class",
+      "body": "Share a course with a code. Classmates study the same slides and past papers, while everyone's quizzes, chats and progress stay private."
+    },
+    "privacy": "Privacy",
+    "terms": "Terms"
   }
 }

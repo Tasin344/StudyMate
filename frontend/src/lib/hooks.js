@@ -35,7 +35,7 @@ export function useAuth() {
     };
     const logout = async () => {
         try { await API.post('/auth/logout/'); }
-        finally { API.clearToken(); setUser(null); }
+        finally { API.clearToken(); setUser(null); window.location.hash = '#/login'; }
     };
     const register = async (data) => {
         const res = await API.post('/auth/register/', data);
@@ -58,6 +58,32 @@ export function useHashRoute() {
 
 // ─── PWA Install ───────────────────────────────────────────────────────────────
 export let deferredInstallPrompt = null;
+
+// Offer installing only to someone who keeps coming back (used on 3 different days), and
+// after "Dismiss" not again for 30 days. The account menu keeps an "Install app" entry.
+const VISIT_DAYS = 'sm_visit_days';
+const INSTALL_DISMISSED = 'sm_install_dismissed';
+const NUDGE_AFTER_DAYS = 3;
+const QUIET_MS = 30 * 24 * 60 * 60 * 1000;
+
+function readJSON(key, fallback) {
+    try { return JSON.parse(window.localStorage.getItem(key)) || fallback; } catch { return fallback; }
+}
+
+/** Records today as a day the app was used; true when the install banner may show. */
+export function installNudgeDue() {
+    try {
+        const today = new Date().toISOString().slice(0, 10);
+        const days = readJSON(VISIT_DAYS, []);
+        if (!days.includes(today)) { days.push(today); window.localStorage.setItem(VISIT_DAYS, JSON.stringify(days.slice(-10))); }
+        const dismissed = Number(window.localStorage.getItem(INSTALL_DISMISSED)) || 0;
+        return days.length >= NUDGE_AFTER_DAYS && Date.now() - dismissed > QUIET_MS;
+    } catch { return false; }
+}
+
+export function rememberInstallDismissed() {
+    try { window.localStorage.setItem(INSTALL_DISMISSED, String(Date.now())); } catch { /* private mode */ }
+}
 
 export function usePWAInstall() {
     const [installable, setInstallable] = useState(() => !!window.__deferredInstallPrompt);

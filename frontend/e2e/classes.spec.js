@@ -49,6 +49,7 @@ test.describe('class mode', () => {
             const course = await api(owner, 'POST', 'courses/', { code, title: unique('Biology', testInfo) });
             await uploadText(owner, course.id, 'Photosynthesis notes', NOTES);
             await openApp(owner, `#/courses/${course.id}`);
+            await owner.getByTestId('course-more').click();
             await owner.getByTestId('course-class').click();
             const share = owner.getByRole('dialog');
             await expect(share).toContainText('Only you can add or remove material.');
@@ -76,6 +77,7 @@ test.describe('class mode', () => {
             await expect(mate.getByRole('button', { name: /Remove Photosynthesis notes/ })).toHaveCount(0);
             await expect(mate.getByRole('button', { name: 'Add material' })).toHaveCount(0);
             await expect(mate.getByTestId('course-class')).toHaveCount(0);
+            await expect(mate.getByTestId('course-more')).toHaveCount(0);  // no course options for a member
             expect(await axe(mate, '[data-testid="class-member-bar"]')).toEqual([]);
 
             // Their own quiz in the shared course stays theirs.
@@ -87,6 +89,7 @@ test.describe('class mode', () => {
             // -- the owner sees who joined (never their progress) -------------------------
             await owner.reload();
             await expect(owner.getByText('Shared · 1 classmate')).toBeVisible();
+            await owner.getByTestId('course-more').click();
             await owner.getByTestId('course-class').click();
             await expect(owner.getByRole('dialog')).toContainText('1 classmate joined');
             await expect(owner.getByRole('dialog')).toContainText('Rafi Mate');
@@ -100,6 +103,7 @@ test.describe('class mode', () => {
             expect(after.status()).toBe(404);
 
             // -- stopping sharing ends the code ------------------------------------------------
+            await owner.getByTestId('course-more').click();
             await owner.getByTestId('course-class').click();
             await owner.getByRole('dialog').getByRole('button', { name: 'Stop sharing' }).click();
             await owner.getByRole('alertdialog', { name: /Stop sharing this course/ }).getByRole('button', { name: 'Stop sharing' }).click();
@@ -133,6 +137,7 @@ test.describe('class mode', () => {
         }
 
         await openApp(page, `#/courses/${course.id}`);
+        await page.getByTestId('course-more').click();
         await page.getByTestId('course-edit').click();
         const form = page.getByRole('dialog', { name: `Edit ${code}` });
         await form.getByLabel('Title').fill('Organic chemistry');
@@ -142,6 +147,7 @@ test.describe('class mode', () => {
         await expect(page.getByRole('heading', { level: 1, name: 'Organic chemistry' })).toBeVisible();
         await expect(page.getByText('Dr. Rahman')).toBeVisible();
 
+        await page.getByTestId('course-more').click();
         await page.getByTestId('course-edit').click();
         await expect(page.getByRole('dialog')).toContainText('1 classmate loses access');
         await page.getByTestId('course-delete').click();

@@ -216,3 +216,13 @@ a[class~="hover:underline"] { text-decoration-line: underline; text-decoration-t
 .legal-prose a { color: #f97316; text-decoration-line: underline; text-underline-offset: 3px; }
 .light .legal-prose a { color: #a8380a; }
 
+
+/* Disabled solid buttons (primary, AI): a calm grey with readable text instead of a half-transparent
+   orange/violet that read as a broken, muddy brown on the dark canvas. A busy button (spinner) too. */
+button.btn-solid:disabled { background: rgba(255, 255, 255, 0.07); color: #a1a1aa; border-color: rgba(255, 255, 255, 0.06);
+    box-shadow: none; opacity: 1; }  /* element + class + state: beats Tailwind's disabled:opacity-50 */
+.light button.btn-solid:disabled { background: rgba(9, 9, 11, 0.06); color: #52525b; border-color: rgba(9, 9, 11, 0.06); }
+
+/* A neutral bar (amounts that are not good or bad, e.g. a topic's share of the marks). */
+.bar-neutral { background: rgba(250, 250, 250, 0.55); }
+.light .bar-neutral { background: rgba(24, 24, 27, 0.45); }
