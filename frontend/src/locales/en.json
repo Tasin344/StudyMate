@@ -354,7 +354,9 @@
     "lightMode": "Light mode",
     "darkMode": "Dark mode",
     "home": "Home",
-    "installApp": "Install the app"
+    "installApp": "Install the app",
+    "projector": "Projector mode",
+    "projectorHint": "High contrast and larger text for presenting in a lit room (Alt+Shift+P)"
   },
   "ui": {
     "installStudymateForOneTap": "Install StudyMate for one-tap access",
@@ -1813,7 +1815,7 @@
       "step1": "Upload past papers of this course: the more years, the better the forecast.",
       "step2": "Give each one its year and exam, for example 2023 Final.",
       "step3": "Practise the concepts at the top of the list first.",
-      "example": "What it looks like once a course has past papers (an example)"
+      "example": "What it looks like once a course has past papers: a demo student's real forecast"
     },
     "ranking": {
       "title": "Likely to cost you marks",
@@ -2538,12 +2540,19 @@
       "p3": "Keeps working when the AI is offline"
     },
     "example": {
-      "papers": "4 past papers · 2021–2024",
-      "atRisk": "of 60 marks at risk",
+      "papers": {
+        "one": "{count} past paper · {years}",
+        "other": "{count} past papers · {years}"
+      },
+      "atRisk": "of {total} marks at risk",
       "causeEyebrow": "Why you are getting this wrong",
-      "cause": "Fix Light-dependent reactions first",
-      "grounded": "Tutor answer: 7 of 7 sentences found in your material",
-      "caption": "Example from the BIO 101 demo course"
+      "cause": "Fix {name} first",
+      "caption": "Live example: the demo student's forecast for {code}",
+      "missed": {
+        "one": "Behind {count} missed question on {name}",
+        "other": "Behind {count} missed questions on {name}"
+      },
+      "topLabel": "The three topics most likely to cost marks"
     },
     "features": {
       "eyebrow": "What it does differently",

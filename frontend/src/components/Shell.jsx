@@ -4,6 +4,7 @@ import { LanguageMenuItems, LanguageToggle } from './LanguageSwitcher';
 import { DAILY, navFor, useNavFlags } from './navigation';
 import { Avatar, BTN_BASE, BTN_SIZES, Logo, btn } from './ui';
 import { install, useHashRoute } from '../lib/hooks';
+import { applyProjector, useProjector } from '../lib/projector';
 import { t } from '../lib/i18n';
 
 export const isActive = (route, path) => (path === '#/' ? (route === '#/' || route === '#' || route === '') : (route === path || route.startsWith(path + '/')));
@@ -17,14 +18,14 @@ export function Shell({ user, onLogout, children }) {
     const menuRef = useRef(null);
     const toolsRef = useRef(null);
 
+    const [projector, setProjectorMode] = useProjector();
     useEffect(() => {
-        document.documentElement.classList.toggle('dark', dark);
-        document.documentElement.classList.toggle('light', !dark);
         localStorage.setItem('sm_theme', dark ? 'dark' : 'light');
+        applyProjector(projector);  // sets light/dark (projector mode is always light)
         // Page colours come from styles.css (`body` / `.light body`), never inline styles.
         document.body.style.removeProperty('background');
         document.body.style.removeProperty('color');
-    }, [dark]);
+    }, [dark, projector]);
 
     // Close menus and start each page at the top.
     useEffect(() => { setMenuOpen(false); setMoreOpen(false); setToolsOpen(false); window.scrollTo(0, 0); }, [route]);
@@ -132,7 +133,7 @@ export function Shell({ user, onLogout, children }) {
                     </nav>
                     <div className="flex items-center gap-2">
                         {extensionHeaderItems.map((H, i) => <H key={i} user={user} />)}
-                        <button onClick={() => setDark(d => !d)} aria-label={dark ? t('shell.switchToLightTheme') : t('shell.switchToDarkTheme')}
+                        <button onClick={() => setDark(d => !d)} disabled={projector} aria-label={dark ? t('shell.switchToLightTheme') : t('shell.switchToDarkTheme')}
                                 className="w-9 h-9 rounded-lg flex items-center justify-center text-ink-muted hover:text-ink hover:bg-white/5 transition">
                             <i className={`bi ${dark ? 'bi-moon-stars' : 'bi-sun'}`} />
                         </button>
@@ -158,6 +159,11 @@ export function Shell({ user, onLogout, children }) {
                                         </button>
                                     )}
                                     <div className="border-t border-white/5 mt-1 pt-1"><LanguageMenuItems /></div>
+                                    <button type="button" role="menuitemcheckbox" aria-checked={projector} onClick={() => setProjectorMode(!projector)} data-testid="projector-toggle"
+                                            title={t('shell.projectorHint')} className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-ink-muted hover:text-ink hover:bg-white/5">
+                                        <i className="bi bi-easel" aria-hidden="true" /><span className="flex-1 text-left">{t('shell.projector')}</span>
+                                        <i className={`bi ${projector ? 'bi-toggle-on text-accent' : 'bi-toggle-off'} text-lg`} aria-hidden="true" />
+                                    </button>
                                     <button onClick={onLogout} role="menuitem" className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-rose hover:bg-rose/10">
                                         <i className="bi bi-box-arrow-right" />{t('shell.signOut')}
                                     </button>
@@ -216,8 +222,13 @@ export function Shell({ user, onLogout, children }) {
                             <span className="text-sm text-ink-muted"><i className="bi bi-translate mr-2" aria-hidden="true" />{t('language.title')}</span>
                             <LanguageToggle />
                         </div>
+                        <button type="button" role="switch" aria-checked={projector} onClick={() => setProjectorMode(!projector)}
+                                className={btn('subtle') + ' w-full mt-4 justify-between'}>
+                            <span className="inline-flex items-center gap-2"><i className="bi bi-easel" aria-hidden="true" />{t('shell.projector')}</span>
+                            <i className={`bi ${projector ? 'bi-toggle-on text-accent' : 'bi-toggle-off'} text-lg`} aria-hidden="true" />
+                        </button>
                         <div className="flex gap-3 mt-4">
-                            <button onClick={() => setDark(d => !d)} className={btn('subtle') + ' flex-1'}>
+                            <button onClick={() => setDark(d => !d)} disabled={projector} className={btn('subtle') + ' flex-1'}>
                                 <i className={`bi ${dark ? 'bi-sun' : 'bi-moon-stars'}`} />{dark ? t('shell.lightMode') : t('shell.darkMode')}
                             </button>
                             <button onClick={onLogout} className={BTN_BASE + ' ' + BTN_SIZES.md + ' flex-1 bg-rose/10 text-rose font-medium hover:bg-rose/15'}>

@@ -226,3 +226,45 @@ button.btn-solid:disabled { background: rgba(255, 255, 255, 0.07); color: #a1a1a
 /* A neutral bar (amounts that are not good or bad, e.g. a topic's share of the marks). */
 .bar-neutral { background: rgba(250, 250, 250, 0.55); }
 .light .bar-neutral { background: rgba(24, 24, 27, 0.45); }
+
+/* ── Projector mode (lib/projector.js) ─────────────────────────────────────────────────────────
+   Room light lifts a projected image's blacks: in a lit room (ambient ~15% of white) 60% of the
+   dark theme's text fell below 3:1, 6% of the light theme's. This mode is the light theme with the
+   darkest readable version of each colour (>= 3.5:1 projected for coloured text, 5.2:1 for body
+   text), solid surfaces instead of glass and glows, and 12.5% larger text. */
+html.projector { font-size: 112.5%; }
+html.projector body { background: #ffffff; color: #09090b; }
+html.projector .mesh-bg { display: none; }
+html.projector .glass, html.projector .menu-surface {
+    background: #ffffff; -webkit-backdrop-filter: none; backdrop-filter: none; border-color: #a1a1aa; box-shadow: none; }
+html.projector .text-ink { color: #09090b !important; }
+html.projector .text-ink-muted, html.projector .text-ink-subtle { color: #3f3f46 !important; }
+html.projector .text-accent { color: #9a3412 !important; }
+html.projector .text-violet { color: #5b21b6 !important; }
+html.projector .text-emerald { color: #065f46 !important; }
+html.projector .text-rose, html.projector .text-rose-soft { color: #9f1239 !important; }
+html.projector .text-amber-300, html.projector .fc-risk-medium { color: #92400e !important; }
+html.projector .fc-risk-high { color: #9f1239 !important; }
+html.projector .fc-risk-low { color: #065f46 !important; }
+html.projector .fc-rank { color: #9a3412; }
+/* Tinted backgrounds: the palest tint of each colour (keeps the meaning, costs no contrast). */
+html.projector [class*="bg-accent/"] { background-color: #fff7ed; }
+html.projector [class*="bg-violet/"] { background-color: #f5f3ff; }
+html.projector [class*="bg-emerald/"] { background-color: #ecfdf5; }
+html.projector [class*="bg-rose/"] { background-color: #fff1f2; }
+html.projector [class*="bg-amber-400/"] { background-color: #fffbeb; }
+html.projector [class*="border-white/"] { border-color: #d4d4d8; }
+/* Solid buttons: white on the deepest orange / violet (3.75:1 / 4.1:1 projected, was 2.35:1). */
+html.projector .btn-solid.bg-accent { background-color: #9a3412 !important; color: #ffffff !important; box-shadow: none; }
+html.projector .btn-solid[class*="bg-violet/"] { background-color: #5b21b6 !important; color: #ffffff !important; border-color: #5b21b6; box-shadow: none; }
+html.projector button.btn-solid:disabled { background-color: #e4e4e7 !important; color: #3f3f46 !important; border-color: #d4d4d8; }
+/* Chips with their own classes: citation numbers, risk badges, ranks, the tutor's verdict chips. */
+html.projector .cite-badge { background: #f5f3ff; color: #5b21b6; border: 1px solid #c4b5fd; }
+html.projector .fc-risk { background: #ffffff !important; }
+html.projector .fc-rank { background: #fff7ed; }
+html.projector .sc-chip { background: #ffffff !important; }
+/* Graphics (heat strip, legend dots) solid enough for 3:1 against white when projected. */
+html.projector .fc-heat { background: #e4e4e7; }
+html.projector .fc-heat-high { background: #be123c; }
+html.projector .fc-heat-medium { background: #b45309; }
+html.projector .fc-heat-low { background: #047857; }

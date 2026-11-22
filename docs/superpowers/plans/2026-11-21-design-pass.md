@@ -32,3 +32,45 @@ dense pages 6 -> 9; phone 7 -> 9; signed-out first impression 4 -> 9.
 
 Tests: `frontend/e2e/design.spec.js` (7 journeys x desktop/phone, axe on each), a11y gained the landing
 page; Django 1736 OK; Playwright full run 282 passed + the 3 failures above fixed (202 affected specs re-run green).
+
+## Follow-up: the three items that kept it below 10
+
+1. **The demo account had no past papers.** `seed_showcase --reset --username demo` gives the
+   demo account the seeded BIO 101 course (5 documents, 30 concepts, four past finals): forecast
+   29.2 of 60 marks at risk, root cause "Fix Light-dependent reactions first", same as `showcase`.
+   It keeps the account's password, name and other courses (documented in `docs/demo-script.md`).
+2. **Projector.** A dark page loses most of its contrast on a projector in a lit room, because
+   room light lifts the projected black. Model: displayed luminance = ambient + (1 - ambient) x Y,
+   applied to every visible text/background pair (computed styles) on the dashboard, course,
+   forecast and concept-map pages of the showcase student:
+
+   | ambient (share of white) | theme | average | text below 3:1 | below 3.5:1 | worst |
+   |---|---|---|---|---|---|
+   | 0 (monitor) | dark | 10.7:1 | 0.0% | 0.0% | 4.89:1 |
+   | 0 (monitor) | light | 10.5:1 | 0.0% | 0.0% | 4.63:1 |
+   | 0 (monitor) | projector | 12.9:1 | 0.0% | 0.0% | 6.88:1 |
+   | 0.05 (dim hall) | dark | 6.0:1 | 0.0% | 2.9% | 3.29:1 |
+   | 0.05 (dim hall) | light | 6.7:1 | 0.0% | 0.0% | 3.85:1 |
+   | 0.05 (dim hall) | projector | 7.7:1 | 0.0% | 0.0% | 5.25:1 |
+   | 0.15 (lit classroom) | dark | 3.3:1 | 60.5% | 63.0% | 2.16:1 |
+   | 0.15 (lit classroom) | light | 4.0:1 | 6.3% | 20.6% | 2.35:1 |
+   | 0.15 (lit classroom) | projector | 4.4:1 | 0.0% | 0.0% | 3.54:1 |
+
+   **Projector mode** (`lib/projector.js`, `html.projector` in `styles.css`): the light theme with
+   the darkest readable shade of each colour (orange #9a3412, violet #5b21b6, green #065f46, rose
+   #9f1239), white text on solid buttons, solid panels instead of glass, no glow, a solid heat
+   strip and 12.5% larger text. Switch: account menu, phone More sheet, Alt+Shift+P,
+   `?projector=1`/`0`. It is a model, not a measurement of a real projector: the check on the
+   actual projector stays on the demo checklist.
+3. **The landing example was drawn data.** `GET /api/public/landing-example/` (public, cached 10
+   minutes) returns the real forecast of `LANDING_EXAMPLE_USER` (a demo account; never staff):
+   its course with most past papers, the top 3 topics, marks at risk and the root cause, with no
+   name, username, email or id. The landing card and the empty forecast show it labelled "Live
+   example"; without a configured account the card shows the three ideas with no numbers.
+
+Tests: `apps/api/tests_landing.py` (not configured, no papers or staff -> 404; equals
+`build_forecast`; nothing personal; cached), `design.spec.js` (live card + fallback without
+numbers, projector switch, persistence, Alt+Shift+P, `?projector=`, axe in projector mode).
+Pitfall: in a single script, Chromium may return a stale computed root `font-size` after a class
+change (even `2rem` read back as 18px); poll across frames (`expect.poll`) instead.
+

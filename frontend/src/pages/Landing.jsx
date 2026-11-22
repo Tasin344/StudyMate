@@ -1,10 +1,10 @@
 // The public front page (#/ when signed out): what StudyMate is, what it does differently,
 // and the measured numbers behind it. The example card is drawn with the app's own styles
-// (not a screenshot) and labelled as an example.
-import React from 'react';
+// from the demo account's real forecast (GET /api/public/landing-example/), labelled as an example.
+import React, { useEffect, useState } from 'react';
 import { LanguageToggle } from '../components/LanguageSwitcher';
 import { Logo, btn } from '../components/ui';
-import { t } from '../lib/i18n';
+import { fmtNum, t } from '../lib/i18n';
 
 const FEATURES = [
     { key: 'risk', icon: 'bi-graph-up-arrow', tone: 'accent' },
@@ -16,52 +16,110 @@ const FEATURES = [
 ];
 const TONE = { accent: 'bg-accent/10 text-accent', violet: 'bg-violet/15 text-violet', emerald: 'bg-emerald/10 text-emerald' };
 
-const EXAMPLE_ROWS = [
-    { name: 'Light-dependent reactions', risk: 'high', marks: '4.3', share: 86, mastery: 32 },
-    { name: 'Calvin cycle', risk: 'medium', marks: '3.2', share: 100, mastery: 56 },
-    { name: 'Photolysis', risk: 'medium', marks: '2.6', share: 48, mastery: 25 },
-];
-const RISK_CLS = { high: 'bg-rose/15 text-rose-soft', medium: 'bg-amber-400/15 text-amber-300' };
+const RISK_CLS = { high: 'bg-rose/15 text-rose-soft', medium: 'bg-amber-400/15 text-amber-300', low: 'bg-emerald/15 text-emerald' };
+const MASTERY_BAR = (p) => (p >= 0.8 ? 'bg-emerald' : p >= 0.4 ? 'bg-accent' : 'bg-rose');
 
-export function ExampleCard({ caption = t('landing.example.caption') }) {
+// The live example (GET /api/public/landing-example/): fetched once per page load and shared by
+// the landing page and the empty forecast. null = loading, false = nothing configured.
+let examplePromise = null;
+function loadExample() {
+    if (!examplePromise) {
+        examplePromise = fetch('/api/public/landing-example/', { credentials: 'omit' })
+            .then(res => (res.ok ? res.json() : false)).catch(() => false);
+    }
+    return examplePromise;
+}
+function useExample() {
+    const [data, setData] = useState(null);
+    useEffect(() => { let alive = true; loadExample().then(d => { if (alive) setData(d); }); return () => { alive = false; }; }, []);
+    return data;
+}
+
+const yearsLabel = (years) => (years.length === 2 && years[0] !== years[1]
+    ? `${fmtNum(years[0], { useGrouping: false })}–${fmtNum(years[1], { useGrouping: false })}`
+    : years.length ? fmtNum(years[0], { useGrouping: false }) : '');
+
+function ExampleFrame({ children, caption }) {
     return (
-        <figure className="relative">
+        <figure className="relative" data-testid="landing-example">
             <div className="absolute -inset-6 rounded-[2.5rem] bg-gradient-to-br from-accent/20 via-transparent to-violet/25 blur-2xl" aria-hidden="true" />
-            <div className="relative glass rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4" aria-hidden="true">
-                <div className="flex items-center justify-between text-xs text-ink-muted">
-                    <span className="font-mono tracking-widest text-accent">BIO 101</span>
-                    <span>{t('landing.example.papers')}</span>
-                </div>
-                <p className="flex items-baseline gap-2 flex-wrap">
-                    <span className="font-display text-6xl font-semibold text-rose-soft leading-none">29.2</span>
-                    <span className="text-ink">{t('landing.example.atRisk')}</span>
-                </p>
-                <ul className="space-y-2.5">
-                    {EXAMPLE_ROWS.map((row, i) => (
-                        <li key={row.name} className="rounded-2xl bg-white/[0.04] border border-white/5 px-3.5 py-3 flex items-center gap-3">
-                            <span className="w-7 h-7 shrink-0 rounded-lg bg-accent/10 text-accent font-mono text-xs flex items-center justify-center">{i + 1}</span>
-                            <span className="min-w-0 flex-1">
-                                <span className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-sm font-semibold">{row.name}</span>
-                                    <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${RISK_CLS[row.risk]}`}>{t('forecast.risk.' + row.risk)}</span>
-                                </span>
-                                <span className="mt-1.5 grid grid-cols-2 gap-2">
-                                    <span className="h-1.5 rounded-full bg-white/5 overflow-hidden"><span className="block h-full rounded-full bar-neutral" style={{ width: `${row.share}%` }} /></span>
-                                    <span className="h-1.5 rounded-full bg-white/5 overflow-hidden"><span className={`block h-full rounded-full ${row.mastery < 40 ? 'bg-rose' : 'bg-accent'}`} style={{ width: `${row.mastery}%` }} /></span>
-                                </span>
+            <div className="relative glass rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 min-h-[22rem]">{children}</div>
+            {caption && <figcaption className="relative mt-3 text-center text-xs text-ink-muted">{caption}</figcaption>}
+        </figure>
+    );
+}
+
+/** Without a configured demo account: the three signature ideas, no numbers (nothing invented). */
+function FeaturePreview() {
+    const rows = [
+        { icon: 'bi-graph-up-arrow', tone: 'bg-rose/15 text-rose-soft', key: 'risk' },
+        { icon: 'bi-diagram-3', tone: 'bg-violet/15 text-violet', key: 'cause' },
+        { icon: 'bi-patch-check', tone: 'bg-emerald/15 text-emerald', key: 'check' },
+    ];
+    return (
+        <ExampleFrame>
+            <ul className="space-y-3">
+                {rows.map(r => (
+                    <li key={r.key} className="rounded-2xl bg-white/[0.04] border border-white/5 p-4 flex gap-3">
+                        <span className={`w-10 h-10 shrink-0 rounded-xl flex items-center justify-center ${r.tone}`}><i className={`bi ${r.icon} text-lg`} aria-hidden="true" /></span>
+                        <span><span className="block font-semibold">{t(`landing.features.${r.key}.title`)}</span>
+                            <span className="block text-sm text-ink-muted mt-0.5">{t(`landing.features.${r.key}.body`)}</span></span>
+                    </li>
+                ))}
+            </ul>
+        </ExampleFrame>
+    );
+}
+
+/** The demo course's real forecast, labelled as an example. */
+export function ExampleCard({ caption }) {
+    const data = useExample();
+    if (data === false) return caption ? null : <FeaturePreview />;
+    if (data === null) {
+        return <ExampleFrame><div className="space-y-3" aria-busy="true">{[0, 1, 2, 3].map(i => <div key={i} className="h-14 rounded-2xl bg-white/5 animate-pulse" />)}</div></ExampleFrame>;
+    }
+    const cause = data.cause;
+    return (
+        <ExampleFrame caption={caption || t('landing.example.caption', { code: data.course.code })}>
+            <div className="flex items-center justify-between text-xs text-ink-muted">
+                <span className="font-mono tracking-widest text-accent">{data.course.code}</span>
+                <span>{t('landing.example.papers', { count: data.papers, years: yearsLabel(data.years) })}</span>
+            </div>
+            <p className="flex items-baseline gap-2 flex-wrap" data-testid="landing-at-risk">
+                <span className="font-display text-6xl font-semibold text-rose-soft leading-none tabular-nums">{fmtNum(data.at_risk_marks)}</span>
+                <span className="text-ink">{t('landing.example.atRisk', { total: fmtNum(data.typical_total) })}</span>
+            </p>
+            <ol className="space-y-2.5" aria-label={t('landing.example.topLabel')}>
+                {data.concepts.map((row, i) => (
+                    <li key={row.name} className="rounded-2xl bg-white/[0.04] border border-white/5 px-3.5 py-3 flex items-center gap-3">
+                        <span className="w-7 h-7 shrink-0 rounded-lg bg-accent/10 text-accent font-mono text-xs flex items-center justify-center" aria-hidden="true">{fmtNum(i + 1)}</span>
+                        <span className="min-w-0 flex-1">
+                            <span className="flex items-center gap-2 flex-wrap">
+                                <span className="text-sm font-semibold">{row.name}</span>
+                                <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${RISK_CLS[row.band] || RISK_CLS.low}`}>{t('forecast.risk.' + (RISK_CLS[row.band] ? row.band : 'low'))}</span>
                             </span>
-                            <span className="font-display text-xl font-semibold">{row.marks}</span>
-                        </li>
-                    ))}
-                </ul>
+                            <span className="mt-1.5 grid grid-cols-2 gap-2" aria-hidden="true">
+                                <span className="h-1.5 rounded-full bg-white/5 overflow-hidden"><span className="block h-full rounded-full bar-neutral" style={{ width: `${Math.round(row.share * 100)}%` }} /></span>
+                                <span className="h-1.5 rounded-full bg-white/5 overflow-hidden"><span className={`block h-full rounded-full ${MASTERY_BAR(row.mastery)}`} style={{ width: `${Math.round(row.mastery * 100)}%` }} /></span>
+                            </span>
+                        </span>
+                        <span className="text-right leading-tight">
+                            <span className="block font-display text-xl font-semibold tabular-nums">{fmtNum(row.risk_marks)}</span>
+                            <span className="sr-only">{t('forecast.row.atRiskShort')}</span>
+                        </span>
+                    </li>
+                ))}
+            </ol>
+            {cause && (
                 <div className="rounded-2xl border border-violet/25 bg-violet/10 px-4 py-3">
                     <p className="text-[11px] font-mono uppercase tracking-widest text-violet">{t('landing.example.causeEyebrow')}</p>
-                    <p className="font-display text-lg font-semibold mt-1">{t('landing.example.cause')}</p>
-                    <p className="text-xs text-ink-muted mt-1 flex items-center gap-1.5"><i className="bi bi-patch-check-fill text-emerald" />{t('landing.example.grounded')}</p>
+                    <p className="font-display text-lg font-semibold mt-1">{t('landing.example.cause', { name: cause.name })}</p>
+                    {cause.dependent && cause.dependent.missed > 0 && (
+                        <p className="text-xs text-ink-muted mt-1">{t('landing.example.missed', { count: cause.dependent.missed, name: cause.dependent.name })}</p>
+                    )}
                 </div>
-            </div>
-            <figcaption className="relative mt-3 text-center text-xs text-ink-muted">{caption}</figcaption>
-        </figure>
+            )}
+        </ExampleFrame>
     );
 }
 

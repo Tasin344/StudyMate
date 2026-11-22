@@ -3,7 +3,7 @@
 // list, the concept map fitting its frame (list first on phones), calm disabled buttons, no
 // model names for students, and the install banner only for returning visitors.
 import AxeBuilder from '@axe-core/playwright';
-import { STATE, api, expect, isMobile, showcaseCourse, test } from './fixtures.js';
+import { STATE, api, expect, isMobile, openMoreSheet, showcaseCourse, test } from './fixtures.js';
 
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 async function serious(page, selector) {
@@ -34,6 +34,27 @@ test.describe('landing page (signed out)', () => {
         await page.goto('/#/courses');
         await page.reload();
         await expect(page.getByRole('heading', { level: 1, name: 'Welcome back' })).toBeVisible();
+    });
+
+    test('the example card is the demo student\'s live forecast, labelled; without one it shows no numbers', async ({ page }) => {
+        // The e2e server sets LANDING_EXAMPLE_USER=e2e_showcase: the card is its real BIO 101 forecast.
+        const live = await (await page.request.get('/api/public/landing-example/')).json();
+        expect(live.course.code).toBe('BIO 101');
+        expect(Object.keys(live)).not.toContain('username');
+        await page.goto('/#/');
+        const card = page.getByTestId('landing-example');
+        await expect(card.getByTestId('landing-at-risk')).toContainText(String(live.at_risk_marks));
+        await expect(card.getByTestId('landing-at-risk')).toContainText(`of ${live.typical_total} marks at risk`);
+        await expect(card.getByRole('list', { name: 'The three topics most likely to cost marks' }).getByRole('listitem')).toHaveCount(live.concepts.length);
+        await expect(card.getByRole('listitem').first()).toContainText(live.concepts[0].name);
+        await expect(card).toContainText('Live example: the demo student\'s forecast for BIO 101');
+        if (live.cause) await expect(card).toContainText(`Fix ${live.cause.name} first`);
+
+        await page.route('**/api/public/landing-example/', route => route.fulfill({ status: 404, json: {} }));
+        await page.reload();
+        await expect(card.getByText('Marks at risk, for you')).toBeVisible();
+        await expect(card.getByTestId('landing-at-risk')).toHaveCount(0);
+        expect(await serious(page, '[data-testid="landing-example"]')).toEqual([]);
     });
 
     test('the landing page in Bangla', async ({ page }) => {
@@ -160,5 +181,49 @@ test.describe('design of the signed-in pages', () => {
         const style = await upload.evaluate(el => { const cs = getComputedStyle(el); return { bg: cs.backgroundColor, opacity: cs.opacity }; });
         expect(style.opacity).toBe('1');
         expect(style.bg).not.toMatch(/249,\s*115,\s*22/);  // not the orange (#f97316) at any alpha
+    });
+});
+
+test.describe('projector mode', () => {
+    test.use({ storageState: STATE.showcase });
+
+    test('a switch turns on high contrast and larger text, it lasts, and Alt+Shift+P turns it off', async ({ page }, testInfo) => {
+        await page.goto('/#/');
+        const { course } = await showcaseCourse(page);
+        await page.goto(`/#/forecast/${course.id}`);
+        await expect(page.getByRole('heading', { level: 1, name: 'What will cost you marks' })).toBeVisible();
+        const html = page.locator('html');
+        await expect(html).not.toHaveClass(/projector/);
+        if (isMobile(testInfo)) {
+            const sheet = await openMoreSheet(page);
+            await sheet.getByRole('switch', { name: 'Projector mode' }).click();
+            await expect(sheet.getByRole('switch', { name: 'Projector mode' })).toHaveAttribute('aria-checked', 'true');
+            await page.keyboard.press('Escape');
+        } else {
+            await page.getByRole('button', { name: 'Account menu' }).click();
+            await page.getByRole('menuitemcheckbox', { name: 'Projector mode' }).click();
+        }
+        await expect(html).toHaveClass(/projector/);
+        await expect(html).toHaveClass(/light/);
+        await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe('18px');
+        // The primary button is white on the deepest orange (#9a3412), not dark text on bright orange.
+        const practise = page.getByRole('button', { name: 'Practise these' });
+        if (await practise.count()) {
+            expect(await practise.evaluate(el => getComputedStyle(el).backgroundColor)).not.toMatch(/249,\s*115,\s*22/);
+        }
+        expect(await serious(page)).toEqual([]);
+
+        await page.reload();
+        await expect(html).toHaveClass(/projector/);
+        await page.keyboard.press('Alt+Shift+P');
+        await expect(html).not.toHaveClass(/projector/);
+        await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe('16px');
+    });
+
+    test('?projector=1 in the address turns it on (for the presenting laptop)', async ({ page }) => {
+        await page.goto('/?projector=1#/');
+        await expect(page.locator('html')).toHaveClass(/projector/);
+        await page.goto('/?projector=0#/');
+        await expect(page.locator('html')).not.toHaveClass(/projector/);
     });
 });

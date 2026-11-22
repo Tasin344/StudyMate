@@ -15,14 +15,6 @@ const VERDICTS = {
 const REASONS = new Set(['covered', 'partly_covered', 'number_missing', 'number_mismatch', 'negation_mismatch',
     'opposite_term', 'not_found', 'no_material', 'cross_language', 'not_checked']);
 
-// "nvidia/nemotron-3-ultra-550b-a55b:free" -> "nemotron-3-ultra (free)" (as the server's display_name).
-export function shortModel(model) {
-    const name = String(model || '').trim();
-    const free = name.endsWith(':free') || name === 'openrouter/free';
-    const base = name.split(':')[0].split('/').pop().replace(/(-\d+(\.\d+)?b)(-a\d+(\.\d+)?b)?(?=$|-)/ig, '');
-    return free && base !== 'free' ? `${base} (free)` : base;
-}
-
 const plain = (text) => String(text || '').replace(/\*\*|`/g, '').replace(/^\s*\[Local fallback mode\]\s*/i, '').trim();
 
 function scoreTone(score) {

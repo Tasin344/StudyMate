@@ -94,7 +94,11 @@ test.describe('exam forecast without papers', () => {
             await page.goto(`/#/forecast/${course.id}`);
             const empty = page.getByTestId('forecast-empty');
             await expect(empty.getByRole('heading', { name: 'Upload past papers to see your forecast' })).toBeVisible();
-            await expect(empty.getByRole('listitem')).toHaveCount(3);
+            await expect(empty.getByRole('list').first().getByRole('listitem')).toHaveCount(3);  // the three steps
+            // Beside them: a demo student's real forecast (LANDING_EXAMPLE_USER on the e2e server), labelled.
+            const example = empty.getByTestId('landing-example');
+            await expect(example).toContainText("a demo student's real forecast");
+            await expect(example.getByTestId('landing-at-risk')).toContainText('marks at risk');
             await expect(page.getByRole('heading', { name: 'Past papers', exact: true })).toBeVisible();
             await expect(page.getByRole('button', { name: 'Upload paper' })).toBeDisabled();
             // The course page links here.

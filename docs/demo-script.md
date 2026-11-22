@@ -47,6 +47,18 @@ offline; each has an offline alternative.
    `5 documents, 30 concepts, 31 prerequisite edges, history created.`
    Without `SHOWCASE_PASSWORD` the account gets no usable password; give it one
    with `.venv/bin/python manage.py changepassword showcase` (later resets keep it).
+
+   The general **demo** account has the same BIO 101 course, so a demo from either
+   account shows the forecast, the root cause and the map (refresh it the same way;
+   it keeps the account's password and its other courses):
+
+   ```bash
+   .venv/bin/python manage.py seed_showcase --reset --username demo
+   ```
+
+   The public landing page's example card is this student's live forecast when
+   `.env` has `LANDING_EXAMPLE_USER=showcase` (10-minute cache; leave it empty in
+   production unless that account is a demo).
 3. **Bangla glossary cards (model, optional).** After the reset:
 
    ```bash
@@ -56,11 +68,18 @@ offline; each has an offline alternative.
 
    Without it a key-term hover shows the English definition and says
    "Bangla explanation not written yet: English definition shown."
-4. **Browser.** Sign in as `showcase`, English interface, dark theme, window
-   about 1440x900 (or zoom to 110%). Dismiss the "Install StudyMate" banner.
-   Open two tabs: **Dashboard** (`#/`) and **Tutor** (`#/chat`).
-5. **Provider check.** In the Tutor, the composer shows **"Offline mode"**
-   when the local provider answers; with a model it shows the model's name.
+4. **Browser.** Sign in as `showcase`, English interface, window about 1440x900
+   (or zoom to 110%). Open two tabs: **Dashboard** (`#/`) and **Tutor** (`#/chat`).
+   **On a projector, turn on Projector mode** (account menu -> Projector mode, the
+   More sheet on a phone, Alt+Shift+P, or open `/app/?projector=1#/`): the light
+   theme with the darkest readable colours, solid panels and 12.5% larger text.
+   Room light lifts a projector's blacks; modelled at 15% ambient light (a lit
+   classroom), 60% of the dark theme's text and 6% of the light theme's falls below
+   3:1, and none in projector mode (worst 3.5:1). Check it on the real projector
+   from the back row the day before; a dark room (lights off) suits either theme.
+5. **Provider check.** In the Tutor, an answer from the local provider carries an
+   **"Offline mode"** badge; with a model there is no badge (students never see
+   model names). `/health/` shows the provider (`"ai_provider": "gemini"`).
    Warm up with one question in a scratch chat (it checks the model answers,
    and the Bangla/Banglish translations of the questions below are cached the
    first time they are asked, so asking them once ahead makes them instant).

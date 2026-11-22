@@ -16,6 +16,7 @@ from . import (
     views_generation,
     views_notes,
     views_planner,
+    views_public,
     views_quizzes,
 )
 
@@ -39,6 +40,7 @@ router.register("search", views_dashboard.SearchViewSet, basename="search")
 urlpatterns = [
     # Class mode: join a shared course with its code
     path("classes/join/", views_courses.ClassJoinView.as_view(), name="class-join"),
+    path("public/landing-example/", views_public.LandingExampleView.as_view(), name="landing-example"),
     # Authentication
     path("auth/register/", views_auth.register_view, name="register"),
     path("auth/login/", views_auth.login_view, name="login"),

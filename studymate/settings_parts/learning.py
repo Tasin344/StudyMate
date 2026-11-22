@@ -73,6 +73,10 @@ def apply(ns: dict) -> None:
     ns["MARKING_MAX_PHOTO_MB"] = min(20, max(1, env_int("MARKING_MAX_PHOTO_MB", 8)))
     #: Class mode: members per shared course.
     ns["CLASS_MAX_MEMBERS"] = min(1000, max(2, env_int("CLASS_MAX_MEMBERS", 200)))
+    #: The public landing page's example card shows this demo account's real forecast ("" = none).
+    import os
+
+    ns["LANDING_EXAMPLE_USER"] = (os.environ.get("LANDING_EXAMPLE_USER") or "").strip()
     ns["MARKING_DEFAULT_MARKS"] = min(100, max(1, env_int("MARKING_DEFAULT_MARKS", 10)))
     #: Without a Celery broker, build concept maps in a background thread (inline in tests).
     ns["LEARNER_BUILD_IN_THREAD"] = not ns.get("CHROMA_IS_TEST_STORE", False)

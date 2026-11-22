@@ -4,6 +4,7 @@ import './styles.css';
 import { App, ErrorBoundary } from './App';
 import { initExtensions } from './extensions';
 import { initI18n } from './lib/i18n';
+import { initProjector } from './lib/projector';
 
 // Capture the install prompt before React mounts; the shell shows the banner.
 window.__deferredInstallPrompt = window.__deferredInstallPrompt || null;
@@ -17,6 +18,7 @@ try {
     document.documentElement.classList.toggle('light', light);
     document.documentElement.classList.toggle('dark', !light);
 } catch { /* storage blocked: keep the default dark theme */ }
+initProjector();  // after the theme: projector mode wins
 
 // A tab opened before a new release asks for code files the release replaced ("Failed to fetch
 // dynamically imported module"). Reload once to get the new release; never loop.
