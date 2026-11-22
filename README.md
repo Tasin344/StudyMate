@@ -78,7 +78,8 @@ the rows that need a model are pending in the evaluation chapter.
 | **AI tutor (RAG)** | Answers from the student's own material, in English or Bangla |
 | **Source citations** | Every answer cites the file and page/slide; clicking a citation shows the original passage |
 | **Refusal** | Below a similarity threshold the tutor reports *"not found in your material"* |
-| **Web fallback** | Optional web search, shown separately and clearly labelled as an external source |
+| **Web fallback** | Optional web search, shown separately and clearly labelled as an external source; never for a request about the student's own file |
+| **Solve a paper** | "Solve the questions of the attached PDF" / "প্রশ্নগুলোর সমাধান করো": the model reads the uploaded paper itself (layout, formulas, Bangla) and works each question out step by step in the paper's numbering, labelled as the AI's working; hint mode gives hints only |
 | **Answer styles** | Simple, detailed or exam-oriented |
 | **Summaries** | Section-by-section, simple or detailed |
 | **MCQ quizzes** | Timed, with answers and explanations, scored and stored |
@@ -564,7 +565,7 @@ the rolled-back test database and pile up on every run.
 | Document processing | pypdf, python-docx, python-pptx |
 | Export | reportlab (PDF), python-docx (DOCX) |
 | Validation | Pydantic (structured output) |
-| Web search fallback | DuckDuckGo (`ddgs`), no API key needed |
+| Web search fallback | `ddgs` (Yahoo, DuckDuckGo, Brave), no API key needed |
 
 ---
 

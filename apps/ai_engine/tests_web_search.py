@@ -132,6 +132,25 @@ class SearchWebTests(SimpleTestCase):
         patcher = mock.patch("ddgs.DDGS", FakeDDGS)
         patcher.start()
         self.addCleanup(patcher.stop)
+        # These tests are about the order of the attempts, whatever the engines are called.
+        patcher = mock.patch.object(web_search, "_known_backends", return_value={"bing", "google", "yahoo"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_engines_the_installed_ddgs_does_not_have_are_dropped(self):
+        # ddgs 9.16 has no bing or google: asking for them silently ran "auto" (7-10 s).
+        FakeDDGS.plan = {("yahoo", None): PM_HITS}
+        with mock.patch.object(web_search, "_known_backends", return_value={"yahoo", "brave", "duckduckgo"}):
+            results = web_search.search_web("who is the pm of bd right now")
+        self.assertTrue(results)
+        self.assertEqual([c["backend"] for c in FakeDDGS.calls], ["yahoo"])
+
+    @override_settings(WEB_SEARCH_BACKENDS=["bing", "google"])
+    def test_with_no_known_engine_configured_the_defaults_that_exist_are_used(self):
+        FakeDDGS.plan = {("yahoo,duckduckgo", None): PM_HITS}
+        with mock.patch.object(web_search, "_known_backends", return_value={"yahoo", "duckduckgo"}):
+            self.assertTrue(web_search.search_web("who is the pm of bd right now"))
+        self.assertEqual(FakeDDGS.calls[0]["backend"], "yahoo,duckduckgo")
 
     def test_the_engines_are_asked_together_first(self):
         FakeDDGS.plan = {("bing,google,yahoo", None): PM_HITS}

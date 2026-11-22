@@ -56,6 +56,23 @@ FALLBACK_MODEL_NAME = "local-fallback"
 OPENROUTER, GEMINI, LOCAL = "openrouter", "gemini", "local"
 
 
+#: An API answer that says this model cannot serve now: busy (503 / 504) or out of quota (429).
+_UNAVAILABLE_MARKERS = ("503", "unavailable", "overloaded", "high demand", "504", "deadline_exceeded",
+                        "deadline expired", "429", "resource_exhausted", "rate limit", "quota")
+
+
+def _model_unavailable(exc: Exception) -> bool:
+    """True when another Gemini model may serve: this one is busy or out of its quota.
+
+    Not for the call's own deadline (the student has already waited for it),
+    a refused request or a blocked network.
+    """
+    message = str(exc).lower()
+    if " timed out:" in message:
+        return False
+    return any(marker in message for marker in _UNAVAILABLE_MARKERS)
+
+
 def _fallback_forced() -> bool:
     """``AI_FORCE_FALLBACK`` diagnostic switch (needs ``AI_FALLBACK_ENABLED``)."""
     return bool(settings.AI_FALLBACK_ENABLED) and os.getenv(
@@ -200,6 +217,8 @@ class GeminiClient:
         self.last_model: str | None = None
         #: True when the latest stream broke off and only part was kept.
         self.last_stream_truncated = False
+        #: Why the last Gemini stream ended ("STOP", "MAX_TOKENS", ...; "" before any).
+        self.last_finish_reason = ""
 
     # -- client ---------------------------------------------------------
     #: Bumped to ask a SOCKS proxy (Tor) for a new circuit; see _new_circuit().
@@ -410,6 +429,35 @@ class GeminiClient:
         logger.warning("AI provider %s failed (%s); falling back to %s.", provider, exc, following)
 
     # -- helpers --------------------------------------------------------
+    def _gemini_models(self, model: str | None = None) -> list[str]:
+        """The Gemini models to try, in order: the requested one, then ``GEMINI_FALLBACK_MODELS``."""
+        chain = [model or self.text_model]
+        for name in getattr(settings, "GEMINI_FALLBACK_MODELS", None) or []:
+            if name and name not in chain:
+                chain.append(name)
+        return chain
+
+    def _on_gemini_models(self, model: str | None, description: str, call):
+        """``(served_model, result)`` of ``call(model_name, max_attempts)`` on the first model that serves.
+
+        A model that is overloaded (503 "high demand") or out of its free quota
+        (429) is not down: another model has its own capacity and quota. So
+        such a failure moves on to the next model of :meth:`_gemini_models`
+        after two attempts instead of four; any other failure (and the last
+        model's) is raised as before.
+        """
+        models = self._gemini_models(model)
+        for index, name in enumerate(models):
+            last = index == len(models) - 1
+            try:
+                return name, call(name, 4 if last else 2)
+            except AIEngineError as exc:
+                if last or not _model_unavailable(exc):
+                    raise
+                logger.warning("%s: %s is busy or out of quota (%s); trying %s.",
+                               description, name, str(exc)[:160], models[index + 1])
+        raise GeminiError("No Gemini model is available.")  # pragma: no cover - the loop returns or raises
+
     @staticmethod
     def _is_retryable(exc: Exception) -> bool:
         message = str(exc).lower()
@@ -550,11 +598,15 @@ class GeminiClient:
                         json_output=json_output, model=model,
                     )
                     return completion.text, completion.tokens_in, completion.tokens_out
-                result = self._gemini_generate_with_usage(
-                    prompt, system_instruction=system_instruction, temperature=temperature,
-                    max_output_tokens=max_output_tokens, model=model, json_output=json_output,
+                served, result = self._on_gemini_models(
+                    model, "Gemini text generation",
+                    lambda name, attempts: self._gemini_generate_with_usage(
+                        prompt, system_instruction=system_instruction, temperature=temperature,
+                        max_output_tokens=max_output_tokens, model=name, json_output=json_output,
+                        max_attempts=attempts,
+                    ),
                 )
-                self._served(GEMINI, model or self.text_model)
+                self._served(GEMINI, served)
                 return result
             except AIEngineError as exc:
                 if position == len(chain) - 1:
@@ -605,6 +657,7 @@ class GeminiClient:
         max_output_tokens: int,
         model: str | None,
         json_output: bool,
+        max_attempts: int = 4,
     ) -> tuple[str, int, int]:
         from google.genai import types
 
@@ -631,7 +684,7 @@ class GeminiClient:
             )
             return text, prompt_tokens, response_tokens
 
-        return self._call_with_retries(_call, description="Gemini text generation")
+        return self._call_with_retries(_call, description="Gemini text generation", max_attempts=max_attempts)
 
     def generate_stream(
         self,
@@ -669,11 +722,16 @@ class GeminiClient:
                 try:
                     # Retried like every other call (new Tor circuit on a blocked
                     # exit, backoff on transient errors, the call deadline): the
-                    # request goes out when the stream is first read.
-                    stream, first = self._call_with_retries(
-                        lambda: self._open_gemini_stream(prompt, **options),
-                        description="Gemini streaming",
+                    # request goes out when the stream is first read. A busy
+                    # model hands over to the next of GEMINI_FALLBACK_MODELS.
+                    served, (stream, first) = self._on_gemini_models(
+                        model, "Gemini streaming",
+                        lambda name, attempts: self._call_with_retries(
+                            lambda: self._open_gemini_stream(prompt, **{**options, "model": name}),
+                            description="Gemini streaming", max_attempts=attempts,
+                        ),
                     )
+                    self._served(GEMINI, served)
                 except AIEngineError as exc:
                     if position == len(chain) - 1:
                         raise
@@ -732,6 +790,73 @@ class GeminiClient:
                 raise failure
             self._log_fallthrough(provider, chain[position + 1], failure)
 
+    def can_read_files(self) -> bool:
+        """Can the model read a file itself (a PDF or a photo)? Only Gemini can, and not in offline mode."""
+        return bool(self.api_key) and GEMINI in self._text_chain()
+
+    def generate_stream_from_file(
+        self,
+        data: bytes,
+        mime_type: str,
+        prompt: str,
+        *,
+        system_instruction: str | None = None,
+        temperature: float = 0.2,
+        max_output_tokens: int = 16384,
+    ):
+        """Yield the model's answer about a file it reads itself, as it is written.
+
+        For a question paper the student asks the tutor to solve: the model
+        reads the pages as they look (layout, formulas, Bangla), which a PDF's
+        text layer often garbles. Gemini only - there is no local version of
+        reading a file - so without one this raises :class:`APIKeyMissingError`
+        on the first iteration; a busy model hands over to the next of
+        ``GEMINI_FALLBACK_MODELS``. :attr:`last_finish_reason` is ``"MAX_TOKENS"``
+        when the answer was cut at ``max_output_tokens``.
+        """
+        return self.stream_gemini(prompt, files=[(data, mime_type)], system_instruction=system_instruction,
+                                  temperature=temperature, max_output_tokens=max_output_tokens)
+
+    def stream_gemini(
+        self,
+        prompt: str,
+        *,
+        files: list[tuple[bytes, str]] | None = None,
+        system_instruction: str | None = None,
+        temperature: float = 0.2,
+        max_output_tokens: int = 16384,
+        model: str | None = None,
+    ):
+        """Yield a Gemini answer as it is written - Gemini only, never the local fallback.
+
+        For answers the quoting fallback cannot give (solving a paper): the caller
+        gets :class:`APIKeyMissingError` (offline mode, no key) or the
+        :class:`AIEngineError` of the last model tried, on the first iteration.
+        """
+        if not self.can_read_files():
+            raise APIKeyMissingError("This answer needs the Gemini model, which is not configured.")
+        self.last_stream_truncated = False
+        options = {
+            "system_instruction": system_instruction, "temperature": temperature,
+            "max_output_tokens": max_output_tokens, "json_output": False, "files": files,
+        }
+        served, (stream, first) = self._on_gemini_models(
+            model, "Gemini reading a file" if files else "Gemini streaming",
+            lambda name, attempts: self._call_with_retries(
+                lambda: self._open_gemini_stream(prompt, model=name, **options),
+                description="Gemini reading a file" if files else "Gemini streaming", max_attempts=attempts,
+            ),
+        )
+        self._served(GEMINI, served)
+        if first is None:
+            return
+        yield first
+        try:
+            yield from stream
+        except Exception as exc:  # noqa: BLE001 - the SDK raises its own error types mid-stream
+            logger.warning("Gemini file stream broke off (%s); keeping the partial answer.", exc)
+            self.last_stream_truncated = True
+
     def _open_gemini_stream(self, prompt: str, **options):
         """Start a Gemini stream and read its first piece: ``(stream, first)``.
 
@@ -755,6 +880,7 @@ class GeminiClient:
         max_output_tokens: int,
         model: str | None,
         json_output: bool,
+        files: list[tuple[bytes, str]] | None = None,
     ):
         from google.genai import types
 
@@ -767,18 +893,26 @@ class GeminiClient:
         if json_output:
             config_kwargs["response_mime_type"] = "application/json"
 
+        contents: Any = prompt
+        if files:
+            contents = [types.Part.from_bytes(data=data, mime_type=mime) for data, mime in files] + [prompt]
         client = self._get_client()
         stream = client.models.generate_content_stream(
             model=model or self.text_model,
-            contents=prompt,
+            contents=contents,
             config=types.GenerateContentConfig(**config_kwargs),
         )
         produced: list[str] = []
         usage_metadata = None
+        self.last_finish_reason = ""
         try:
             for chunk in stream:
                 # The usage arrives with the final chunk(s); keep the latest.
                 usage_metadata = getattr(chunk, "usage_metadata", None) or usage_metadata
+                for candidate in getattr(chunk, "candidates", None) or []:
+                    reason = getattr(candidate, "finish_reason", None)
+                    if reason:  # "MAX_TOKENS" = the answer was cut at max_output_tokens
+                        self.last_finish_reason = str(getattr(reason, "name", reason))
                 text = getattr(chunk, "text", None)
                 if not text:
                     candidates = getattr(chunk, "candidates", None) or []
@@ -794,7 +928,7 @@ class GeminiClient:
             # Recorded even when the client disconnects mid-stream: the
             # tokens generated so far are billed all the same.
             self._note_response(
-                "generate_stream", model or self.text_model,
+                "read_file_stream" if files else "generate_stream", model or self.text_model,
                 SimpleNamespace(usage_metadata=usage_metadata),
                 prompt, system_instruction, "".join(produced),
             )
@@ -859,11 +993,14 @@ class GeminiClient:
         fallback can quote the retrieved passages with their citations.  A
         tutor in hint mode gets hints and guiding questions instead.
         """
-        from .dev_provider import extractive_answer, extractive_hint
-        from .prompts import HINT_MODE_MARKER
+        from .dev_provider import extractive_answer, extractive_hint, quoted_web_results
+        from .prompts import HINT_MODE_MARKER, WEB_SEARCH_SYSTEM
 
         contexts = _extract_contexts_from_prompt(prompt)
         question = _extract_question_from_prompt(prompt)
+        if system_instruction and system_instruction.startswith(WEB_SEARCH_SYSTEM[:60]):
+            # Web results are not "passages in your material": list them, honestly unsummarised.
+            return quoted_web_results(question, contexts)
         if system_instruction and HINT_MODE_MARKER in system_instruction:
             return extractive_hint(question, contexts)
         return extractive_answer(question, contexts)
@@ -1012,9 +1149,9 @@ class GeminiClient:
         if timeout and timeout > 0:
             config_kwargs["http_options"] = types.HttpOptions(timeout=int(timeout * 1000))  # milliseconds
 
-        def _call() -> str:
+        def _call(name: str) -> str:
             response = self._get_client().models.generate_content(
-                model=model,
+                model=name,
                 contents=[types.Part.from_bytes(data=data, mime_type=mime_type), prompt],
                 config=types.GenerateContentConfig(**config_kwargs),
             )
@@ -1023,11 +1160,16 @@ class GeminiClient:
             except GeminiError:  # nothing came back (e.g. a blocked candidate): the caller decides
                 text = ""
             self._note_response("read_pdf" if mime_type == "application/pdf" else "read_image",
-                                model, response, prompt, system_instruction, text)
+                                name, response, prompt, system_instruction, text)
             return text
 
-        text = self._call_with_retries(_call, description=f"Gemini reading ({mime_type})", deadline=deadline)
-        self._served(GEMINI, model)
+        description = f"Gemini reading ({mime_type})"
+        served, text = self._on_gemini_models(
+            model, description,
+            lambda name, attempts: self._call_with_retries(lambda: _call(name), description=description,
+                                                           deadline=deadline, max_attempts=attempts),
+        )
+        self._served(GEMINI, served)
         return text
 
     # -- structured generation ------------------------------------------

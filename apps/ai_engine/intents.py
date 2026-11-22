@@ -11,7 +11,16 @@
 * ``videos`` - "youtube video on LDA", "suggest youtube classes on recursion",
   "ভিডিও দাও": the tutor suggests YouTube videos for the topic, ranked
   against the student's notes (apps/learner/videos.py), and asks no model.
+* ``solve`` - "solve the questions of the attached PDF", "solve all the
+  question by your self and teach me", "প্রশ্নগুলোর সমাধান করো": the tutor
+  reads the uploaded paper itself and works its questions out step by step
+  (apps/api/chat_solve.py). Searching the material for these words finds
+  nothing, and the web then matched homework-helper sites.
 * ``question`` - everything else: the normal retrieval-augmented answer.
+
+:func:`refers_to_material` spots a message about the student's own file
+("the attached pdf", "my notes", "এই পিডিএফে"): such a message is never
+looked up on the web by itself.
 
 :func:`web_search_query` spots an explicit request to search the web ("search
 the web and tell me who is the PM of Bangladesh", "google kore bolo ...",
@@ -33,6 +42,7 @@ from dataclasses import dataclass, field
 SMALLTALK = "smalltalk"
 OVERVIEW = "overview"
 VIDEOS = "videos"
+SOLVE = "solve"
 QUESTION = "question"
 
 # -- small talk -------------------------------------------------------------
@@ -182,6 +192,95 @@ def is_video_request(text: str) -> bool:
     return not (_OVERVIEW_RE.search(text) and not _SUGGEST_RE.search(text))
 
 
+# -- solving the paper's questions -------------------------------------------
+# A request verb in request position (first, or after "please", "can you",
+# "teach me how to", "how do I" ...): "what do these questions test?" is a
+# question about the paper, not a request to solve it.
+_SOLVE_LEAD = (
+    r"(?:^|(?:please|pls|plz|kindly|can you|could you|would you|will you|can u|could u|will u|would u|help me"
+    r"|i want you to|i need you to|i'd like you to|teach me(?: how)? to|show me how to"
+    r"|how (?:do|can|should|would|to) (?:i|we|you)|how to|let'?s|now|then|and|also|just|first|ok|okay)\s+)"
+)
+#: Words between the verb and its object, never a pronoun ("do you have the questions?" is no request).
+_SOLVE_GAP = r"(?:\s+(?!(?:you|u|i|we|they|it|he|she|me)\b)[\w'-]+){0,3}?"
+_PLURAL = r"(?:questions|ques|qs|q's|problems|exercises|mcqs|cqs|sums)"
+_SINGULAR = r"(?:question|problem|exercise|mcq|cq|sum)"
+_PAPER = (
+    r"(?:(?:question|exam|test|board|final|midterm|mid|practice)\s*papers?|papers?|assignments?|worksheets?"
+    r"|problem sets?|homeworks?|model tests?|pdf|sheets?)"
+)
+_DET = r"(?:all|every|each|the|these|those|this|that|remaining|rest of the|whole|entire|my|both|attached|uploaded)"
+_ADJ = r"(?:[\w-]+\s+){0,2}?"
+_NUMBERED = (
+    r"(?:(?:question|ques|qn|q|problem|number|no)\.?\s*(?:no\.?\s*|number\s*)?\d+"
+    r"|\d+\s*(?:no\.?|number)\s+(?:question|q)\b|\d+\s*\([a-z]\))"
+)
+_SOLVE_ANY = (  # "solve / answer / explain the questions", "all the question", "the first question", "question 3"
+    rf"{_SOLVE_LEAD}(?:solve|answer|do|work out|attempt|complete|explain|go through|teach me|help me with|help with)\b"
+    rf"{_SOLVE_GAP}\s+(?:{_DET}\s+(?:of\s+)?(?:the\s+|these\s+|those\s+)?{_ADJ}{_PLURAL}\b"
+    rf"|(?:all|every|each)\s+(?:of\s+)?(?:the\s+)?{_ADJ}{_SINGULAR}\b"
+    rf"|(?:the|this|that)\s+(?:first|second|third|fourth|fifth|last|next|\d+(?:st|nd|rd|th))\s+{_SINGULAR}\b"
+    rf"|{_NUMBERED})"
+)
+_SOLVE_THIS = rf"{_SOLVE_LEAD}(?:solve|attempt|work out)\s+(?:the|this|that)\s+{_SINGULAR}\b"  # not "explain the problem of evil"
+_SOLVE_PAPER = (  # "solve the paper / my homework / the attached pdf" - not "explain the paper by Watson and Crick"
+    rf"{_SOLVE_LEAD}(?:solve|answer|do|work out|attempt|complete|go through|teach me|help me with|help with)\b"
+    rf"{_SOLVE_GAP}\s+{_DET}\s+{_ADJ}{_PAPER}\b"
+)
+_SOLVE_EN_RE = re.compile(rf"{_SOLVE_ANY}|{_SOLVE_THIS}|{_SOLVE_PAPER}|\banswers?\s+(?:to|of|for)\s+{_NUMBERED}")
+#: Banglish: a question word, a solve/answer word and a Bangla particle ("gula", "kore dao").
+_SOLVE_BL_NOUN_RE = re.compile(r"\b(?:question|qustion|ques|prosno|proshno|prosn|proshn|proshner|prosner)\w*")
+_SOLVE_BL_VERB_RE = re.compile(r"\b(?:solve|uttor|uttar|answer|somadhan|shomadhan)\w*")
+_SOLVE_BL_PARTICLE_RE = re.compile(r"\b(?:gula|gulo|guli|gulor|gular|sob|shob|sobgula|kore|kre|koro|dao|daw|den|bujhiye|er)\b")
+#: Bangla script: প্রশ্ন with সমাধান or উত্তর ("প্রশ্নগুলোর সমাধান করো", "সব প্রশ্নের উত্তর দাও").
+_SOLVE_BN_RE = re.compile(r"প্রশ্ন[\u0980-\u09FF]*.*(?:সমাধান|উত্তর)|(?:সমাধান|উত্তর).*প্রশ্ন")
+#: The problem is in the message itself ("solve this question: ...", "solve x^2 - 5x + 6 = 0").
+_INLINE_PROBLEM_RE = re.compile(r"[:=]\s*\S{2,}|\^|\d\s*[+\-*/]\s*\d|\b[a-z]\s*[+\-*/]\s*\d")
+_SOLVE_FILLER = frozenset("""solve solved solving answer answers do work out attempt complete explain go through teach
+    show how me to can could would will you please pls plz kindly help i we let lets now then and also just first ok
+    okay all every each the these those this that remaining rest whole entire my our both of in on from for with by your
+    self yourself myself one step steps question questions ques qs problem problems exercise exercises mcq mcqs cq cqs
+    sum sums paper papers assignment assignments worksheet worksheets sheet sheets homework set sets pdf file document
+    attached uploaded upload no number creative short gula gulo guli sob shob kore koro dao daw den bujhiye er prosno
+    proshno uttor somadhan shomadhan""".split())
+
+
+def solve_request(text: str) -> bool:
+    """Does the student ask the tutor to solve the questions of their uploaded paper?"""
+    text = _normalise(text)
+    if not text:
+        return False
+    material = bool(_MATERIAL_RE.search(text))
+    if _SOLVE_BN_RE.search(text) and not re.search(r"(?:^|\s)(?:কিভাবে|কীভাবে|কেন|কী)(?=\s|$|[?।])", text.split("প্রশ্ন")[0]):
+        return True
+    if _SOLVE_BL_NOUN_RE.search(text) and _SOLVE_BL_VERB_RE.search(text) and _SOLVE_BL_PARTICLE_RE.search(text):
+        return True
+    if not _SOLVE_EN_RE.search(text):
+        return False
+    return material or not _INLINE_PROBLEM_RE.search(text)
+
+
+def solve_topic(text: str) -> list[str]:
+    """The words of a solve request that may name the document ("math" in "solve the math paper")."""
+    words = re.findall(r"[\w\u0980-\u09FF]+", _normalise(text))
+    return [w for w in words if w not in _SOLVE_FILLER and not w.isdigit() and len(w) > 1
+            and not re.fullmatch(r"q\d+|[\u09E6-\u09EF]+|প্রশ্ন\w*|সমাধান|উত্তর|করো|করে|দাও|দিন|সব|নং|বুঝিয়ে", w)]
+
+
+# -- the student's own file ------------------------------------------------------
+_MATERIAL_RE = re.compile(
+    r"\b(?:attached|uploaded|this|the|my|our|these|that)\s+(?:pdf|pdfs|file|files|document|documents|doc|docs|slides?"
+    r"|notes?|paper|lecture|chapter|material|materials|sheet|book|handout)\b"
+    r"|\b(?:pdf|file)\s+(?:e|er|te|theke)\b"
+    r"|পিডিএফ|ফাইল|নোট|স্লাইড|লেকচার"
+)
+
+
+def refers_to_material(text: str) -> bool:
+    """Is the message about the student's own file ("the attached pdf", "my notes", "এই পিডিএফে")?"""
+    return bool(_MATERIAL_RE.search(_normalise(text)))
+
+
 # --------------------------------------------------------------------------
 # "search the web and tell me ..." (see web_search_query)
 # --------------------------------------------------------------------------
@@ -301,6 +400,8 @@ def classify_intent(question: str) -> Intent:
         return Intent(SMALLTALK, flavour=_flavour(text))
     if is_video_request(text):
         return Intent(VIDEOS, topic=video_topic(question).split())
+    if solve_request(text):
+        return Intent(SOLVE, topic=solve_topic(text))
     if _OVERVIEW_RE.search(text):
         words = re.findall(r"[\w\u0980-\u09FF]+", text.replace("tl;dr", " "))
         topic = [w for w in words if w not in _FILLER and w not in _BENGALI_FILLER and not w.isdigit()]

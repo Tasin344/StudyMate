@@ -17,6 +17,7 @@ bytes (``OCR_BATCH_PAGES`` / ``OCR_BATCH_MAX_BYTES``), at most
 from __future__ import annotations
 
 import io
+import re
 import logging
 
 from django.conf import settings
@@ -112,10 +113,35 @@ def ocr_available(client=None) -> bool:
     return bool(api_key) and configured_provider(api_key) != LOCAL
 
 
+#: A Bangla dependent vowel sign (া ি ী ু ূ ৃ ৄ ে ৈ ো ৌ ৗ).
+_BN_SIGN = "[\u09BE-\u09C4\u09C7\u09C8\u09CB\u09CC\u09D7]"
+#: ... where correct Bangla never has one: at a word's start or right after another vowel sign.
+_ORPHAN_SIGN_RE = re.compile(r"(?:^|[\s\u0964\u0965,.;:!?()\[\]\-]|" + _BN_SIGN + r")" + _BN_SIGN)
+_BN_WORD_RE = re.compile(r"[\u0980-\u09FF]+")
+
+
+def bangla_text_garbled(text: str) -> bool:
+    """Is this page's Bangla text layer broken (glyphs in visual order, not Unicode order)?
+
+    PDFs made with legacy Bangla fonts extract "িবষয়" for "বিষয়" and "িনেচর"
+    for "নিচের": the pre-base vowel sign comes out before its consonant, and
+    conjuncts drawn as single glyphs go missing ("প্রের" for "প্রশ্নের").
+    Correct Bangla never has a vowel sign at a word's start or after another
+    vowel sign; measured on this machine's documents, correct pages had none,
+    the garbled model question paper 5-21 per page (9-19% of its words).
+    """
+    words = len(_BN_WORD_RE.findall(text or ""))
+    if words < 8:
+        return False
+    orphans = len(_ORPHAN_SIGN_RE.findall(text))
+    return orphans >= 3 and orphans >= 0.03 * words
+
+
 def page_needs_reading(text: str) -> bool:
-    """A page with (almost) no selectable text is a scan: a scanner's stamp is not content."""
+    """Should the model read this page? A scan (almost no selectable text: a scanner's
+    stamp is not content), or a page whose Bangla text layer is garbled."""
     minimum = max(1, int(getattr(settings, "OCR_MIN_PAGE_CHARS", 32) or 1))
-    return len(normalize_whitespace(text or "")) < minimum
+    return len(normalize_whitespace(text or "")) < minimum or bangla_text_garbled(text)
 
 
 def pdf_needs_reading(path: str) -> bool:

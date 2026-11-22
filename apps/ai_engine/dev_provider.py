@@ -226,6 +226,22 @@ def extractive_answer(question: str, contexts: list[dict], max_sentences: int = 
     return "[Local fallback mode] The relevant passages in your material are:\n\n" + "\n".join(lines)
 
 
+_MATERIAL_LEAD_RE = re.compile(r"^\[Local fallback mode\] The (?:relevant passages|closest passage) in your material (?:are|is):")
+
+
+def quoted_web_results(question: str, contexts: list[dict]) -> str:
+    """The web results without the model: their closest lines, quoted - and said to be from the web.
+
+    The quoting fallback used to call web snippets "the relevant passages in
+    your material" under a "From the web" label.
+    """
+    if not contexts:
+        return "[Local fallback mode] The AI model is not available right now, and the web search found nothing."
+    quoted = _MATERIAL_LEAD_RE.sub("", extractive_answer(question, contexts), count=1)
+    return ("[Local fallback mode] The AI model is not available right now, so these lines are quoted from the "
+            "web results, not summarised:" + quoted)
+
+
 def extractive_hint(question: str, contexts: list[dict], max_hints: int = 3) -> str:
     """Socratic hints: point at the right passages and ask guiding questions.
 

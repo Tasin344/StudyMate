@@ -24,8 +24,8 @@ def apply(ns: dict) -> None:
     #: Off in tests: no test may reach a search engine (tests switch it on and fake the engine).
     ns["WEB_SEARCH_ENABLED"] = False if running_tests else env_bool("WEB_SEARCH_ENABLED", True)
     #: Engines the ddgs library scrapes, asked together, then one at a time.
-    backends = os.getenv("WEB_SEARCH_BACKENDS", "bing,google,yahoo")
-    ns["WEB_SEARCH_BACKENDS"] = [b.strip() for b in backends.split(",") if b.strip()] or ["bing", "google", "yahoo"]
+    backends = os.getenv("WEB_SEARCH_BACKENDS", "yahoo,duckduckgo,brave")
+    ns["WEB_SEARCH_BACKENDS"] = [b.strip() for b in backends.split(",") if b.strip()] or ["yahoo", "duckduckgo", "brave"]
     #: ddgs region for non-Bangla queries (a Bangla query searches bd-bn).
     ns["WEB_SEARCH_REGION"] = os.getenv("WEB_SEARCH_REGION", "wt-wt").strip() or "wt-wt"
     #: Seconds per engine request, and for the whole search.

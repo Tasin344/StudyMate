@@ -1226,7 +1226,15 @@
     "eGExamRevision": "e.g. Exam revision",
     "startChat": "Start chat",
     "askAboutThisCourse": "Ask about this course…",
-    "courseTutorTitle": "{code} tutor"
+    "courseTutorTitle": "{code} tutor",
+    "offlineWebQuoted": "Offline mode · web results quoted",
+    "solve": {
+      "reading": {
+        "one": "Reading {title} ({count} page) and working out its questions…",
+        "other": "Reading {title} ({count} pages) and working out its questions…"
+      },
+      "done": "Worked out from {title} by the AI, not quoted from it - check each step."
+    }
   },
   "calendarSync": {
     "googleRefreshesSubscribedCalendarsEvery": "Google refreshes subscribed calendars every few hours.",

@@ -1076,7 +1076,15 @@
     "eGExamRevision": "যেমন: পরীক্ষার রিভিশন",
     "startChat": "চ্যাট শুরু করুন",
     "askAboutThisCourse": "এই কোর্স নিয়ে প্রশ্ন করুন…",
-    "courseTutorTitle": "{code} টিউটর"
+    "courseTutorTitle": "{code} টিউটর",
+    "offlineWebQuoted": "অফলাইন মোড · ওয়েবের ফল উদ্ধৃত",
+    "solve": {
+      "reading": {
+        "one": "{title} ({count} পৃষ্ঠা) পড়ছি এবং প্রশ্নগুলোর সমাধান করছি…",
+        "other": "{title} ({count} পৃষ্ঠা) পড়ছি এবং প্রশ্নগুলোর সমাধান করছি…"
+      },
+      "done": "{title} থেকে AI-এর করা সমাধান, হুবহু উদ্ধৃতি নয় - প্রতিটি ধাপ মিলিয়ে নিন।"
+    }
   },
   "calendarSync": {
     "googleRefreshesSubscribedCalendarsEvery": "Google কয়েক ঘণ্টা পরপর সাবস্ক্রাইব করা ক্যালেন্ডার হালনাগাদ করে।",

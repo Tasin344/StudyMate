@@ -324,7 +324,8 @@ export function Markdown({ text, className = '' }) {
     String(text || '').replace(/\r\n/g, '\n').split('\n').forEach(raw => {
         const line = raw.replace(/\s+$/, '');
         if (!line.trim()) { flushPara(); flushList(); return; }
-        const heading = line.match(/^(#{1,4})\s+(.*)$/);
+        if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { flushPara(); flushList(); return; }  // a rule: the block break is enough
+        const heading = line.match(/^(#{1,6})\s+(.*)$/);
         const bullet = line.match(/^\s*[-*•]\s+(.*)$/);
         const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/);
         if (heading) { flushPara(); flushList(); blocks.push({ type: 'h', text: heading[2] }); return; }

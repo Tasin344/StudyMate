@@ -164,6 +164,17 @@ def apply(ns: dict) -> None:
     # local provider (0 = no limit).
     ns["GEMINI_REQUEST_TIMEOUT"] = max(0.0, env_float("GEMINI_REQUEST_TIMEOUT", 60.0))
     ns["GEMINI_CALL_DEADLINE"] = max(0.0, env_float("GEMINI_CALL_DEADLINE", 90.0))
+    # Gemini models tried in order when the main one is busy (503 "high demand")
+    # or out of its free quota (429): each model has its own capacity and quota.
+    # Empty in tests (the tests that need it set it).
+    fallback_models = os.getenv("GEMINI_FALLBACK_MODELS", "gemini-3.1-flash-lite")
+    ns["GEMINI_FALLBACK_MODELS"] = [] if running_tests else [m.strip() for m in fallback_models.split(",") if m.strip()]
+    # "Solve the questions of the attached PDF" (apps/api/chat_solve.py): the model reads
+    # the file itself up to this size and page count; larger documents go as their text.
+    ns["SOLVE_MAX_FILE_MB"] = max(1, env_int("SOLVE_MAX_FILE_MB", 20))
+    ns["SOLVE_MAX_PAGES"] = max(1, env_int("SOLVE_MAX_PAGES", 40))
+    ns["SOLVE_MAX_TEXT_CHARS"] = max(2000, env_int("SOLVE_MAX_TEXT_CHARS", 60000))
+    ns["SOLVE_MAX_OUTPUT_TOKENS"] = max(1024, env_int("SOLVE_MAX_OUTPUT_TOKENS", 16384))
 
     # -- self-checking tutor ------------------------------------------------
     #: Verify every tutor answer sentence by sentence after it was streamed.

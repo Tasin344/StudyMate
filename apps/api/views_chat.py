@@ -43,7 +43,7 @@ from apps.core.usage import (
     record_unattributed_usage,
 )
 
-from . import chat_videos, chat_web
+from . import chat_solve, chat_videos, chat_web
 from .exceptions import ai_error_message
 from .permissions import IsOwnerOrAdmin
 from .serializers import (
@@ -239,6 +239,9 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
         if chat_videos.is_video_request(question):
             # "youtube video on LDA": video cards, no model - not one of the day's AI questions.
             return chat_videos.answer(self, request, session, course, question, language, style)
+        if chat_solve.is_solve_request(question):
+            # "solve the questions of the attached PDF": the model reads the paper itself.
+            return chat_solve.answer(self, request, session, course, question, language, style)
 
         # The quota is checked before anything is stored or any model runs.
         enforce_quota(request.user, QUESTION)
@@ -475,6 +478,9 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
         if chat_videos.is_video_request(question):
             # Reply tokens, a {"videos": ...} event, then done - before any model call.
             return chat_videos.answer_stream(self, request, session, course, question, language, style)
+        if chat_solve.is_solve_request(question):
+            # "solve the questions of the attached PDF": {"solving"}, the worked answer, done - never the web.
+            return chat_solve.answer_stream(self, request, session, course, question, language, style)
 
         # Checked here, before streaming starts, so the client gets a plain
         # 429 response rather than an error event mid-stream.

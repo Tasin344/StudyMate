@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 
 from django.conf import settings
 
-from apps.ai_engine.intents import web_search_query
+from apps.ai_engine.intents import refers_to_material, web_search_query
 from apps.ai_engine.web_search import search_web
 
 logger = logging.getLogger("studymate.ai")
@@ -47,6 +47,9 @@ class WebPlan:
     queries: list[str] = field(default_factory=list)
     #: The question the web answer answers ("search the web and tell me X" -> X).
     question: str = ""
+    #: The message is about the student's own file ("the attached pdf"): the web, which
+    #: knows nothing of it, is only searched when asked for.
+    about_material: bool = False
 
     @property
     def searches(self) -> bool:
@@ -78,9 +81,12 @@ def plan(question: str, *, search=None, translated: str = "", strict: bool = Fal
         return WebPlan(question=question)
     asked = web_search_query(question)
     explicit = bool(asked) or bool(requested)
+    about_material = not explicit and refers_to_material(question)
     if explicit or allow:
         mode = AUTO
-    elif strict or fallback == "ask":
+    elif strict or fallback == "ask" or about_material:
+        # "solve the questions of the attached PDF" was searched on the web and matched
+        # homework-helper sites: a request about the student's file waits for the button.
         mode = OFFER
     else:
         mode = AUTO
@@ -96,7 +102,8 @@ def plan(question: str, *, search=None, translated: str = "", strict: bool = Fal
         query = " ".join((query or "").split())[:300]
         if query and query.casefold() not in {q.casefold() for q in queries}:
             queries.append(query)
-    return WebPlan(mode=mode, explicit=explicit, queries=queries, question=asked or question)
+    return WebPlan(mode=mode, explicit=explicit, queries=queries, question=asked or question,
+                   about_material=about_material and mode == OFFER)
 
 
 def english_query(service, text: str) -> str:
@@ -178,6 +185,12 @@ def available(web_plan: WebPlan) -> bool:
 
 def not_found_message(web_plan: WebPlan, language: str, *, searched: bool = False) -> str:
     """The reply when neither the material (nor, when searched, the web) has the answer."""
+    if web_plan.about_material and not searched:
+        if language == "bn":
+            return ("আপনার আপলোড করা উপকরণে এটি খুঁজে পাইনি। বিষয়ের নাম, শিরোনাম বা পৃষ্ঠা নম্বর লিখে আবার "
+                    "জিজ্ঞেস করুন। প্রশ্নপত্রের প্রশ্নগুলোর সমাধান চাইলে লিখুন “প্রশ্নগুলোর সমাধান করো”।")
+        return ("I could not find that in your uploaded material for this course. Try naming the topic, a heading "
+                "or the page number. To have the questions of a paper solved, write “solve the questions”.")
     if language == "bn":
         base = "আপনার আপলোড করা উপকরণে এই প্রশ্নের উত্তর পাওয়া যায়নি।"
         if searched:

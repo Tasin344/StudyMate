@@ -69,6 +69,25 @@ export async function streamAnswer({ sessionId, question, courseId, onToken, onE
     return content;
 }
 
+// The paper a "solve the questions" answer works out: while the model reads it, then
+// where the worked answer comes from - the AI's working, not a quote from the material.
+function SolveLine({ solve, done }) {
+    const title = solve.title || t('tutor.source');
+    const name = solve.document
+        ? <a href={`#/read/${solve.document}`} className="font-medium text-ink underline decoration-dotted underline-offset-2 hover:text-violet">{title}</a>
+        : <span className="font-medium text-ink">{title}</span>;
+    // The sentence around the title (word order differs: "Reading X ..." / "X ... পড়ছি").
+    const MARK = '\u2063';
+    const sentence = (done ? t('tutor.solve.done', { title: MARK })
+        : t('tutor.solve.reading', { title: MARK, count: Number(solve.pages) || 0 })).split(MARK);
+    return (
+        <p className="mb-2 flex items-start gap-1.5 text-[11px] text-ink-muted" data-testid="solve-line">
+            <i className={`bi ${done ? 'bi-journal-check text-violet' : 'bi-journal-text text-violet animate-pulse'} mt-px`} aria-hidden="true" />
+            <span>{sentence.map((part, i) => (i ? <React.Fragment key={i}>{name}{part}</React.Fragment> : part))}</span>
+        </p>
+    );
+}
+
 export function TypingDots() {
     return (
         <span className="inline-flex gap-1 py-1" role="status" aria-label={t('tutor.tutorIsTyping')}>
@@ -111,18 +130,23 @@ export function ChatMessage({ m, streaming, checking, courseId, question = '', o
     const answerLang = !offline && (m.language === 'bn' || m.language === 'en') ? m.language : undefined;
     // "youtube video on LDA": the tutor's reply carries video cards (live event or stored).
     const videos = m.metadata && m.metadata.videos;
-    // Every real answer offers videos on its question (not small talk or a video reply).
-    const offerVideos = !streaming && !videos && question && m.answer_status && m.answer_status !== 'conversation' && m.answer_status !== 'error';
+    // "Solve the questions of the attached PDF": the paper the model read and worked out.
+    const solved = m.answer_status === 'solution';
+    const solve = (m.metadata && m.metadata.solve) || m.solving || null;
+    // Every real answer offers videos on its question (not small talk, a video reply or a worked paper).
+    const offerVideos = !streaming && !videos && !solved && !solve && question && m.answer_status
+        && m.answer_status !== 'conversation' && m.answer_status !== 'error';
     return (
         <div className="flex gap-3 item-in">
             <span className="w-8 h-8 shrink-0 rounded-xl bg-violet/15 text-violet flex items-center justify-center" aria-hidden="true"><i className="bi bi-stars" /></span>
             <div className="max-w-[88%] min-w-0 rounded-2xl rounded-tl-md px-4 py-3 bg-white/5 text-sm text-ink leading-relaxed break-words">
-                <RetrievalQueryLine query={searched} />
+                {!solve && <RetrievalQueryLine query={searched} />}
+                {solve && <SolveLine solve={solve} done={solved && !streaming} />}
                 <WebSearchLine query={webQuery} done={!streaming} />
                 {webAnswer && !streaming && <WebAnswerBadge />}
                 {offline && (
                     <span className="inline-flex items-center gap-1.5 mb-2 mr-1.5 px-2 py-0.5 rounded-md bg-violet/10 text-violet text-[11px] font-medium" title={t('tutor.noAiModelIsConfigured')}>
-                        <i className="bi bi-wifi-off" />{t('tutor.offlineModeMatchingPassages')}
+                        <i className="bi bi-wifi-off" />{webAnswer ? t('tutor.offlineWebQuoted') : t('tutor.offlineModeMatchingPassages')}
                     </span>
                 )}
                 {m.answer_style === 'hint' && !streaming && (
@@ -263,6 +287,11 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
                     if (mountedRef.current && evt.videos && !evt.answer) {
                         // The video cards of a "youtube video on ..." request, before done.
                         setMessages(prev => prev.map(m => (m.id === sid ? { ...m, metadata: { ...(m.metadata || {}), videos: evt.videos } } : m)));
+                        return;
+                    }
+                    if (mountedRef.current && evt.solving && !evt.answer) {
+                        // "Reading <paper> and working out its questions" until the first token.
+                        setMessages(prev => prev.map(m => (m.id === sid ? { ...m, solving: evt.solving } : m)));
                         return;
                     }
                     if (mountedRef.current && evt.web_search && !evt.answer) {

@@ -79,6 +79,8 @@ class Message(models.Model):
         ERROR = "error", "Error"
         #: Small talk ("are you there?", "thanks"): a reply, not an answer.
         CONVERSATION = "conversation", "Conversation"
+        #: The questions of an uploaded paper, worked out by the model (apps/api/chat_solve.py).
+        SOLUTION = "solution", "Worked solution"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     session = models.ForeignKey(

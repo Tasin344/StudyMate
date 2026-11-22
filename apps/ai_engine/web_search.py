@@ -107,11 +107,41 @@ def _relevant(query: str, results: list[dict[str, Any]]) -> list[dict[str, Any]]
     return [r for r in results if words & _content_words(f"{r['title']} {r['snippet']} {r['url']}")]
 
 
+#: Engines to use when none of the configured ones exists in the installed ddgs.
+DEFAULT_BACKENDS = ("yahoo", "duckduckgo", "brave")
+_warned_unknown: set[str] = set()
+
+
+def _known_backends() -> set[str] | None:
+    """The text engines the installed ddgs has (None when it cannot say).
+
+    ddgs 9.16 dropped bing and google: a configured name it does not know is
+    silently replaced by "auto", which took 7-10 s here (and sometimes failed
+    on a DNS error) where yahoo answers in 1.5 s.
+    """
+    try:
+        from ddgs.engines import ENGINES
+    except Exception:  # noqa: BLE001 - an older/newer ddgs without the registry
+        return None
+    names = set((ENGINES or {}).get("text", {}) or {})
+    return names or None
+
+
 def _backends() -> list[str]:
-    configured = getattr(settings, "WEB_SEARCH_BACKENDS", None) or ["bing", "google", "yahoo"]
+    configured = getattr(settings, "WEB_SEARCH_BACKENDS", None) or list(DEFAULT_BACKENDS)
     if isinstance(configured, str):
         configured = configured.split(",")
-    return [b.strip() for b in configured if b and b.strip()]
+    configured = [b.strip() for b in configured if b and b.strip()]
+    known = _known_backends()
+    if not known:
+        return configured
+    kept = [b for b in configured if b in known or b == "auto"]
+    unknown = sorted(set(configured) - set(kept) - _warned_unknown)
+    if unknown:
+        _warned_unknown.update(unknown)
+        logger.warning("Web search: the installed ddgs has no engine %s; using %s.", ", ".join(unknown),
+                       ", ".join(kept or [b for b in DEFAULT_BACKENDS if b in known] or ["auto"]))
+    return kept or [b for b in DEFAULT_BACKENDS if b in known] or ["auto"]
 
 
 def _attempts() -> list[tuple[str, str | None]]:

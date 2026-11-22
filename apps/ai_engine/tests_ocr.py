@@ -425,3 +425,56 @@ class NeedsReadingTests(PdfFileMixin, SimpleTestCase):
 
     def test_a_broken_file_is_left_to_the_extractor(self):
         self.assertFalse(ocr.pdf_needs_reading(self.write(b"%PDF-1.4 broken")))
+
+
+#: The text layer of the reported model question paper (legacy Bangla font): vowel signs
+#: before their consonants ("িবষয়" for "বিষয়"), conjuncts missing ("প্রের" for "প্রশ্নের").
+GARBLED_BANGLA = ("মেডল প্রশ্নপত্র িবষয় : গিণত ( বহুপদ , সচক ও লগািরদম , ফাংশন ও ভক্টর ) সময় : ১ ঘ ১০ িমিনট "
+                  "পণমান : ৫০ [ডান পােশর সংখ প্রের পণমান াপক। সকল প্রের উত্তর িদেত হেব। ] বহুিনবাচিন প্রশ্ন "
+                  "১ . িনেচর কানটি চক্রক্রিমক িকন্তু প্রিতসম নয় ?")
+CORRECT_BANGLA = ("সালোকসংশ্লেষণ হলো সেই প্রক্রিয়া যেখানে সবুজ উদ্ভিদ সূর্যের আলো ব্যবহার করে কার্বন ডাই-অক্সাইড ও "
+                  "পানি থেকে গ্লুকোজ তৈরি করে। এই প্রক্রিয়ায় অক্সিজেন নির্গত হয়। নিচের কোনটি সঠিক?")
+
+
+@override_settings(**OCR_ON)
+class GarbledBanglaTests(PdfFileMixin, FakeModelMixin, SimpleTestCase):
+    """A Bangla text layer in visual glyph order is read by the model like a scan."""
+
+    def test_the_garbled_text_layer_is_recognised_and_correct_bangla_is_not(self):
+        from apps.ai_engine.ocr import bangla_text_garbled, page_needs_reading
+
+        self.assertTrue(bangla_text_garbled(GARBLED_BANGLA))
+        self.assertTrue(page_needs_reading(GARBLED_BANGLA))
+        self.assertFalse(bangla_text_garbled(CORRECT_BANGLA))
+        self.assertFalse(page_needs_reading(CORRECT_BANGLA))
+        self.assertFalse(bangla_text_garbled("Photosynthesis turns light into chemical energy."))
+        self.assertFalse(bangla_text_garbled("িবষয়"))  # one stray sign is no evidence
+
+    def test_a_garbled_bangla_page_is_read_by_the_model_and_the_others_keep_their_text(self):
+        from pypdf import PageObject
+
+        models = self.fake_model()
+        texts = {201: "Photosynthesis turns light into chemical energy in the chloroplast.", 202: GARBLED_BANGLA,
+                 203: CORRECT_BANGLA}
+        original = PageObject.extract_text
+
+        def extract(page, *args, **kwargs):
+            return texts.get(round(float(page.mediabox.width)), original(page, *args, **kwargs))
+
+        path = self.write(scanned_pdf(3))
+        with mock.patch.object(PageObject, "extract_text", extract):
+            pages = extract_pdf(path)
+        self.assertEqual([call.numbers for call in models.calls], [[2]])
+        self.assertEqual(pages[1], (2, "Transcribed page 2"))
+        self.assertIn("Photosynthesis", pages[0][1])
+        self.assertIn("সালোকসংশ্লেষণ", pages[2][1])
+
+    @override_settings(GEMINI_API_KEY="")
+    def test_without_the_model_the_garbled_text_is_kept(self):
+        from pypdf import PageObject
+
+        path = self.write(scanned_pdf(1))
+        with mock.patch.object(PageObject, "extract_text", lambda page, *a, **k: GARBLED_BANGLA):
+            pages = extract_pdf(path)
+        self.assertIn("িবষয়", pages[0][1])
+

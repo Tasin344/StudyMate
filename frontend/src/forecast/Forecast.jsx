@@ -313,6 +313,14 @@ export function ForecastPage({ courseId: routeCourseId }) {
         const timer = setInterval(() => { load(true); }, 3000);
         return () => clearInterval(timer);
     }, [busy, load]);
+    // The papers and the forecast are fetched side by side: a paper that became ready
+    // between the two showed as ready over a forecast still without it, and the polling
+    // stopped there. Once nothing is busy any more, fetch the forecast once again.
+    const wasBusy = useRef(false);
+    useEffect(() => {
+        if (wasBusy.current && !busy) load(true);
+        wasBusy.current = busy;
+    }, [busy, load]);
 
     const course = useMemo(() => (courses || []).find(c => String(c.id) === String(courseId)), [courses, courseId]);
 
