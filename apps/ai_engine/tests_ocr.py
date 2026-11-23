@@ -478,3 +478,38 @@ class GarbledBanglaTests(PdfFileMixin, FakeModelMixin, SimpleTestCase):
             pages = extract_pdf(path)
         self.assertIn("িবষয়", pages[0][1])
 
+    def _garbled_layer(self, path, **kwargs):
+        from pypdf import PageObject
+
+        with mock.patch.object(PageObject, "extract_text", lambda page, *a, **k: GARBLED_BANGLA):
+            return extract_pdf(path, **kwargs)
+
+    def test_reprocessing_while_the_model_is_busy_keeps_the_earlier_good_reading(self):
+        # Seen live: a re-read during a 503 replaced the model's clean Bangla with the garbled layer.
+        self.fake_model(lambda numbers, n: Exception("503 UNAVAILABLE. The model is overloaded."))
+        pages = self._garbled_layer(self.write(scanned_pdf(1)), previous={1: CORRECT_BANGLA})
+        self.assertEqual(pages, [(1, CORRECT_BANGLA)])
+
+    @override_settings(GEMINI_API_KEY="")
+    def test_reprocessing_without_the_model_keeps_the_earlier_good_reading(self):
+        pages = self._garbled_layer(self.write(scanned_pdf(1)), previous={1: CORRECT_BANGLA})
+        self.assertEqual(pages, [(1, CORRECT_BANGLA)])
+
+    def test_an_earlier_garbled_reading_is_no_better_than_the_text_layer(self):
+        self.fake_model(lambda numbers, n: Exception("503 UNAVAILABLE. The model is overloaded."))
+        pages = self._garbled_layer(self.write(scanned_pdf(1)), previous={1: "িবষয় েপৗর িনবর্াচন"})
+        self.assertIn("িবষয়", pages[0][1])
+        self.assertTrue(pages[0][1].startswith(GARBLED_BANGLA.split()[0]))
+
+    def test_a_new_reading_replaces_the_earlier_one(self):
+        self.fake_model()
+        pages = self._garbled_layer(self.write(scanned_pdf(1)), previous={1: CORRECT_BANGLA})
+        self.assertEqual(pages, [(1, "Transcribed page 1")])
+
+    def test_formulas_read_from_the_page_are_written_as_plain_text(self):
+        models = self.fake_model(lambda numbers, n: json.dumps({"pages": [
+            {"page": 1, "text": "৮. D বিন্দুর অবস্থান ভেক্টর কোনটি? (ক) \\frac{\\vec{a} + \\vec{b}}{2}"}]}))
+        pages = extract_pdf(self.write(scanned_pdf(1)))
+        self.assertEqual(len(models.calls), 1)
+        self.assertEqual(pages[0][1], "৮. D বিন্দুর অবস্থান ভেক্টর কোনটি? (ক) (a⃗ + b⃗)/2")
+

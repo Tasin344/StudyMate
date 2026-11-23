@@ -1,0 +1,81 @@
+{
+  "_comment": "LaTeX -> plain text cases shared by apps/ai_engine/tests_mathtext.py and frontend/scripts/check-mathtext.mjs",
+  "converted": [
+    [
+      "(ক) \\frac{\\vec{a} + \\vec{b}}{2}",
+      "(ক) (a⃗ + b⃗)/2"
+    ],
+    [
+      "(খ) \\frac{1}{2}\\vec{BC}",
+      "(খ) (1/2)BC⃗"
+    ],
+    [
+      "3\\hat{i} + 2\\hat{j} ও -\\hat{i} + 4\\hat{j}",
+      "3î + 2ĵ ও -î + 4ĵ"
+    ],
+    [
+      "f(x) = \\sqrt{16 - x^2} ফাংশনটির ডোমেন",
+      "f(x) = √(16 - x²) ফাংশনটির ডোমেন"
+    ],
+    [
+      "f(x) = 4^{x+1}, g(x) = 8^{x-1}",
+      "f(x) = 4ˣ⁺¹, g(x) = 8ˣ⁻¹"
+    ],
+    [
+      "\\log_{3} 4 \\cdot \\log_{4} 81",
+      "log₃ 4 · log₄ 81"
+    ],
+    [
+      "$\\log_a 1 = 0$",
+      "logₐ 1 = 0"
+    ],
+    [
+      "x^{1/2} \\leq 3, a \\neq 1",
+      "x^(1/2) ≤ 3, a ≠ 1"
+    ],
+    [
+      "\\left( \\frac{a}{b} \\right)^{2}",
+      "( a/b )²"
+    ],
+    [
+      "\\angle ABC = 90^{\\circ}",
+      "∠ ABC = 90°"
+    ],
+    [
+      "x \\in \\mathbb{R}",
+      "x ∈ ℝ"
+    ],
+    [
+      "\\sqrt[3]{27} = 3",
+      "³√27 = 3"
+    ],
+    [
+      "x^2 + 2x + 1",
+      "x² + 2x + 1"
+    ],
+    [
+      "a \\times b, then print('\\total')",
+      "a × b, then print('\\total')"
+    ],
+    [
+      "(ii) \\log_n^m = \\frac{\\log_a m}{\\log_a n}",
+      "(ii) logₙᵐ = (logₐ m)/(logₐ n)"
+    ],
+    [
+      "৪. \\log_{\\sqrt3} 9 এর মান কত?",
+      "৪. log_(√3) 9 এর মান কত?"
+    ],
+    [
+      "(iii) a^{\\log_a x} = x",
+      "(iii) a^(logₐ x) = x"
+    ]
+  ],
+  "unchanged": [
+    "printf(\"Hello\\n\"); int arr_1 = 0;",
+    "Math_Model_Question_50marks.pdf",
+    "It costs $5 and $10 at most.",
+    "C:\\Users\\tasin\\notes.txt",
+    "সালোকসংশ্লেষণ হলো সেই প্রক্রিয়া যেখানে সবুজ উদ্ভিদ আলো ব্যবহার করে।",
+    ""
+  ]
+}

@@ -42,6 +42,7 @@ from apps.core.models import UsageEvent
 from apps.core.usage import QUESTION, UsageCollector, enforce_quota, record_ai_usage, record_unattributed_usage
 
 from .serializers import MessageSerializer
+from .streaming import cut_off_note, stream_whole
 
 logger = logging.getLogger("studymate.api")
 
@@ -98,7 +99,6 @@ MESSAGES = {
                    "Ask about one topic of the paper at a time instead - I can find it in your material.",
         "busy": "Solving the questions needs the AI model, and it is busy right now. Please try again in a minute.",
         "cut": "\n\n(The answer reached its length limit here. Ask “solve the rest from question N” to continue.)",
-        "broken": "\n\n(The answer was cut off here because the AI model is busy. Ask again in a minute for the rest.)",
     },
     "bn": {
         "no_material": "এই কোর্সে এখনো কোনো ম্যাটেরিয়াল নেই। প্রশ্নপত্রটি আপলোড করুন (Add material), "
@@ -108,7 +108,6 @@ MESSAGES = {
                    "প্রশ্নপত্রের একেকটি বিষয় নিয়ে প্রশ্ন করুন - আপনার ম্যাটেরিয়াল থেকে খুঁজে দেব।",
         "busy": "প্রশ্ন সমাধান করতে AI মডেল লাগে, আর সেটি এই মুহূর্তে ব্যস্ত। এক মিনিট পরে আবার চেষ্টা করুন।",
         "cut": "\n\n(উত্তর এখানে দৈর্ঘ্যের সীমায় পৌঁছেছে। বাকিগুলোর জন্য লিখুন “N নং প্রশ্ন থেকে বাকিগুলো সমাধান করো”।)",
-        "broken": "\n\n(AI মডেল ব্যস্ত থাকায় উত্তর এখানে থেমে গেছে। বাকিটার জন্য এক মিনিট পরে আবার বলুন।)",
     },
 }
 
@@ -275,11 +274,6 @@ def _solve_meta(paper: Paper, cut: str) -> dict:
                       "pages": paper.pages, "reads": paper.reads, "truncated": bool(cut), "cut": cut}}
 
 
-def _start_models(client) -> list[str | None]:
-    """The model each attempt starts with: the configured one, then (a broken-off stream) the next one."""
-    models = client._gemini_models()
-    return [None, models[1] if len(models) > 1 else None]
-
 
 def answer_stream(view, request, session, course, question: str, language: str, style: str):
     """The streamed turn: ``{"solving"}``, the solution's tokens, then ``done``."""
@@ -309,24 +303,16 @@ def answer_stream(view, request, session, course, question: str, language: str, 
             from apps.ai_engine.gemini_client import GeminiClient
 
             client = GeminiClient()
-            parts: list[str] = []
-            for attempt, first_model in enumerate(_start_models(client)):
-                if attempt:
-                    # A stream that broke off (a busy model mid-answer) starts again on the
-                    # next model; the student's view drops the partial text.
-                    parts = []
-                    yield _sse({"reset": True})
-                for token in solution_tokens(client, question, paper, style=style, language=language,
-                                             model=first_model):
-                    parts.append(token)
-                    yield _sse({"token": token, "delta": token})
-                if not client.last_stream_truncated:
-                    break
-                logger.warning("Solving %s: the answer broke off after %s characters (attempt %s).",
-                               document.pk, len("".join(parts)), attempt + 1)
-            cut = "busy" if client.last_stream_truncated else "length" if client.last_finish_reason == "MAX_TOKENS" else ""
+            # A stream that breaks off mid-answer (a busy model) starts again on the next model.
+            text, broken = yield from stream_whole(
+                client,
+                lambda model: solution_tokens(client, question, paper, style=style, language=language, model=model),
+                _sse,
+            )
+            parts = [text]
+            cut = "busy" if broken else "length" if client.last_finish_reason == "MAX_TOKENS" else ""
             if cut:
-                note = _messages(language)["broken" if cut == "busy" else "cut"]
+                note = cut_off_note(language) if cut == "busy" else _messages(language)["cut"]
                 parts.append(note)
                 yield _sse({"token": note, "delta": note})
             message = _store(view, session, question, user_message, content="".join(parts).strip(),

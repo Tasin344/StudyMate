@@ -28,6 +28,8 @@ from django.conf import settings
 from apps.ai_engine.intents import refers_to_material, web_search_query
 from apps.ai_engine.web_search import search_web
 
+from .streaming import cut_off_note, stream_whole
+
 logger = logging.getLogger("studymate.ai")
 
 AUTO, OFFER, OFF = "auto", "offer", "off"
@@ -150,13 +152,17 @@ def stream(service, web_plan: WebPlan, *, language: str, sse):
     if not results:
         return WebOutcome(query=query)
     prompt, system = service.web_answer_prompt(web_plan.question, results, language=language)
-    parts: list[str] = []
-    for token in service.client.generate_stream(
-        prompt, system_instruction=system, temperature=0.2, max_output_tokens=2048,
-    ):
-        parts.append(token)
-        yield sse({"token": token, "delta": token})
-    return WebOutcome(query=query, results=results, content="".join(parts).strip())
+    text, broken = yield from stream_whole(
+        service.client,
+        lambda model: service.client.generate_stream(prompt, system_instruction=system, temperature=0.2,
+                                                     max_output_tokens=2048, model=model),
+        sse,
+    )
+    if broken:
+        note = cut_off_note(language)
+        text += note
+        yield sse({"token": note, "delta": note})
+    return WebOutcome(query=query, results=results, content=text.strip())
 
 
 def answer(service, web_plan: WebPlan, *, language: str) -> WebOutcome:

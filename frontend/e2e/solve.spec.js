@@ -17,7 +17,9 @@ const SOLUTION = [
     'Tests the definitions of cyclic and symmetric expressions.\n',
     '**(গ) a²b + b²c + c²a**\n\n---\n\n',
     '#### খ) If (x + 2) is a factor of P(x), find the value of a.\n',
-    'Since (x + 2) is a factor, P(−2) = 0, so a = 2.\n**a = 2**\n',
+    'Since (x + 2) is a factor, P(−2) = 0, so a = 2.\n**a = 2**\n\n',
+    // A model that writes LaTeX anyway: shown as a textbook prints it (src/lib/mathText.js).
+    'D is the midpoint, so its position vector is \\frac{\\vec{a} + \\vec{b}}{2} and \\sqrt{16 - x^2} needs x^2 \\leq 16.\n',
 ].join('');
 
 let seq = 0;
@@ -74,6 +76,8 @@ test.describe('the tutor solves an uploaded paper', () => {
         await expect(conversation.getByText('খ) If (x + 2) is a factor of P(x), find the value of a.')).toBeVisible();
         await expect(conversation.getByText(/^#{2,}/)).toHaveCount(0);
         await expect(conversation.getByText('---', { exact: true })).toHaveCount(0);
+        await expect(conversation.getByText('D is the midpoint, so its position vector is (a⃗ + b⃗)/2 and √(16 - x²) needs x² ≤ 16.')).toBeVisible();
+        await expect(conversation.getByText(/\\frac|\\vec|\\sqrt/)).toHaveCount(0);
         await expect(conversation.getByTestId('videos-on-this')).toHaveCount(0);
         const scan = await new AxeBuilder({ page }).include('[aria-label="Conversation"]').withTags(['wcag2a', 'wcag2aa']).analyze();
         expect(scan.violations.filter(v => ['serious', 'critical'].includes(v.impact)).map(v => v.id)).toEqual([]);

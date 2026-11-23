@@ -26,6 +26,7 @@ from pydantic import BaseModel, StrictStr, ValidationError
 from apps.core.utils import normalize_whitespace
 
 from .exceptions import AIEngineError
+from .mathtext import latex_to_text
 
 logger = logging.getLogger("studymate.ai")
 
@@ -77,7 +78,8 @@ SYSTEM_INSTRUCTION = (
     "- Do not summarise, explain, correct, translate, or add headings, notes or commentary of your own.\n"
     "- Keep the reading order, headings, numbered and bulleted lists, question numbers and marks as written.\n"
     "- Tables: one row per line, cells separated by ' | '.\n"
-    "- Equations and formulas: plain text such as E = mc^2, x_1 + x_2, sqrt(b^2 - 4ac); no LaTeX.\n"
+    "- Equations and formulas: plain text with Unicode symbols, as a textbook prints them: E = mc², "
+    "x₁ + x₂, √(b² − 4ac), log₃ 4, (a + b)/2, a⃗, 3î + 2ĵ, ≤, ≠, ×; no LaTeX, no $ signs.\n"
     "- Handwriting: write what you can read; write [illegible] for a word you cannot read.\n"
     "- Diagrams and pictures: write only the words in them (labels, captions).\n"
     "- A blank page gets an empty text.\n"
@@ -311,7 +313,9 @@ def transcribe_pages(reader, numbers: list[int], *, client=None) -> dict[int, st
         missing = [number for number in batch if number not in parsed]
         if missing:
             logger.info("Scanned PDF: the model returned nothing for pages %s.", missing)
-        results.update(parsed)
+        # Formulas come back as LaTeX ("\\frac{\\vec{a} + \\vec{b}}{2}"): students read these pages
+        # as citations, past-paper and quiz questions, so they are written as a textbook prints them.
+        results.update({number: latex_to_text(text) for number, text in parsed.items()})
 
     if not answered:
         raise OCRUnavailable(f"No page could be read: {failure or 'every reply was invalid'}")

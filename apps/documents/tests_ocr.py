@@ -104,6 +104,19 @@ class ScannedDocumentIndexingTests(ScannedDocumentMixin, TestCase):
         self.assertGreaterEqual(event.tokens_in, 1200)  # the page reading is billed with the indexing
         self.assertIn("gemini-flash-lite-latest", event.metadata["ai_usage"]["by_model"])
 
+    def test_reprocessing_while_the_model_is_busy_keeps_the_pages_it_read_before(self):
+        self.fake_model(lecture_reply)
+        document = self.scanned_document()
+        self.assertEqual(process_document_task(str(document.id))["status"], "ready")
+
+        self.fake_model(lambda numbers, n: Exception("503 UNAVAILABLE. The model is overloaded."))
+        result = process_document_task(str(document.id))
+        document.refresh_from_db()
+        self.assertEqual(result["status"], "ready", document.status_message)
+        pages = dict(DocumentPage.objects.filter(document=document).values_list("page_number", "text"))
+        self.assertEqual(pages, LECTURE)
+        self.assertTrue(Chunk.objects.filter(document=document, page_number=2, text__contains="Fisher").exists())
+
     @override_settings(GEMINI_API_KEY="")
     def test_without_a_model_the_document_fails_with_a_plain_message(self):
         document = self.scanned_document()

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { fmtNum, locale, t } from '../lib/i18n';
+import { mathText } from '../lib/mathText.js';
 
 const DOCK_ID = 'bottom-dock';
 
@@ -322,7 +323,8 @@ export function Markdown({ text, className = '' }) {
     const flushPara = () => { if (para.length) { blocks.push({ type: 'p', text: para.join(' ') }); para = []; } };
     const flushList = () => { if (list) { blocks.push(list); list = null; } };
     String(text || '').replace(/\r\n/g, '\n').split('\n').forEach(raw => {
-        const line = raw.replace(/\s+$/, '');
+        // Formulas the model wrote in LaTeX read as a textbook prints them ("\frac{a}{b}" -> "a/b").
+        const line = mathText(raw).replace(/\s+$/, '');
         if (!line.trim()) { flushPara(); flushList(); return; }
         if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { flushPara(); flushList(); return; }  // a rule: the block break is enough
         const heading = line.match(/^(#{1,6})\s+(.*)$/);

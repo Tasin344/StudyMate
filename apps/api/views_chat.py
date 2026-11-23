@@ -44,6 +44,7 @@ from apps.core.usage import (
 )
 
 from . import chat_solve, chat_videos, chat_web
+from .streaming import cut_off_note, stream_whole
 from .exceptions import ai_error_message
 from .permissions import IsOwnerOrAdmin
 from .serializers import (
@@ -550,6 +551,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
 
             need_web = False
             web_meta: dict = {}
+            cut_meta: dict = {}
             try:
                 if search.retrieval_query and not web_plan.explicit:
                     # "Searched your material for: ..." before the first token.
@@ -591,16 +593,19 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                         search_query=search.prompt_query,
                     )
 
-                    for token in service.client.generate_stream(
-                        prompt,
-                        system_instruction=system_prompt,
-                        temperature=0.0,
-                        max_output_tokens=4096,
-                    ):
-                        accumulated.append(token)
-                        yield _sse({"token": token, "delta": token})
+                    # A stream that breaks off mid-answer (a busy model) starts again on the
+                    # next model; one that breaks off again is said to be cut off.
+                    streamed, broken = yield from stream_whole(
+                        service.client,
+                        lambda model: service.client.generate_stream(
+                            prompt, system_instruction=system_prompt, temperature=0.0, max_output_tokens=4096,
+                            model=model,
+                        ),
+                        _sse,
+                    )
+                    accumulated[:] = [streamed] if streamed else []
 
-                    raw = "".join(accumulated).strip()
+                    raw = streamed.strip()
                     if NOT_FOUND_MARKER in raw.upper() or (
                         not service.client.use_fallback and _looks_like_refusal(raw)
                     ):
@@ -614,6 +619,11 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                     else:
                         final_status = Message.AnswerStatus.GROUNDED
                         final_content = raw
+                        if broken:
+                            note = cut_off_note(language)
+                            final_content = raw + note
+                            cut_meta = {"cut": "busy"}
+                            yield _sse({"token": note, "delta": note})
 
                 if need_web:
                     outcome = yield from chat_web.stream(service, web_plan, language=language, sse=_sse)
@@ -647,7 +657,8 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                         web_results=final_web_results,
                         retrieval_trace=_build_trace(search, started),
                         prompt_version=PROMPT_VERSION,
-                        metadata={**_message_metadata(safety), **_turn_metadata(search.query_info, plan), **web_meta},
+                        metadata={**_message_metadata(safety), **_turn_metadata(search.query_info, plan), **web_meta,
+                                  **cut_meta},
                     )
                     self._store_citations(assistant_message, chunks)
 
@@ -681,7 +692,8 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                 except Exception:  # noqa: BLE001
                     logger.warning("Could not record chat usage event", exc_info=True)
 
-                verifying = _should_verify(final_status, style)
+                # An answer cut off mid-way is labelled as such, not checked as a whole answer.
+                verifying = _should_verify(final_status, style) and not cut_meta
                 yield _sse(
                     {
                         "done": True,

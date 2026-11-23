@@ -28,7 +28,8 @@ class ExtractionError(Exception):
 # --------------------------------------------------------------------------
 # PDF
 # --------------------------------------------------------------------------
-def extract_pdf(path: str, *, max_pages: int | None = None) -> list[tuple[int, str]]:
+def extract_pdf(path: str, *, max_pages: int | None = None,
+                previous: dict[int, str] | None = None) -> list[tuple[int, str]]:
     """Extract text page by page from a PDF.
 
     Pages without selectable text (scans, photos of notes) are read by the AI
@@ -36,6 +37,11 @@ def extract_pdf(path: str, *, max_pages: int | None = None) -> list[tuple[int, s
     its number in the original document.  ``max_pages`` (default
     ``MAX_DOCUMENT_PAGES``) is the caller's page limit: a longer PDF is
     refused by the caller, so its pages are never sent to the model.
+
+    ``previous`` (re-processing an indexed document) maps page numbers to the
+    text stored the last time: a page the model cannot read now keeps its
+    earlier reading when that one was good, instead of falling back to a
+    garbled text layer (a busy model must not make a document worse).
     """
     try:
         from pypdf import PdfReader
@@ -72,30 +78,55 @@ def extract_pdf(path: str, *, max_pages: int | None = None) -> list[tuple[int, s
     scanned = [number for number, text in pages if ocr.page_needs_reading(text)]
     if scanned:
         limit = int(settings.MAX_DOCUMENT_PAGES if max_pages is None else max_pages)
-        pages = _read_scanned_pages(reader, pages, scanned, limit)
+        pages = _read_scanned_pages(reader, pages, scanned, limit, previous or {})
     return pages
 
 
-def _read_scanned_pages(reader, pages, scanned, limit) -> list[tuple[int, str]]:
+def _earlier_readings(pages, scanned, previous) -> list[tuple[int, str]]:
+    """``pages`` with each unread page in ``scanned`` given its earlier reading, if that was good."""
+    from . import ocr
+
+    kept = []
+    for number, text in pages:
+        earlier = normalize_whitespace(previous.get(number) or "")
+        if number in scanned and earlier and not ocr.page_needs_reading(earlier):
+            kept.append((number, earlier))
+        else:
+            kept.append((number, text))
+    return kept
+
+
+def _unread(pages, unread) -> list[tuple[int, str]]:
+    """The fallback ``unread`` (see :func:`_earlier_readings`), logging the pages that keep an earlier reading."""
+    restored = sum(1 for (_, text), (_, kept) in zip(pages, unread) if text != kept)
+    if restored:
+        logger.info("Scanned PDF: %d page(s) keep their earlier reading.", restored)
+    return unread
+
+
+def _read_scanned_pages(reader, pages, scanned, limit, previous=None) -> list[tuple[int, str]]:
     """``pages`` with the scanned ones read by the model (see :func:`extract_pdf`).
 
     A PDF that also has selectable text keeps it when the model is not
-    available or fails; a fully scanned one raises ``ExtractionError`` with a
-    message for the student (the details are logged, never shown).
+    available or fails (a page read well the last time keeps that reading); a
+    fully scanned one raises ``ExtractionError`` with a message for the
+    student (the details are logged, never shown).
     """
     from . import ocr
 
-    has_text = any(text for _, text in pages)
+    previous = previous or {}
+    unread = _earlier_readings(pages, set(scanned), previous)  # what a page is when the model fails
+    has_text = any(text for _, text in unread)
     if len(pages) > limit:
         if has_text:
-            return pages  # the caller refuses it with its page-limit message
+            return _unread(pages, unread)  # the caller refuses it with its page-limit message
         raise ExtractionError(
             f"This document has {len(pages)} pages; the limit is {limit} pages per document. "
             "Split it into smaller files and upload them separately."
         )
     if not ocr.ocr_available():
         if has_text:
-            return pages
+            return _unread(pages, unread)
         logger.warning("A scanned PDF cannot be read: the page reader is off or has no Gemini model.")
         raise ExtractionError(ocr.UNAVAILABLE_MESSAGE)
 
@@ -105,11 +136,11 @@ def _read_scanned_pages(reader, pages, scanned, limit) -> list[tuple[int, str]]:
         logger.warning("Scanned PDF pages could not be read: %s", exc,
                        exc_info=not isinstance(exc, ocr.OCRUnavailable))
         if has_text:
-            return pages
+            return _unread(pages, unread)
         raise ExtractionError(ocr.UNAVAILABLE_MESSAGE) from exc
 
     merged = []
-    for number, text in pages:
+    for number, text in unread:
         transcript = normalize_whitespace(read.get(number, ""))
         merged.append((number, transcript or text))
     if not any(text for _, text in merged):
@@ -305,13 +336,15 @@ def detect_file_type(filename: str) -> str | None:
     return None
 
 
-def extract_text(path: str, file_type: str, *, max_pages: int | None = None) -> list[tuple[int, str]]:
+def extract_text(path: str, file_type: str, *, max_pages: int | None = None,
+                 previous: dict[int, str] | None = None) -> list[tuple[int, str]]:
     """Extract text from a document.
 
     Args:
         path: absolute path to the file on disk.
         file_type: one of ``pdf``, ``docx``, ``pptx``, ``txt``.
         max_pages: the caller's page limit for a PDF (see :func:`extract_pdf`).
+        previous: a re-processed PDF's stored page texts (see :func:`extract_pdf`).
 
     Returns:
         A list of ``(page_number, text)`` pairs.
@@ -320,7 +353,7 @@ def extract_text(path: str, file_type: str, *, max_pages: int | None = None) -> 
     if extractor is None:
         raise ExtractionError(f"Unsupported file type: {file_type!r}")
     if extractor is extract_pdf:
-        return extract_pdf(path, max_pages=max_pages)
+        return extract_pdf(path, max_pages=max_pages, previous=previous)
     return extractor(path)
 
 

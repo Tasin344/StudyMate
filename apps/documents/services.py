@@ -344,7 +344,9 @@ class DocumentIndexer:
                 raise ExtractionError("The uploaded file is no longer on disk.")
 
             # --- 1. extract ------------------------------------------------
-            extracted = extract_text(path, document.file_type)
+            # Re-processing: a page the model cannot read now keeps a good earlier reading.
+            previous = dict(DocumentPage.objects.filter(document=document).values_list("page_number", "text"))
+            extracted = extract_text(path, document.file_type, previous=previous)
         finally:
             if tmp_path:
                 try:
