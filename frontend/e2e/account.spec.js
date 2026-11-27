@@ -50,7 +50,7 @@ test.describe('account', () => {
 
         const staff = await pageAs(browser, 'staff', testInfo);
         await staff.page.goto('/#/admin/support');
-        await expect(staff.page.getByRole('tab', { name: /Support/ })).toHaveAttribute('aria-selected', 'true');
+        await expect(staff.page.getByRole('navigation', { name: 'Admin console' }).getByRole('link', { name: /Support/ })).toHaveAttribute('aria-current', 'page');
         await staff.page.getByLabel('Search tickets').fill(subject);
         await staff.page.getByRole('button', { name: `Open ticket ${subject}` }).click();
         const ticket = staff.page.getByRole('dialog', { name: subject });
@@ -84,7 +84,7 @@ test.describe('account', () => {
         const title = unique('Exam timetable', testInfo);
         const staff = await pageAs(browser, 'staff', testInfo);
         await staff.page.goto('/#/admin/announcements');
-        await expect(staff.page.getByRole('tab', { name: /Announcements/ })).toHaveAttribute('aria-selected', 'true');
+        await expect(staff.page.getByRole('heading', { level: 1, name: 'Announcements' })).toBeVisible();
         await staff.page.getByLabel('Title').fill(title);
         await staff.page.getByLabel('Message (optional)').fill('Finals start on 5 January. Check the planner.');
         // The audience chips sit inside the form: choosing one must not send it.
@@ -133,6 +133,33 @@ test.describe('account', () => {
         await expect(del).toBeDisabled();
         await dialog.getByLabel(/^Type e2e_friend to confirm/).fill('e2e_frien');
         await expect(del).toBeDisabled();
+        await staff.done();
+    });
+
+    test('staff land on the admin console, and its sections are their menu', async ({ browser }, testInfo) => {
+        const staff = await pageAs(browser, 'staff', testInfo);
+        const { page } = staff;
+        await page.goto('/#/');
+        await expect(page).toHaveURL(/#\/admin$/);
+        await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+        const nav = page.getByRole('navigation', { name: 'Admin console' });
+        await expect(nav.getByRole('link', { name: /Overview/ })).toHaveAttribute('aria-current', 'page');
+        // None of the study app's destinations.
+        for (const name of [/^Dashboard$/, /^Courses$/, /^Tutor$/, /^Planner$/]) await expect(page.getByRole('link', { name })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Study tools' })).toHaveCount(0);
+
+        await nav.getByRole('link', { name: /Users/ }).click();
+        await expect(page).toHaveURL(/#\/admin\/users$/);
+        await expect(page.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible();
+        await expect(nav.getByRole('link', { name: /Users/ })).toHaveAttribute('aria-current', 'page');
+        await expect(nav.getByRole('link', { name: /Overview/ })).not.toHaveAttribute('aria-current', 'page');
+        // The logo goes back to the console, not to a student dashboard.
+        await page.getByRole('banner').getByRole('link', { name: /StudyMate/ }).click();
+        await expect(page).toHaveURL(/#\/admin$/);
+        // The account menu names the role and keeps the account pages, without "Help & feedback".
+        await page.getByRole('button', { name: 'Account menu' }).click();
+        await expect(page.getByRole('menu').getByText('Staff account')).toBeVisible();
+        await expect(page.getByRole('menuitem', { name: /Help & feedback/ })).toHaveCount(0);
         await staff.done();
     });
 

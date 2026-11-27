@@ -1,7 +1,7 @@
 // Extension slot: Staff console (admin) + Help & feedback.
 // The app shell merges these exports (see ./index.js):
 //   routes:      [{ path: 'segment', render: ({ seg, user, setUser }) => <Page/> }]  -> #/segment/...
-//   nav:         [{ path: '#/segment', icon: 'bi-…', label: '…', group?: 'learn'|'practise'|'plan', hint?, order?, staffOnly?: bool }]
+//   nav:         [{ path: '#/segment', icon: 'bi-…', label: '…', group?: 'learn'|'practise'|'plan', hint?, order?, staffOnly?: bool, studentOnly?: bool }]
 //                -> Study tools panel + More sheet (with a group) or the account menu (without); see components/navigation.js
 //   headerItems: [Component]  rendered in the top bar (receives { user })
 //   globals:     [Component]  rendered once inside the signed-in app (receives { user, setUser })
@@ -26,8 +26,8 @@ export const routes = [
 ];
 
 export const nav = [
-    { path: '#/support', icon: 'bi-life-preserver', get label() { return t('common.helpFeedback'); } },
-    { path: '#/admin', icon: 'bi-shield-lock', get label() { return t('nav.adminConsole'); }, staffOnly: true },
+    // Staff answer support messages in the console rather than sending them.
+    { path: '#/support', icon: 'bi-life-preserver', get label() { return t('common.helpFeedback'); }, studentOnly: true },
 ];
 
 export const headerItems = [];

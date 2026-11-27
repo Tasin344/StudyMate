@@ -43,9 +43,10 @@ class UserSerializer(serializers.ModelSerializer):
             "date_joined",
             "avatar",
             "is_staff",
+            "is_superuser",
             "timezone",
         )
-        read_only_fields = ("id", "role", "streak_days", "date_joined", "is_staff", "timezone")
+        read_only_fields = ("id", "role", "streak_days", "date_joined", "is_staff", "is_superuser", "timezone")
 
     def get_avatar(self, obj) -> str | None:
         """The picture's URL: an authenticated view, since uploads are private.

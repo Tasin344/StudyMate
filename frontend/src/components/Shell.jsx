@@ -1,13 +1,24 @@
 import { extensionHeaderItems, extensionNav } from '../extensions';
 import React, { useState, useEffect, useRef } from 'react';
 import { LanguageMenuItems, LanguageToggle } from './LanguageSwitcher';
-import { DAILY, navFor, useNavFlags } from './navigation';
+import { ADMIN_SECTIONS, DAILY, isCurrent, navFor, useNavBadges, useNavFlags } from './navigation';
 import { Avatar, BTN_BASE, BTN_SIZES, Logo, btn } from './ui';
 import { install, useHashRoute } from '../lib/hooks';
 import { applyProjector, useProjector } from '../lib/projector';
 import { t } from '../lib/i18n';
 
 export const isActive = (route, path) => (path === '#/' ? (route === '#/' || route === '#' || route === '') : (route === path || route.startsWith(path + '/')));
+
+// An attention count on an admin section (open tickets, failed uploads): visible pill + spoken text.
+function NavBadge({ count, className = '' }) {
+    if (!count) return null;
+    return (
+        <>
+            <span aria-hidden="true" className={`min-w-[18px] h-[18px] px-1 rounded-full bg-accent text-zinc-950 text-[10px] font-bold leading-[18px] text-center tabular-nums ${className}`}>{count > 99 ? '99+' : count}</span>
+            <span className="sr-only">{t('nav.admin.attention', { count })}</span>
+        </>
+    );
+}
 
 export function Shell({ user, onLogout, children }) {
     const { route } = useHashRoute();
@@ -67,12 +78,21 @@ export function Shell({ user, onLogout, children }) {
 
     const name = (user && (user.full_name || user.username)) || '';
     const navFlags = useNavFlags();
-    const { groups, account } = navFor(user, extensionNav, navFlags);
-    const daily = DAILY.map(n => n.path);
+    const badges = useNavBadges();
+    // Staff run the platform: the admin console's sections replace the study app's destinations.
+    const staff = !!(user && user.is_staff);
+    const { groups: studyGroups, account } = navFor(user, extensionNav, navFlags);
+    const groups = staff ? [] : studyGroups;
+    const primary = staff ? ADMIN_SECTIONS : DAILY;
+    const bar = staff ? ADMIN_SECTIONS.filter(s => s.bar) : DAILY;
+    const barPaths = bar.map(n => n.path);
     // The phone's More sheet: every group without the bottom-bar destinations, then the account.
-    const sheetGroups = groups.map(g => ({ ...g, items: g.items.filter(n => !daily.includes(n.path)) })).filter(g => g.items.length);
+    const sheetGroups = staff
+        ? [{ key: 'admin', icon: 'bi-shield-lock', label: t('nav.adminConsole'), items: ADMIN_SECTIONS.filter(s => !s.bar) }]
+        : groups.map(g => ({ ...g, items: g.items.filter(n => !barPaths.includes(n.path)) })).filter(g => g.items.length);
     const toolsActive = groups.some(g => g.items.some(n => isActive(route, n.path))) && !DAILY.some(n => isActive(route, n.path));
-    const moreActive = !DAILY.some(n => isActive(route, n.path)) && (toolsActive || account.some(n => isActive(route, n.path)));
+    const moreActive = !bar.some(n => isCurrent(route, n))
+        && (toolsActive || sheetGroups.some(g => g.items.some(n => isCurrent(route, n))) || account.some(n => isActive(route, n.path)));
     const pageKey = route.split('?')[0];
 
     return (
@@ -82,21 +102,22 @@ export function Shell({ user, onLogout, children }) {
 
             <header className="sticky top-0 z-50 glass border-b border-white/5">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-                    <a href="#/" className="flex items-center gap-2.5 no-underline shrink-0">
+                    <a href={staff ? '#/admin' : '#/'} className="flex items-center gap-2.5 no-underline shrink-0">
                         <Logo size={32} />
                         <span className="font-display font-semibold text-lg tracking-tight">StudyMate<span className="text-accent">{t('common.ai')}</span></span>
                     </a>
-                    <nav aria-label={t('shell.primary')} className="hidden lg:flex items-center gap-1 relative">
-                        {DAILY.map(n => {
-                            const active = isActive(route, n.path);
+                    <nav aria-label={staff ? t('nav.adminConsole') : t('shell.primary')} className="hidden lg:flex items-center gap-1 relative">
+                        {primary.map(n => {
+                            const active = isCurrent(route, n);
                             return (
                                 <a key={n.path} href={n.path} aria-current={active ? 'page' : undefined} title={n.label}
-                                   className={`px-3 py-2 rounded-lg text-sm font-medium transition inline-flex items-center gap-1.5 ${active ? 'text-accent bg-accent/10' : 'text-ink-muted hover:text-ink hover:bg-white/5'}`}>
-                                    <i className={`bi ${n.icon}`} /><span className="hidden xl:inline">{n.label}</span>
+                                   className={`relative px-3 py-2 rounded-lg text-sm font-medium transition inline-flex items-center gap-1.5 ${active ? 'text-accent bg-accent/10' : 'text-ink-muted hover:text-ink hover:bg-white/5'}`}>
+                                    <i className={`bi ${n.icon}`} aria-hidden="true" /><span className="hidden xl:inline">{n.label}</span>
+                                    {staff && <NavBadge count={badges[n.id]} className="absolute -top-1 -right-1 xl:static" />}
                                 </a>
                             );
                         })}
-                        <div ref={toolsRef}>
+                        {!staff && <div ref={toolsRef}>
                             <button type="button" onClick={() => setToolsOpen(o => !o)} aria-expanded={toolsOpen} aria-controls="study-tools" aria-label={t('nav.tools')} title={t('nav.tools')}
                                     className={`px-3 py-2 rounded-lg text-sm font-medium transition inline-flex items-center gap-1.5 ${toolsActive || toolsOpen ? 'text-accent bg-accent/10' : 'text-ink-muted hover:text-ink hover:bg-white/5'}`}>
                                 <i className="bi bi-grid-3x3-gap" aria-hidden="true" /><span className="hidden xl:inline">{t('nav.tools')}</span><i className={`bi bi-chevron-down text-[10px] transition-transform ${toolsOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
@@ -129,7 +150,7 @@ export function Shell({ user, onLogout, children }) {
                                 </div>
                                 </div>
                             )}
-                        </div>
+                        </div>}
                     </nav>
                     <div className="flex items-center gap-2">
                         {extensionHeaderItems.map((H, i) => <H key={i} user={user} />)}
@@ -148,6 +169,7 @@ export function Shell({ user, onLogout, children }) {
                                         <Avatar user={user} size={40} />
                                         <div className="min-w-0"><p className="text-sm font-medium truncate">{name}</p><p className="text-xs text-ink-muted truncate">{user && user.email}</p></div>
                                     </div>
+                                    {staff && <p className="px-3 pt-1 pb-2 text-[11px] font-mono uppercase tracking-widest text-accent flex items-center gap-1.5"><i className="bi bi-shield-lock" aria-hidden="true" />{user.is_superuser ? t('nav.admin.superuser') : t('nav.admin.staff')}</p>}
                                     {account.map(n => [n.path, n.icon, n.label]).map(([href, icon, label]) => (
                                         <a key={href} href={href} role="menuitem" className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-ink-muted hover:text-ink hover:bg-white/5">
                                             <i className={`bi ${icon}`} />{label}
@@ -175,15 +197,16 @@ export function Shell({ user, onLogout, children }) {
             </header>
 
             {/* Mobile / tablet bottom navigation: 4 destinations + More */}
-            <nav aria-label={t('shell.primary')} className="bottom-nav fixed bottom-0 inset-x-0 z-50 glass border-t border-white/5 lg:hidden pb-[env(safe-area-inset-bottom)]">
+            <nav aria-label={staff ? t('nav.adminConsole') : t('shell.primary')} className="bottom-nav fixed bottom-0 inset-x-0 z-50 glass border-t border-white/5 lg:hidden pb-[env(safe-area-inset-bottom)]">
                 <div className="grid grid-cols-5">
-                    {DAILY.map(n => {
-                        const active = isActive(route, n.path);
+                    {bar.map(n => {
+                        const active = isCurrent(route, n);
                         return (
                             <a key={n.path} href={n.path} aria-current={active ? 'page' : undefined}
                                className={`relative flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium transition ${active ? 'text-accent' : 'text-ink-muted'}`}>
                                 {active && <span className="absolute top-0 h-0.5 w-8 rounded-full bg-accent" />}
-                                <i className={`bi ${n.icon} text-lg leading-none`} />{n.short || n.label}
+                                <i className={`bi ${n.icon} text-lg leading-none`} aria-hidden="true" />{n.short || n.label}
+                                {staff && <NavBadge count={badges[n.id]} className="absolute top-1 left-1/2 ml-2" />}
                             </a>
                         );
                     })}
@@ -209,8 +232,8 @@ export function Shell({ user, onLogout, children }) {
                                     <h2 id={`more-${g.key}`} className="text-[11px] font-mono uppercase tracking-widest text-ink-muted mb-2 flex items-center gap-1.5"><i className={`bi ${g.icon}`} aria-hidden="true" />{g.label}</h2>
                                     <div className="grid grid-cols-3 gap-2">
                                         {g.items.map(n => (
-                                            <a key={n.path} href={n.path} aria-current={isActive(route, n.path) ? 'page' : undefined}
-                                               className={`flex flex-col items-center gap-1.5 p-3 rounded-2xl text-xs text-center transition ${isActive(route, n.path) ? 'bg-accent/10 text-accent' : 'bg-white/5 text-ink hover:bg-white/10'}`}>
+                                            <a key={n.path} href={n.path} aria-current={isCurrent(route, n) ? 'page' : undefined}
+                                               className={`flex flex-col items-center gap-1.5 p-3 rounded-2xl text-xs text-center transition ${isCurrent(route, n) ? 'bg-accent/10 text-accent' : 'bg-white/5 text-ink hover:bg-white/10'}`}>
                                                 <i className={`bi ${n.icon} text-xl`} aria-hidden="true" />{n.label}
                                             </a>
                                         ))}

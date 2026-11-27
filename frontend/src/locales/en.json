@@ -409,6 +409,20 @@
       "forecast": "Likely questions and marks at risk",
       "analytics": "Your progress over time",
       "marking": "A written answer marked out of its marks"
+    },
+    "admin": {
+      "overview": "Overview",
+      "users": "Users",
+      "support": "Support",
+      "documents": "Documents",
+      "announcements": "Announcements",
+      "audit": "Audit log",
+      "staff": "Staff account",
+      "superuser": "Superuser account",
+      "attention": {
+        "one": "{count} needs attention",
+        "other": "{count} need attention"
+      }
     }
   },
   "groups": {

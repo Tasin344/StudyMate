@@ -7,9 +7,13 @@
 //            included); phones: sections of the More sheet (without the bottom-bar ones).
 //   account  everything about the account: the avatar menu and the sheet's last section.
 //
+//   ADMIN    staff accounts run the platform instead of studying: their header and bottom bar
+//            list the admin console's sections (ADMIN_SECTIONS), and #/ opens the console.
+//
 // Extension nav entries (src/extensions/*.jsx) name their group with `group`; without
-// one they belong to the account. `staffOnly` entries are only shown to staff; entries
-// with a `flag` only while that flag is on (setNavFlag, e.g. 'studies' from research/arm.js).
+// one they belong to the account. `staffOnly` entries are only shown to staff, `studentOnly`
+// ones only to students; entries with a `flag` only while that flag is on (setNavFlag, e.g.
+// 'studies' from research/arm.js).
 import { useEffect, useState } from 'react';
 import { t } from '../lib/i18n';
 
@@ -31,6 +35,47 @@ export function useNavFlags() {
         return () => { listeners.delete(setCurrent); };
     }, []);
     return current;
+}
+
+// Counts on admin sections that need someone (open tickets, failed uploads), set by the console.
+let badges = {};
+const badgeListeners = new Set();
+
+/** Set the admin sections' attention counts, e.g. { support: 3, documents: 0 }. */
+export function setNavBadges(next) {
+    badges = { ...next };
+    badgeListeners.forEach(fn => fn(badges));
+}
+
+export function useNavBadges() {
+    const [current, setCurrent] = useState(badges);
+    useEffect(() => {
+        badgeListeners.add(setCurrent);
+        setCurrent(badges);
+        return () => { badgeListeners.delete(setCurrent); };
+    }, []);
+    return current;
+}
+
+const adminPath = (id) => (id === 'overview' ? '#/admin' : `#/admin/${id}`);
+
+/** The admin console's sections: the staff header, bottom bar (`bar`) and More sheet. */
+export const ADMIN_SECTIONS = [
+    { id: 'overview', icon: 'bi-speedometer2', bar: true, get label() { return t('nav.admin.overview'); } },
+    { id: 'users', icon: 'bi-people', bar: true, get label() { return t('nav.admin.users'); } },
+    { id: 'support', icon: 'bi-life-preserver', bar: true, get label() { return t('nav.admin.support'); } },
+    { id: 'documents', icon: 'bi-file-earmark-text', bar: true, get label() { return t('nav.admin.documents'); } },
+    { id: 'announcements', icon: 'bi-megaphone', get label() { return t('nav.admin.announcements'); } },
+    { id: 'audit', icon: 'bi-journal-check', get label() { return t('nav.admin.audit'); } },
+    { id: 'study', icon: 'bi-clipboard2-data', get label() { return t('research.staff.tab'); } },
+].map(s => ({ ...s, path: adminPath(s.id) }));
+
+/** Whether a nav entry is the current page (the console's overview also answers to #/admin/overview). */
+export function isCurrent(route, n) {
+    const r = route.split('?')[0];
+    if (n.id === 'overview' && n.path === '#/admin') return r === '#/admin' || r === '#/admin/' || r === '#/admin/overview';
+    if (n.path === '#/') return r === '#/' || r === '#' || r === '';
+    return r === n.path || r.startsWith(n.path + '/');
 }
 
 export const GROUPS = [
@@ -58,7 +103,8 @@ const CORE = [
 /** Items of a group sort by `order` (then as listed); account items keep their order. */
 export function navFor(user, extensionNav, on = {}) {
     const staff = !!(user && user.is_staff);
-    const items = DAILY.slice(1).concat(CORE, extensionNav).filter(n => (!n.staffOnly || staff) && (!n.flag || on[n.flag]))
+    const items = DAILY.slice(1).concat(CORE, extensionNav)
+        .filter(n => (!n.staffOnly || staff) && (!n.studentOnly || !staff) && (!n.flag || on[n.flag]))
         .map((n, i) => ({ n, i })).sort((a, b) => ((a.n.order ?? 99) - (b.n.order ?? 99)) || (a.i - b.i)).map(x => x.n);
     const known = new Set(GROUPS.map(g => g.key));
     return {

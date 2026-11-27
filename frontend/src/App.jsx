@@ -1,7 +1,7 @@
 import { extensionGlobals, extensionRoutes } from './extensions';
 import React from 'react';
 import { Shell } from './components/Shell';
-import { InstallBanner, Logo, NotFoundPage, UIHost, btn } from './components/ui';
+import { InstallBanner, LoadingSkeleton, Logo, NotFoundPage, UIHost, btn } from './components/ui';
 import { install, installNudgeDue, rememberInstallDismissed, useAuth, useHashRoute, usePWAInstall } from './lib/hooks';
 import { bindProfile, t, useLanguage } from './lib/i18n';
 import { AnalyticsPage, KnowledgeMapPage } from './pages/Analytics';
@@ -42,6 +42,9 @@ export class ErrorBoundary extends React.Component {
 }
 
 // ─── App ───────────────────────────────────────────────────────────────────────
+// Addresses that mean "home" for a signed-in staff account (the bare address, #/, sign-in screens).
+const STAFF_HOME_FROM = /^(#\/?|#\/(login|register)\/?)?$/;
+
 export function App() {
     const { user, loading, connectionError, retryConnection, login, register, logout, setUser } = useAuth();
     const { route } = useHashRoute();
@@ -53,8 +56,12 @@ export function App() {
     // The sign-in screens have no signed-in page: signing in or registering there
     // (also after a 401 bounced the visitor to #/login) lands on the dashboard.
     // Reads the live hash, so a redirect made by a global (PendingShareRedirect) wins.
+    // Staff run the platform rather than study: their home is the admin console.
     React.useEffect(() => {
-        if (user && /^#\/(login|register)\/?$/.test(window.location.hash)) window.location.replace('#/');
+        if (!user) return;
+        const hash = window.location.hash;
+        if (user.is_staff && STAFF_HOME_FROM.test(hash)) window.location.replace('#/admin');
+        else if (/^#\/(login|register)\/?$/.test(hash)) window.location.replace('#/');
     }, [user, route]);
 
     if (loading) {
@@ -89,7 +96,9 @@ export function App() {
     }
 
     let page;
-    if (seg.length === 0 || seg[0] === 'login' || seg[0] === 'register') page = <DashboardPage user={user} />;
+    // Staff: the redirect above is on its way; never flash (or load) the student dashboard.
+    if (user.is_staff && (seg.length === 0 || seg[0] === 'login' || seg[0] === 'register')) page = <LoadingSkeleton />;
+    else if (seg.length === 0 || seg[0] === 'login' || seg[0] === 'register') page = <DashboardPage user={user} />;
     else if (seg[0] === 'planner') page = <PlannerPage />;
     else if (seg[0] === 'courses') page = seg[1] ? <CourseDetailPage key={seg[1]} courseId={seg[1]} /> : <CoursesPage />;
     else if (seg[0] === 'documents') page = <DocumentsPage key={r} initialModal={seg[1] === 'clip' ? 'clip' : seg[1] === 'upload' ? 'upload' : null} />;

@@ -204,3 +204,17 @@ class AnnouncementTests(StaffApiBase):
         self.assertEqual(self.client.get(self.URL).status_code, 403)
         self.assertFalse(Notification.objects.exists())
         self.assertFalse(Announcement.objects.exists())
+
+
+class ProfileRoleTests(ActionBase):
+    """The SPA's shell picks the admin menu from the profile's is_staff / is_superuser."""
+
+    def test_the_profile_says_whether_the_account_is_a_superuser_and_nobody_can_set_it(self):
+        self.assertFalse(self.client.get("/api/auth/profile/").data["is_superuser"])
+        self.client.force_authenticate(self.student)
+        response = self.client.patch("/api/auth/profile/", {"is_superuser": True, "is_staff": True}, format="json")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.student.refresh_from_db()
+        self.assertEqual((self.student.is_superuser, self.student.is_staff), (False, False))
+        self.as_superuser()
+        self.assertTrue(self.client.get("/api/auth/profile/").data["is_superuser"])

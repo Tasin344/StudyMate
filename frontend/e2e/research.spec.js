@@ -82,7 +82,7 @@ test.describe('classmate study', () => {
         const staff = await staffPage(browser, testInfo);
         await staff.page.goto('/#/admin/study');
         await staff.page.reload();
-        await staff.page.getByRole('tab', { name: /Study/ }).waitFor();
+        await staff.page.getByRole('heading', { level: 1, name: 'Study' }).waitFor();
         await staff.page.getByRole('button', { name: 'New study' }).first().click();
         const dialog = staff.page.getByRole('dialog');
         await dialog.getByLabel('Title').fill(title);
