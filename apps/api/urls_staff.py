@@ -26,4 +26,5 @@ urlpatterns: list = [
     path("staff/tickets/", v.StaffTicketListView.as_view(), name="staff-tickets"),
     path("staff/tickets/<int:pk>/", v.StaffTicketDetailView.as_view(), name="staff-ticket-detail"),
     path("staff/audit/", v.StaffAuditListView.as_view(), name="staff-audit"),
+    path("staff/announcements/", v.StaffAnnouncementView.as_view(), name="staff-announcements"),
 ]

@@ -176,3 +176,42 @@ class PushSubscription(models.Model):
         if update_fields is not None and "endpoint" in update_fields:
             kwargs["update_fields"] = {*update_fields, "endpoint_hash"}
         super().save(*args, **kwargs)
+
+
+class Announcement(models.Model):
+    """A message staff send to every student (or everyone) from the admin console.
+
+    Each recipient gets an in-app ``Notification`` (kind ``system``,
+    ``dedupe_key`` ``announcement:<pk>``), so sending is idempotent and the
+    inbox, unread badge and mark-as-read work as for any notification. No
+    email or push is sent: a mass email needs the server's mail set up and
+    the students' consent.
+    """
+
+    class Audience(models.TextChoices):
+        STUDENTS = "students", "All students"
+        EVERYONE = "everyone", "Everyone (students and staff)"
+
+    title = models.CharField(max_length=120)
+    body = models.TextField(max_length=1000, blank=True)
+    url = models.CharField(max_length=300, blank=True, help_text="Optional SPA route, e.g. #/planner")
+    audience = models.CharField(max_length=10, choices=Audience.choices, default=Audience.STUDENTS)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="announcements_sent",
+    )
+    #: The sender's username, kept when their account is gone.
+    created_by_repr = models.CharField(max_length=150, blank=True)
+    recipients = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"Announcement: {self.title}"
+
+    @property
+    def dedupe_key(self) -> str:
+        return f"announcement:{self.pk}"
+

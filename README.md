@@ -179,6 +179,22 @@ The console is opened only to a user whose role is `admin`; a student who
 finds the address is sent back to their own dashboard with a message
 rather than a bare error. The record editors are one link away.
 
+Staff also act from the app's own console (`#/admin`, staff accounts only),
+and every action lands in the **audit log** with who did it and what
+changed:
+
+| Tab | What staff can do |
+|---|---|
+| **Users** | search; open an account; deactivate or reactivate it; resend the verification email; reset today's AI quota; set the student's own **daily AI limits** (questions and generations a day, empty = the site default, with a reason); **delete the account** and all its data, only after typing the username |
+| **Documents** | re-run an upload that failed |
+| **Support** | answer and resolve help messages |
+| **Announcements** | send a message to every student's (or everyone's) notification bell, optionally opening a page; see what was sent and to how many people. In-app only: no email or push |
+| **Audit log** | every staff action, filterable by kind |
+
+Changing who is staff, and deleting a staff account, need a **superuser**.
+Nobody can change or delete their own account from the console, and
+superuser accounts are changed only in the Django admin.
+
 ### Breadcrumbs, palette and theme
 
 * **Breadcrumbs** on every page, built from `sm_breadcrumbs` and set by the

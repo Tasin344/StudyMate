@@ -1,8 +1,9 @@
-// Staff console (#/admin/<tab>): overview, users, documents, support inbox, audit log.
+// Staff console (#/admin/<tab>): overview, users, documents, support inbox, announcements, audit log.
 import React, { useCallback, useEffect, useState } from 'react';
 import { EYEBROW, H1, Tabs } from '../components/ui';
 import { API } from '../lib/api';
 import { t as tr } from '../lib/i18n';
+import { AnnouncementsTab } from './AnnouncementsTab';
 import { AuditTab } from './AuditTab';
 import { DocumentsTab } from './DocumentsTab';
 import { OverviewTab } from './OverviewTab';
@@ -10,7 +11,7 @@ import { StudyTab } from './StudyTab';
 import { TicketsTab } from './TicketsTab';
 import { UsersTab } from './UsersTab';
 
-const TAB_IDS = ['overview', 'users', 'documents', 'support', 'audit', 'study'];
+const TAB_IDS = ['overview', 'users', 'documents', 'support', 'announcements', 'audit', 'study'];
 
 export function AdminConsolePage({ seg, user }) {
     const [tab, setTab] = useState(TAB_IDS.includes(seg && seg[1]) ? seg[1] : 'overview');
@@ -34,6 +35,7 @@ export function AdminConsolePage({ seg, user }) {
         { id: 'users', label: 'Users', icon: 'bi-people', count: overview ? overview.users.total : null },
         { id: 'documents', label: 'Documents', icon: 'bi-file-earmark-x', count: overview ? overview.documents.failed + overview.documents.stuck || null : null },
         { id: 'support', label: 'Support', icon: 'bi-life-preserver', count: overview ? overview.tickets.unresolved || null : null },
+        { id: 'announcements', label: 'Announcements', icon: 'bi-megaphone' },
         { id: 'audit', label: 'Audit', icon: 'bi-journal-check' },
         { id: 'study', label: tr('research.staff.tab'), icon: 'bi-clipboard2-data' },
     ];
@@ -54,6 +56,7 @@ export function AdminConsolePage({ seg, user }) {
                 {tab === 'users' && <UsersTab features={overview && overview.features} currentUser={user} />}
                 {tab === 'documents' && <DocumentsTab counts={overview && overview.documents} onChanged={loadOverview} />}
                 {tab === 'support' && <TicketsTab onChanged={loadOverview} />}
+                {tab === 'announcements' && <AnnouncementsTab />}
                 {tab === 'audit' && <AuditTab />}
                 {tab === 'study' && <StudyTab />}
             </div>

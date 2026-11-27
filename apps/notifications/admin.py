@@ -2,7 +2,7 @@ from django.contrib import admin
 
 from apps.core.admin_tools import ReadOnlyAdminMixin
 
-from .models import Notification, NotificationPreference, PushSubscription
+from .models import Announcement, Notification, NotificationPreference, PushSubscription
 
 
 @admin.register(NotificationPreference)
@@ -78,3 +78,14 @@ class PushSubscriptionAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
     @admin.display(description="Push service")
     def push_service(self, obj):
         return obj.short_endpoint
+
+
+@admin.register(Announcement)
+class AnnouncementAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
+    """Sent from the staff console (#/admin/announcements); a sent message cannot be edited."""
+
+    list_display = ("title", "audience", "recipients", "created_by_repr", "created_at")
+    list_filter = ("audience", "created_at")
+    search_fields = ("title", "body", "created_by_repr")
+    date_hierarchy = "created_at"
+

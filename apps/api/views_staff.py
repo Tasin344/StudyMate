@@ -11,6 +11,7 @@ number of queries does not grow with the number of rows.
 
 from __future__ import annotations
 
+import dataclasses
 import importlib
 import logging
 from datetime import datetime, time, timedelta
@@ -235,7 +236,8 @@ class StaffOverviewView(StaffOnly, APIView):
             },
             "tickets": tickets,
             "health": admin_console.platform_health(),
-            "features": {"quota": quota_api() is not None},
+            # superuser: may change who is staff and delete staff accounts (the console shows those buttons).
+            "features": {"quota": quota_api() is not None, "superuser": bool(request.user.is_superuser)},
         })
 
 
@@ -387,6 +389,7 @@ def user_detail_payload(user_id) -> dict:
             many=True,
         ).data,
         "quota": _quota_status(user),
+        "ai_limits": _limits_payload(user),
     })
     return data
 
@@ -400,7 +403,35 @@ def _quota_status(user):
     except Exception:  # noqa: BLE001 - optional feature must not break the page
         logger.exception("Could not read the quota status of %s", user.pk)
         return None
+    if dataclasses.is_dataclass(value):
+        # apps.core.usage.QuotaStatus: the console's "AI quota" panel needs numbers (it was sent
+        # as the dataclass's text, so the panel never showed).
+        return {
+            "questions_used": value.questions_used, "questions_limit": value.questions_limit,
+            "generations_used": value.generations_used, "generations_limit": value.generations_limit,
+            "cost_used_usd": _money(value.cost_used), "cost_limit_usd": _money(value.cost_limit),
+            "exempt": bool(value.exempt), "has_override": bool(value.has_override),
+            "resets_at": value.resets_at.isoformat() if value.resets_at else None,
+        }
     return value if isinstance(value, (dict, list, int, float, str)) else str(value)
+
+
+def _limits_payload(user) -> dict:
+    """The student's own daily limits (None = the site default) and the defaults."""
+    from apps.core.models import AIQuotaOverride
+
+    override = AIQuotaOverride.objects.filter(user=user).first()
+    return {
+        "daily_question_limit": override.daily_question_limit if override else None,
+        "daily_generation_limit": override.daily_generation_limit if override else None,
+        "reason": override.reason if override else "",
+        "default_question_limit": int(settings.AI_DAILY_QUESTION_LIMIT),
+        "default_generation_limit": int(settings.AI_DAILY_GENERATION_LIMIT),
+    }
+
+
+def _limit_text(value, default) -> str:
+    return f"the site default ({default})" if value is None else str(value)
 
 
 class StaffUserDetailView(StaffOnly, APIView):
@@ -408,27 +439,131 @@ class StaffUserDetailView(StaffOnly, APIView):
         return Response(user_detail_payload(pk))
 
 
+#: Highest daily limit staff may set for one student (a typo guard, not a policy).
+MAX_DAILY_LIMIT = 10000
+
+
 class UserActionSerializer(serializers.Serializer):
     action = serializers.ChoiceField(
-        choices=["deactivate", "reactivate", "resend_verification", "reset_quota"]
+        choices=["deactivate", "reactivate", "resend_verification", "reset_quota",
+                 "set_limits", "make_staff", "remove_staff", "delete_account"]
     )
+    # set_limits: a number, or null for the site default.
+    daily_question_limit = serializers.IntegerField(
+        required=False, allow_null=True, min_value=0, max_value=MAX_DAILY_LIMIT,
+    )
+    daily_generation_limit = serializers.IntegerField(
+        required=False, allow_null=True, min_value=0, max_value=MAX_DAILY_LIMIT,
+    )
+    reason = serializers.CharField(required=False, allow_blank=True, max_length=255, trim_whitespace=True)
+    # delete_account: the account's username, typed by staff to confirm.
+    confirm = serializers.CharField(required=False, allow_blank=True, max_length=150, trim_whitespace=True)
 
 
 class StaffUserActionView(StaffOnly, APIView):
-    """Run one account action: deactivate, reactivate, resend_verification, reset_quota."""
+    """Run one account action.
+
+    ``deactivate``, ``reactivate``, ``resend_verification``, ``reset_quota``,
+    ``set_limits`` (``daily_question_limit`` / ``daily_generation_limit``: a
+    number or null for the site default, optional ``reason``),
+    ``make_staff`` / ``remove_staff`` (superusers only) and ``delete_account``
+    (``confirm`` = the username; staff accounts by superusers only).
+    """
 
     def post(self, request, pk):
         serializer = UserActionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         action = serializer.validated_data["action"]
+        self.payload = serializer.validated_data
 
         with transaction.atomic():
             target = get_object_or_404(User.objects.select_for_update(), pk=pk)
-            message, metadata = getattr(self, f"_{action}")(request, target)
-            record_staff_action(request, f"user.{action}", target, metadata)
+            if action == "delete_account":
+                message, metadata = self._delete_account(request, target)
+                record_staff_action(request, "user.delete_account", target, metadata)
+            else:
+                message, metadata = getattr(self, f"_{action}")(request, target)
+                record_staff_action(request, f"user.{action}", target, metadata)
 
         logger.info("Staff %s ran %s on user %s", request.user.pk, action, target.pk)
+        if action == "delete_account":
+            return Response({"detail": message, "user": None, "deleted": True})
         return Response({"detail": message, "user": user_detail_payload(target.pk)})
+
+    @staticmethod
+    def _require_superuser(request, what: str) -> None:
+        if not request.user.is_superuser:
+            raise PermissionDenied(f"Only a superuser can {what}.")
+
+    def _set_limits(self, request, target):
+        from apps.core.models import AIQuotaOverride
+
+        fields = [f for f in ("daily_question_limit", "daily_generation_limit") if f in self.payload]
+        if not fields:
+            raise ValidationError("Give a daily question limit or a daily generation limit (empty = the site default).")
+        override, _ = AIQuotaOverride.objects.get_or_create(user=target)
+        before = {f: getattr(override, f) for f in fields}
+        for field in fields:
+            setattr(override, field, self.payload[field])
+        reason = self.payload.get("reason", "")
+        if reason:
+            override.reason = reason[:255]
+        override.updated_by = request.user
+        override.save()
+        after = {f: getattr(override, f) for f in fields}
+        limits = _limits_payload(target)
+        message = (f"Daily limits of {target.username}: {_limit_text(limits['daily_question_limit'], limits['default_question_limit'])} "
+                   f"questions, {_limit_text(limits['daily_generation_limit'], limits['default_generation_limit'])} generations.")
+        if target.is_staff:
+            message += " (Staff are not limited, so this applies only if they stop being staff.)"
+        return message, {"before": before, "after": after, "reason": reason}
+
+    def _make_staff(self, request, target):
+        self._require_superuser(request, "change who is staff")
+        if target.pk == request.user.pk:
+            raise ValidationError("You cannot change your own staff status.")
+        if target.is_staff:
+            raise ValidationError("This account is already staff.")
+        if not target.is_active:
+            raise ValidationError("Reactivate this account before making it staff.")
+        target.is_staff = True
+        target.save(update_fields=["is_staff"])
+        return f"{target.username} is now staff and can open the admin console.", {}
+
+    def _remove_staff(self, request, target):
+        self._require_superuser(request, "change who is staff")
+        if target.pk == request.user.pk:
+            raise ValidationError("You cannot change your own staff status.")
+        if target.is_superuser:
+            raise PermissionDenied("A superuser is always staff; change superusers in the Django admin.")
+        if not target.is_staff:
+            raise ValidationError("This account is not staff.")
+        target.is_staff = False
+        target.save(update_fields=["is_staff"])
+        return f"{target.username} is no longer staff.", {}
+
+    def _delete_account(self, request, target):
+        from apps.accounts.lifecycle import delete_account
+        from apps.chat.models import ChatSession
+
+        if target.pk == request.user.pk:
+            raise ValidationError("You cannot delete your own account here.")
+        if target.is_superuser:
+            raise PermissionDenied("Superuser accounts cannot be deleted here.")
+        if target.is_staff:
+            self._require_superuser(request, "delete a staff account")
+        if self.payload.get("confirm", "") != target.username:
+            raise ValidationError({"confirm": f"Type the username “{target.username}” to confirm."})
+        counts = {
+            "courses": Course.objects.filter(owner=target).count(),
+            "documents": Document.objects.filter(owner=target).count(),
+            "chats": ChatSession.objects.filter(user=target).count(),
+            "email": target.email,
+        }
+        username = target.username
+        per_model = delete_account(target)
+        counts["rows_deleted"] = sum(per_model.values())
+        return f"{username}'s account and all their data were deleted.", counts
 
     def _deactivate(self, request, target):
         if target.pk == request.user.pk:
@@ -604,3 +739,85 @@ class StaffAuditListView(StaffOnly, generics.ListAPIView):
     search_fields = ["actor_repr", "action", "target_repr"]
     ordering_fields = ["created_at"]
     ordering = ["-created_at"]
+
+
+# --------------------------------------------------------------------------
+# Announcements
+# --------------------------------------------------------------------------
+class AnnouncementSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=120, trim_whitespace=True)
+    body = serializers.CharField(max_length=1000, required=False, allow_blank=True, trim_whitespace=True)
+    url = serializers.CharField(max_length=300, required=False, allow_blank=True, trim_whitespace=True)
+    audience = serializers.ChoiceField(choices=["students", "everyone"], default="students")
+
+    def validate_url(self, value):
+        if value and not value.startswith("#/"):
+            raise serializers.ValidationError("Use a page of StudyMate, such as #/planner.")
+        return value
+
+
+def _announcement_row(announcement) -> dict:
+    return {
+        "id": announcement.pk, "title": announcement.title, "body": announcement.body, "url": announcement.url,
+        "audience": announcement.audience, "audience_label": announcement.get_audience_display(),
+        "recipients": announcement.recipients, "created_by": announcement.created_by_repr,
+        "created_at": announcement.created_at,
+    }
+
+
+class StaffAnnouncementView(StaffOnly, APIView):
+    """``GET``: the last 50 announcements. ``POST``: send one to every active student (or everyone).
+
+    Each recipient gets an in-app notification (no email, no push); ``dedupe_key``
+    ``announcement:<pk>`` makes a retried send idempotent.
+    """
+
+    BATCH = 500
+
+    def get(self, request):
+        from apps.notifications.models import Announcement
+
+        return Response({"results": [_announcement_row(a) for a in Announcement.objects.all()[:50]]})
+
+    def post(self, request):
+        from apps.notifications.models import Announcement, Notification
+
+        serializer = AnnouncementSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        audience = User.objects.filter(is_active=True)
+        if data["audience"] == "students":
+            audience = audience.filter(is_staff=False)
+
+        with transaction.atomic():
+            announcement = Announcement.objects.create(
+                title=data["title"], body=data.get("body", ""), url=data.get("url", ""), audience=data["audience"],
+                created_by=request.user, created_by_repr=request.user.get_username(),
+            )
+            sent = 0
+            batch = []
+            for user_id in audience.values_list("pk", flat=True).iterator(chunk_size=self.BATCH):
+                batch.append(Notification(
+                    user_id=user_id, kind=Notification.Kind.SYSTEM, title=announcement.title,
+                    body=announcement.body, url=announcement.url, dedupe_key=announcement.dedupe_key,
+                    data={"announcement": announcement.pk},
+                ))
+                if len(batch) >= self.BATCH:
+                    Notification.objects.bulk_create(batch, ignore_conflicts=True)
+                    sent += len(batch)
+                    batch = []
+            if batch:
+                Notification.objects.bulk_create(batch, ignore_conflicts=True)
+                sent += len(batch)
+            announcement.recipients = sent
+            announcement.save(update_fields=["recipients"])
+            record_staff_action(request, "announcement.send", announcement,
+                                {"audience": announcement.audience, "recipients": sent})
+
+        logger.info("Staff %s sent announcement %s to %d users", request.user.pk, announcement.pk, sent)
+        noun = "student" if announcement.audience == "students" else "user"
+        return Response(
+            {"detail": f"Sent to {sent} {noun}{'' if sent == 1 else 's'}.", "announcement": _announcement_row(announcement)},
+            status=status.HTTP_201_CREATED,
+        )
+

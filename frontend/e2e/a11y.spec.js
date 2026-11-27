@@ -44,6 +44,7 @@ const ROUTES = [
     ['marking', ids => `#/mark/${ids.course}`, 'showcase'],
     ['tutor-verified', '#/chat', 'showcase', openSeededChat],
     ['admin', '#/admin', 'staff'],
+    ['admin announcements', '#/admin/announcements', 'staff'],
     ['landing', '#/', null],
     ['login', '#/login', null],
     ['register', '#/register', null],

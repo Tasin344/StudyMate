@@ -520,7 +520,7 @@ export function FilterChips({ options, value, onChange }) {
     return (
         <div className="flex flex-wrap gap-2" role="group" aria-label={t('ui.filter')}>
             {options.map(o => (
-                <button key={o.id} onClick={() => onChange(o.id)} aria-pressed={value === o.id}
+                <button key={o.id} type="button" onClick={() => onChange(o.id)} aria-pressed={value === o.id}
                         className={`px-3 py-1.5 rounded-full text-xs font-medium border transition ${value === o.id ? 'bg-accent/15 border-accent/40 text-accent' : 'bg-white/5 border-white/10 text-ink-muted hover:text-ink'}`}>
                     {o.label}
                 </button>

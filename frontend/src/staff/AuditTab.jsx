@@ -11,6 +11,11 @@ const FILTERS = [
     { id: 'user.reactivate', label: 'Reactivations' },
     { id: 'user.resend_verification', label: 'Verification emails' },
     { id: 'user.reset_quota', label: 'Quota resets' },
+    { id: 'user.set_limits', label: 'AI limits' },
+    { id: 'user.make_staff', label: 'Made staff' },
+    { id: 'user.remove_staff', label: 'Removed staff' },
+    { id: 'user.delete_account', label: 'Deleted accounts' },
+    { id: 'announcement.send', label: 'Announcements' },
     { id: 'document.reprocess', label: 'Reprocessing' },
     { id: 'ticket.update', label: 'Tickets' },
 ];
@@ -19,11 +24,18 @@ const ACTION_ICON = {
     'user.reactivate': 'bi-person-check text-emerald',
     'user.resend_verification': 'bi-envelope-check text-accent',
     'user.reset_quota': 'bi-arrow-counterclockwise text-violet',
+    'user.set_limits': 'bi-sliders text-violet',
+    'user.make_staff': 'bi-shield-plus text-accent',
+    'user.remove_staff': 'bi-person-dash text-ink-muted',
+    'user.delete_account': 'bi-trash3 text-rose',
+    'announcement.send': 'bi-megaphone text-accent',
     'document.reprocess': 'bi-arrow-repeat text-accent',
     'ticket.update': 'bi-life-preserver text-accent',
 };
 
-const describe = (m) => Object.entries(m || {}).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${Array.isArray(v) ? v.join(' → ') : String(v)}`).join(' · ');
+// Nested values (a limit change's before/after) read as "questions a day 50 → 100".
+const show = (v) => (v === null || v === undefined ? 'default' : typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${k.replace(/_/g, ' ')} ${show(x)}`).join(', ') : String(v));
+const describe = (m) => Object.entries(m || {}).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${Array.isArray(v) ? v.join(' → ') : show(v)}`).join(' · ');
 
 export function AuditTab() {
     const [action, setAction] = useState('');
