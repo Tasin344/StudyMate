@@ -376,7 +376,9 @@
     "pageNotFound": "Page not found",
     "thatLinkDoesnTLead": "That link doesn't lead anywhere.",
     "filter": "Filter",
-    "todayAt": "Today {time}"
+    "todayAt": "Today {time}",
+    "code": "Code",
+    "codeIn": "Code ({lang})"
   },
   "nav": {
     "errorTrackingIsUnavailable": "Error tracking is unavailable:",
@@ -1233,8 +1235,16 @@
         "one": "Reading {title} ({count} page) and working out its questions…",
         "other": "Reading {title} ({count} pages) and working out its questions…"
       },
-      "done": "Worked out from {title} by the AI, not quoted from it - check each step."
-    }
+      "revisiting": "Going back to {title} and the worked solution…",
+      "done": "Worked out from {title} by the AI, not quoted from it - check each step.",
+      "readingCode": "Reading the code in your message…",
+      "doneCode": "Explained by the AI from the code in your message, not from your material - run it to check.",
+      "readingWrite": "Writing the code…",
+      "doneWrite": "Written by the AI, not taken from your material - run it to check.",
+      "readingMath": "Working it out…",
+      "doneMath": "Worked out by the AI, not taken from your material - check each step."
+    },
+    "newLineHint": "Enter sends - Shift+Enter for a new line"
   },
   "calendarSync": {
     "googleRefreshesSubscribedCalendarsEvery": "Google refreshes subscribed calendars every few hours.",
@@ -1652,6 +1662,7 @@
     "answerLanguageHint": "Auto answers in the language of your question: Bangla or Banglish gets a Bangla answer.",
     "answerAuto": "Auto",
     "searchedFor": "Searched your material for: {query}",
+    "understoodAs": "Understood as: {query}",
     "hintGentle": "Smaller steps: your mastery of {concept} is {pct}",
     "hintNudge": "Brief nudge: you know {concept} well ({pct})"
   },

@@ -526,11 +526,11 @@ class VectorStore:
 
     @staticmethod
     def _rescore_by_overlap(chunks: list[RetrievedChunk], query_text: str) -> list[RetrievedChunk]:
-        """Re-score the results by how much of the query each passage covers."""
-        from .dev_provider import overlap_similarity
+        """Re-score the results by how much of the query each passage (with its title) covers."""
+        from .bm25 import titled_overlap
 
         for chunk in chunks:
-            chunk.similarity = overlap_similarity(query_text, chunk.text)
+            chunk.similarity = titled_overlap(query_text, chunk.document_title, chunk.text)
 
         chunks.sort(key=lambda chunk: chunk.similarity, reverse=True)
         return chunks

@@ -61,6 +61,45 @@ _UNAVAILABLE_MARKERS = ("503", "unavailable", "overloaded", "high demand", "504"
                         "deadline expired", "429", "resource_exhausted", "rate limit", "quota")
 
 
+#: A model that answered "out of quota" (429) or "high demand" (503) is skipped for a while, so the
+#: next questions go straight to the next model instead of waiting for two failed attempts each
+#: (live QA run: with the main model's daily quota used up, every question spent its first
+#: seconds on it - and the sentence check and follow-up rewrite of each answer did too).
+QUOTA_REST_SECONDS = 120
+BUSY_REST_SECONDS = 20
+_REST_KEY = "gemini:resting:{model}"
+
+
+def _rest_seconds(exc: Exception) -> int:
+    message = str(exc).lower()
+    if any(marker in message for marker in ("429", "resource_exhausted", "rate limit", "quota")):
+        return QUOTA_REST_SECONDS
+    return BUSY_REST_SECONDS
+
+
+def _resting(model: str) -> bool:
+    if not getattr(settings, "GEMINI_MODEL_REST", False):
+        return False
+    try:
+        from django.core.cache import cache
+
+        return bool(cache.get(_REST_KEY.format(model=model)))
+    except Exception:  # noqa: BLE001 - a cache outage only means no skipping
+        return False
+
+
+def _rest(model: str, seconds: int) -> None:
+    if not getattr(settings, "GEMINI_MODEL_REST", False):
+        return
+    try:
+        from django.core.cache import cache
+
+        cache.set(_REST_KEY.format(model=model), 1, seconds)
+        logger.info("Gemini: skipping %s for %d s (busy or out of quota).", model, seconds)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _model_unavailable(exc: Exception) -> bool:
     """True when another Gemini model may serve: this one is busy or out of its quota.
 
@@ -435,6 +474,10 @@ class GeminiClient:
         for name in getattr(settings, "GEMINI_FALLBACK_MODELS", None) or []:
             if name and name not in chain:
                 chain.append(name)
+        if len(chain) > 1:
+            # Models resting after a 429/503 are skipped - unless every model is resting.
+            awake = [name for name in chain if not _resting(name)]
+            return awake or chain
         return chain
 
     def _on_gemini_models(self, model: str | None, description: str, call):
@@ -454,6 +497,7 @@ class GeminiClient:
             except AIEngineError as exc:
                 if last or not _model_unavailable(exc):
                     raise
+                _rest(name, _rest_seconds(exc))
                 logger.warning("%s: %s is busy or out of quota (%s); trying %s.",
                                description, name, str(exc)[:160], models[index + 1])
         raise GeminiError("No Gemini model is available.")  # pragma: no cover - the loop returns or raises

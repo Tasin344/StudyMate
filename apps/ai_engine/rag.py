@@ -14,6 +14,7 @@ Flow:
 from __future__ import annotations
 
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 
@@ -22,6 +23,15 @@ from django.conf import settings
 from .exceptions import AIEngineError
 from .gemini_client import GeminiClient
 from .intents import OVERVIEW, QUESTION, SMALLTALK, Intent, classify_intent, smalltalk_reply, title_matches
+
+#: "how does X work", "explain how X works": the frame's last word is no search term.
+_WORK_FRAME_RE = re.compile(r"^(.*\bhow\b.+?)\s+(?:work|works|working)\s*[?.!]*\s*$", re.I | re.S)
+
+
+def strip_question_frame(query: str) -> str:
+    """The question without the words of its frame ("How does BFS work?" -> "How does BFS")."""
+    match = _WORK_FRAME_RE.match(query or "")
+    return match.group(1) if match else query
 from .language import Lexicon, QueryUnderstanding, detect_language, normalize_text, understand_query
 from .prompts import (
     build_context_block,
@@ -60,6 +70,17 @@ class SearchResult:
     #: question | smalltalk | overview (see apps.ai_engine.intents).
     intent: str = QUESTION
     small_talk: Intent | None = None
+    #: For an overview of pages ("what does page 5 of the LDA slides say?"): those pages.
+    pages: list[int] = field(default_factory=list)
+
+    @property
+    def overview_note(self) -> str:
+        """The line that tells the model what an overview request wants (see build_tutor_prompt)."""
+        if self.intent != OVERVIEW:
+            return ""
+        if self.pages:
+            return "pages:" + ",".join(str(p) for p in self.pages)
+        return "overview"
 
     @property
     def retrieval_query(self) -> str:
@@ -262,11 +283,15 @@ class RAGService:
             if intent.kind == OVERVIEW and scope_course:
                 overview = self._overview_chunks(intent, user_id=str(user_id), course_id=scope_course,
                                                  document_ids=document_ids, top_k=top_k)
+                if overview is None and not document_ids:
+                    # "summarize my notes" in a course without notes: say so, not "not found".
+                    return SearchResult(threshold=self.threshold, intent=SMALLTALK,
+                                        small_talk=Intent(SMALLTALK, flavour="no_material"))
                 if overview:
                     logger.info("RAG overview user=%s course=%s documents=%d chunks=%d", user_id, course_id,
                                 len({c.document_id for c in overview}), len(overview))
                     return SearchResult(
-                        chunks=overview, threshold=self.threshold, intent=OVERVIEW,
+                        chunks=overview, threshold=self.threshold, intent=OVERVIEW, pages=list(intent.pages),
                         latency_ms=int((time.perf_counter() - started) * 1000),
                     )
 
@@ -275,6 +300,8 @@ class RAGService:
         if understanding is None and translate:
             understanding = self.understand(question, course_id=course_id, index=index)
         queries = understanding.queries if understanding is not None else [question]
+        # "How does BFS work?" is about BFS: the frame's "work" matched "Proof of Work" slides.
+        queries = [strip_question_frame(query) for query in queries]
 
         dense_lists: list[list] = []
         lexical_lists: list[list] = []
@@ -305,7 +332,13 @@ class RAGService:
             lexical_lists.append(lexical)
 
         top = max((chunk.similarity for hits in dense_lists for chunk in hits), default=0.0)
-        chunks = self._fuse(dense_lists, lexical_lists, top_k)
+        chunks = self._fuse(dense_lists, lexical_lists, top_k, self.embeds_locally)
+        if self.embeds_locally and chunks:
+            # The local embedder is lexical, so a passage the lexical index found (by its title,
+            # say) is scored the same way as a dense hit - its share of the question's words.
+            from .bm25 import titled_overlap
+
+            top = max(top, max(titled_overlap(query, c.document_title, c.text) for c in chunks for query in queries))
         elapsed = int((time.perf_counter() - started) * 1000)
 
         logger.info(
@@ -324,14 +357,15 @@ class RAGService:
         )
 
     def _overview_chunks(self, intent: Intent, *, user_id: str, course_id: str,
-                         document_ids: list[str] | None, top_k: int) -> list[RetrievedChunk]:
+                         document_ids: list[str] | None, top_k: int) -> list[RetrievedChunk] | None:
         """Passages spread over the requested documents, in reading order.
 
         The documents are the ones the request names ("proposal" ~ "SDP
         Proposal.pdf"); with no name - or one that is no title, but at most
         two words - every document of the course. A longer unmatched topic
         ("summarize how chlorophyll absorbs light") is a topic, not a
-        document: [] sends it to the normal search.
+        document: [] sends it to the normal search. None: the course has no
+        material at all.
         """
         try:
             chunks = self.store.chunks_in_scope(user_id=user_id, course_id=course_id, document_ids=document_ids)
@@ -342,7 +376,7 @@ class RAGService:
         for chunk in chunks:
             by_document.setdefault(chunk.document_id, []).append(chunk)
         if not by_document:
-            return []
+            return None  # the course has no material at all
         titles = {doc: items[0].document_title for doc, items in by_document.items()}
         named = [doc for doc, title in titles.items() if intent.topic and title_matches(intent.topic, title)]
         if named:
@@ -352,11 +386,22 @@ class RAGService:
         else:
             return []
         chosen.sort(key=lambda doc: titles[doc].lower())
+        if intent.pages:
+            # "What does page 5 of the LDA slides say?": that page of the named document (of every
+            # document when none is named), in reading order.
+            on_pages = [c for doc in chosen for c in sorted(by_document[doc], key=lambda c: (
+                int(c.page_number or 0), int(c.metadata.get("chunk_index", 0) or 0))) if int(c.page_number or 0) in intent.pages]
+            return on_pages[:12]
         budget = max(8, top_k + 2)
         per_document = max(2, budget // len(chosen))
         picked: list[RetrievedChunk] = []
         for doc in chosen:
             ordered = sorted(by_document[doc], key=lambda c: int(c.metadata.get("chunk_index", 0) or 0))
+            # A title slide ("Lecture 01 - Introduction to Blockchains - <lecturer>") says nothing
+            # about the topics: passages with some text are read first.
+            substantive = [c for c in ordered if len((c.text or "").split()) >= 20]
+            if len(substantive) >= per_document:
+                ordered = substantive
             if len(ordered) <= per_document:
                 picked.extend(ordered)
                 continue
@@ -382,14 +427,18 @@ class RAGService:
                                course_label=label, titles=titles)
 
     @staticmethod
-    def _fuse(dense_lists: list[list], lexical_lists: list[list], top_k: int) -> list:
+    def _fuse(dense_lists: list[list], lexical_lists: list[list], top_k: int, drop_unmatched: bool = False) -> list:
         """Dense and lexical lists of every query, fused into the top ``top_k``."""
         from .fusion import rrf_fuse, rrf_fuse_many
 
         dense = dense_lists[0]
         try:
             if len(dense_lists) == 1:
-                fused = rrf_fuse(dense, lexical_lists[0], k=60, top_k=top_k) if lexical_lists[0] else []
+                # As below: a dense hit sharing no word with the question (lexical embedder) is
+                # noise, and fused with the lexical list it pushed real hits down (live QA run:
+                # "Proof of Work" slides above the BFS lecture for "How does BFS work?").
+                cleaned = [c for c in dense if c.similarity > 0] if drop_unmatched else dense
+                fused = rrf_fuse(cleaned, lexical_lists[0], k=60, top_k=top_k) if lexical_lists[0] else []
             else:
                 # A dense hit that shares nothing with its query (a zero score
                 # from the lexical embedder) is noise, not a candidate.
@@ -492,6 +541,7 @@ class RAGService:
         system_prompt = build_tutor_system_prompt(answer_style, language, nonce=nonce, hint_depth=hint_depth)
         prompt = build_tutor_prompt(
             question, search.contexts, NOT_FOUND_MARKER, nonce=nonce, search_query=search.prompt_query,
+            overview=search.overview_note,
         )
 
         try:

@@ -144,6 +144,11 @@ def _backends() -> list[str]:
     return kept or [b for b in DEFAULT_BACKENDS if b in known] or ["auto"]
 
 
+#: Before the first engine is asked again: yahoo, the engine that answers here, said "No results
+#: found." to 40% of identical requests a second apart (measured 2026-11-24), the others to all.
+RETRY_PAUSE_SECONDS = 0.8
+
+
 def _attempts() -> list[tuple[str, str | None]]:
     """``(backend, proxy)`` pairs, in the order they are tried."""
     backends = _backends()
@@ -151,6 +156,12 @@ def _attempts() -> list[tuple[str, str | None]]:
     attempts: list[tuple[str, str | None]] = [(together, None)]
     if len(backends) > 1:
         attempts += [(backend, None) for backend in backends]
+    # The preferred engine once more (after RETRY_PAUSE_SECONDS), then Wikipedia's own search,
+    # which finds a topic by its article title ("Calvin cycle") when the engines are flaky.
+    attempts.append((backends[0], None))
+    known = _known_backends() or set()
+    if "wikipedia" in known and "wikipedia" not in backends:
+        attempts.append(("wikipedia", None))
     proxy = (getattr(settings, "AI_HTTP_PROXY", "") or "").strip()
     if proxy and getattr(settings, "WEB_SEARCH_VIA_PROXY", True):
         attempts.append((together, proxy))
@@ -188,13 +199,19 @@ def search_web(query: str, max_results: int = 5) -> list[dict[str, Any]]:
     deadline = float(getattr(settings, "WEB_SEARCH_DEADLINE", 20.0) or 0)
     started = time.monotonic()
     failures: list[str] = []
+    asked: set[tuple[str, str | None]] = set()
     for index, (backend, proxy) in enumerate(_attempts()):
         if index and deadline and time.monotonic() - started >= deadline:
             failures.append("deadline")
             break
+        if (backend, proxy) in asked:
+            time.sleep(RETRY_PAUSE_SECONDS)  # the same engine again: give it a moment
+        asked.add((backend, proxy))
+        # Wikipedia has no worldwide region ("wt" is not a language): English or Bangla.
+        where = ("bd-bn" if region == "bd-bn" else "us-en") if backend == "wikipedia" else region
         try:
             with DDGS(proxy=proxy, timeout=timeout) as engine:
-                raw = list(engine.text(query, max_results=max_results, backend=backend, region=region))
+                raw = list(engine.text(query, max_results=max_results, backend=backend, region=where))
         except Exception as exc:  # noqa: BLE001 - the next engine may answer
             failures.append(f"{backend}{' (proxy)' if proxy else ''}: {str(exc)[:80]}")
             continue

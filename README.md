@@ -80,6 +80,10 @@ the rows that need a model are pending in the evaluation chapter.
 | **Refusal** | Below a similarity threshold the tutor reports *"not found in your material"* |
 | **Web fallback** | Optional web search, shown separately and clearly labelled as an external source; never for a request about the student's own file |
 | **Solve a paper** | "Solve the questions of the attached PDF" / "প্রশ্নগুলোর সমাধান করো": the model reads the uploaded paper itself (layout, formulas, Bangla) and works each question out step by step in the paper's numbering, labelled as the AI's working; hint mode gives hints only |
+| **Follow-ups** | "Explain it more simply", "and NADPH?", "আরও সহজ করে বলো": rewritten with the previous turn into a question that stands on its own (shown as "Understood as: …"); after a worked solution, "explain step 2 again" goes back to that paper and solution |
+| **Whole course or one page** | "What topics are covered in this course?", "summarize the blockchain lecture", "what does page 5 of the LDA slides say?" read passages spread over the course / that page, not the few that share a word with the question |
+| **Code and maths** | Pasted code (explain, find the bug), "Write BFS in Python" and typed maths problems ("differentiate x^3 + 2x") are worked out by the model, labelled as the AI's working; code keeps its lines (the question box is a text area, answers show code blocks) |
+| **Not every message is a question** | A crisis message gets care and Bangladesh's Kaan Pete Roi helpline (09612-119911) and 999; stress, insults, "?", jailbreaks, "write my assignment for me", password and app questions each get their own short reply - no model, no web search, never refused for the day's limit |
 | **Answer styles** | Simple, detailed or exam-oriented |
 | **Summaries** | Section-by-section, simple or detailed |
 | **MCQ quizzes** | Timed, with answers and explanations, scored and stored |

@@ -20,6 +20,7 @@ processed an upload, and they do not each rebuild it from the database.
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 from collections import OrderedDict
@@ -33,7 +34,7 @@ logger = logging.getLogger("studymate.ai")
 
 _VERSION_KEY = "bm25:version:{user}:{course}"
 #: ``v2``: Bengali-aware tokens (NFC, Bengali stop words and endings).
-_CORPUS_KEY = "bm25:corpus:v2:{user}:{course}:{version}"
+_CORPUS_KEY = "bm25:corpus:v3:{user}:{course}:{version}"  # v3: titles are searched too
 
 
 def _tokenize(text: str) -> list[str]:
@@ -41,6 +42,35 @@ def _tokenize(text: str) -> list[str]:
     from .language import search_tokens
 
     return search_tokens(text or "")
+
+
+_EXTENSION_RE = re.compile(r"\.(?:pdf|docx?|pptx?|txt|md|png|jpe?g)$", re.I)
+
+
+def titled_overlap(query: str, title: str, text: str) -> float:
+    """The passage's share of the question's words, its document title counting half.
+
+    Title words lift a passage the text alone misses ("BFS" only in a transcript's title), and
+    the passages that also say it themselves still rank first (live QA run: with the title at
+    full weight every passage of "Revision notes - Limiting factors" tied, and the one about a
+    cold sunny day fell out of the top six).
+    """
+    from .dev_provider import overlap_similarity
+
+    own = overlap_similarity(query, text)
+    with_title = overlap_similarity(query, f"{searchable_title(title)}\n{text}")
+    return own + 0.5 * (with_title - own)
+
+
+def searchable_title(title: str) -> str:
+    """A document title as words to search ("6. LDA.pdf" -> "6. LDA").
+
+    Every passage is searched together with its document's title: lecture slides and video
+    transcripts often name their topic only there (live QA run: "How does BFS work?" found
+    "Proof of Work" in a blockchain lecture, because the BFS transcript says "breath for search"
+    and only its title says "BFS").
+    """
+    return _EXTENSION_RE.sub("", (title or "").strip())
 
 
 def _page_label(file_type: str | None) -> str:
@@ -138,7 +168,7 @@ def _entry(
         "owner_id": str(owner_id or ""),
         "course_id": str(course_id or ""),
         "text": str(text or ""),
-        "tokens": _tokenize(str(text or "")),
+        "tokens": _tokenize(str(text or "")) + _tokenize(searchable_title(document_title or "")),
     }
 
 

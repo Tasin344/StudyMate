@@ -188,7 +188,13 @@ ANSWER_STYLE_INSTRUCTIONS = {
 }
 
 LANGUAGE_INSTRUCTIONS = {
-    "en": "Answer in English.",
+    # Live QA run: "Answer only in French: what is photosynthesis?" was refused (the material is in
+    # English) and then answered from the web in French.
+    "en": ("Answer in English. Do so also when the question is written in Bangla or asks for another language "
+           "(the student chose English, or StudyMate does not answer in that language). A request for "
+           "a language StudyMate does not answer in (French, Hindi ...) is never a reason to say the "
+           "material lacks the answer: answer from the material in English and say in one short line "
+           "that answers come in English or Bangla."),
     "bn": "উত্তর প্রমিত বাংলায় (বাংলাদেশ) দিন। (Answer in standard Bangladeshi Bangla written "
           "in Bengali script, also when the question is in Banglish (Bangla in Latin letters). "
           "The material is in English: write technical terms in Bangla or Bengali script, "
@@ -697,6 +703,19 @@ def unquote_block(text: str) -> str:
     return "\n".join(line[2:] if line.startswith("> ") else line[1:] for line in lines)
 
 
+def overview_instruction(overview: str) -> str:
+    """What an overview or page request wants from the passages (see :func:`build_tutor_prompt`)."""
+    if overview.startswith("pages:"):
+        return ("The passages are page " + overview[6:].replace(",", ", ") + " of the material: say what is on it, "
+                "point by point.")
+    if overview:
+        # Live QA run: "give me an overview of the blockchain lecture" was answered with the title
+        # slide - the lecture's name, number and lecturer.
+        return ("The passages are spread over the whole material: name the main topics they cover, one short "
+                "point each, in order, with every document represented - not the title page, lecturer or course code.")
+    return ""
+
+
 def build_tutor_prompt(
     question: str,
     contexts: list[dict],
@@ -704,6 +723,7 @@ def build_tutor_prompt(
     *,
     nonce: str = "",
     search_query: str = "",
+    overview: str = "",
 ) -> str:
     """Assemble the user prompt for the tutor.
 
@@ -716,6 +736,8 @@ def build_tutor_prompt(
         search_query: the English query a Bengali-script question was
             searched with; it tells the model (and the local fallback) which
             terms of the English material the question is about.
+        overview: ``"overview"`` for a request about whole documents or the course (the
+            passages are spread over them), ``"pages:5"`` for a request about pages.
     """
     material_open, material_close = material_markers(nonce)
     question = strip_delimiters(sanitize_injected_text(question, max_length=4000))
@@ -724,13 +746,17 @@ def build_tutor_prompt(
         question += "\n(i.e. " + _single_line(
             strip_delimiters(sanitize_injected_text(search_query, max_length=300))
         ) + ")"
-    return TUTOR_PROMPT.format(
+    prompt = TUTOR_PROMPT.format(
         material_open=material_open,
         material_close=material_close,
         context=build_context_block(contexts),
         question=question,
         not_found_marker=not_found_marker,
     )
+    note = overview_instruction(overview)
+    # After the instructions, so the local fallback (which reads the question section to pick
+    # its passages) is not misled by it.
+    return f"{prompt}\n{note}" if note else prompt
 
 
 # --------------------------------------------------------------------------

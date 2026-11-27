@@ -73,3 +73,13 @@ export function mathText(text) {
     out = out.replace(/(?<=[\p{L}\p{N}_)])\^([0-9a-z])/gu, (_, c) => script(c, SUPERSCRIPT, '^'));
     return out.replace(/[ \t]{2,}/g, ' ');
 }
+
+// While an answer streams it is shown as plain text: maths converted, code blocks left as written
+// ("x^2" in code is an XOR, not a square).
+export function mathTextOutsideCode(text) {
+    let inFence = false;
+    return String(text || '').split('\n').map(line => {
+        if (/^\s*```/.test(line)) { inFence = !inFence; return line; }
+        return inFence ? line : mathText(line);
+    }).join('\n');
+}

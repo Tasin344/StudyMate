@@ -90,6 +90,25 @@ class GeminiModelFallbackTests(SimpleTestCase):
         self.assertEqual(client.generate("What is 2 + 2?"), "4")
         self.assertEqual(client.active_model, "spare-model")
 
+    @override_settings(GEMINI_MODEL_REST=True, CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+                                                                "LOCATION": "model-rest"}})
+    def test_a_model_out_of_quota_is_skipped_for_a_while(self):
+        # Live QA run: with the main model's daily quota gone, every call spent two failed
+        # attempts on it before the spare model answered.
+        from django.core.cache import cache
+
+        cache.clear()
+        self.addCleanup(cache.clear)
+        client, sdk = self._client({"main-model": [QUOTA], "spare-model": [["4"]]})
+        client.generate("What is 2 + 2?")
+        tried = len([c for c in sdk.calls if c["model"] == "main-model"])
+        self.assertEqual(client.generate("What is 3 + 1?"), "4")
+        self.assertEqual(len([c for c in sdk.calls if c["model"] == "main-model"]), tried)  # not asked again
+        self.assertEqual(client.active_model, "spare-model")
+        # When every model is resting, they are all tried anyway (a rest is no outage).
+        cache.set("gemini:resting:spare-model", 1, 60)
+        self.assertEqual(client._gemini_models(), ["main-model", "spare-model"])
+
     def test_when_every_model_is_busy_the_offline_answer_takes_over_as_before(self):
         client, sdk = self._client({"main-model": [BUSY], "spare-model": [BUSY]})
         text = "".join(client.generate_stream("STUDENT QUESTION: what is chlorophyll?"))

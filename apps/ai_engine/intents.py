@@ -39,6 +39,9 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
+from .conversation import FLAVOURS as CONVERSATION_FLAVOURS
+from .conversation import conversation_flavour, conversation_reply
+
 SMALLTALK = "smalltalk"
 OVERVIEW = "overview"
 VIDEOS = "videos"
@@ -59,6 +62,10 @@ _THANKS = (
     r"|ok|okay|okey|k|cool|great|nice|good|got it|alright|all right|fine|perfect|awesome"
     r"|dhonnobad|dhonyobad|dhonnobaad|shukriya|bye|goodbye|see you"
 )
+#: Flavours inside the small-talk phrases (\"good night\" and \"ok\" were answered \"You're welcome!\").
+_THANKS_ONLY = r"thanks?(?: a lot| so much| very much)?|thank you(?: so much| very much)?|thx|ty|tysm|dhonnobad|dhonyobad|dhonnobaad|shukriya|ধন্যবাদ"
+_BYE = r"bye|goodbye|good ?night|see you|শুভ রাত্রি"
+_POSITIVE_EMOJI_RE = re.compile(r"^[\s👍👌🙏😊🙂😀😄❤️♥️✅🔥👏]+$")
 _IDENTITY = (
     r"who are you|what are you|what can you do|what do you do|how (?:can|do) you help(?: me)?|help|help me"
     r"|how does this work|tumi ke|apni ke|ki korte paro|ki korte paren"
@@ -92,6 +99,60 @@ _FILLER = set(
     ta koro korun dao den daw bolo bolun er ki""".split()
 )
 _BENGALI_FILLER = {"সারাংশ", "সারসংক্ষেপ", "সংক্ষেপে", "দাও", "দিন", "করো", "করুন", "বলো", "বলুন", "মূল", "বিষয়", "পয়েন্ট", "কথা", "ধারণা", "এর", "কী"}
+
+# -- the whole course, or one page (live QA run: both went to the web) --------------
+def _nfc(pattern: str) -> re.Pattern:
+    """Compile with the pattern in NFC, as the text is: "য়" is two code points in NFC."""
+    return re.compile(unicodedata.normalize("NFC", pattern))
+
+
+#: "What topics are covered in this course?", "এই কোর্সে কী কী পড়ানো হয়?", "syllabus".
+_COURSE_OVERVIEW_RE = _nfc(
+    r"\bwhat\s+(?:topics?|chapters?|subjects?|lessons?|units?|lectures?)\s+(?:are|is|were|do|does|did|will|have|has|we|i)\b"
+    r"|\btopics?\s+(?:are\s+|is\s+|were\s+)?(?:covered|included|taught)\b|\b(?:list|name)\s+(?:all\s+)?(?:the\s+)?(?:topics?|chapters?|lectures?)\b"
+    r"|\bwhat\s+(?:does|will|did)\s+(?:this|the|my|our)\s+(?:course|class|subject)\s+(?:cover|teach|include)"
+    r"|\bsyllabus\b|\bcourse\s+(?:content|contents|outline)\b"
+    r"|\bwhat\s+(?:have|did)\s+(?:we|i)\s+(?:learn|learnt|learned|study|studied|cover|covered)\b"
+    r"|কোর্সে.*(?:কী\s*কী|বিষয়|টপিক|অধ্যায়)|(?:কী\s*কী|কোন\s*কোন)\s*(?:বিষয়|টপিক|অধ্যায়)|সিলেবাস"
+    r"|\b(?:ki\s*ki|kon\s*kon)\s+(?:topic|chapter|bishoy|bisoy)"
+)
+_PAGE_RE = _nfc(
+    r"\b(?:pages?|pg|slides?|p\.)\s*(?:no\.?\s*|number\s*)?(\d{1,3})\b"
+    r"|(?:পৃষ্ঠা|পেজ|স্লাইড)\s*(?:নং|নম্বর)?\s*([০-৯\d]{1,3})|([০-৯\d]{1,3})\s*(?:নং|নম্বর)?\s*(?:পৃষ্ঠা|পেজ|স্লাইড)"
+)
+#: The page itself is asked about ("what does page 5 say", "explain slide 3"), not a topic on it.
+_PAGE_ASK_RE = _nfc(
+    r"\b(?:say|says|said|explain|summari[sz]e|summary|overview|about|contain|contains|cover|covers|show|shows"
+    r"|describe|read|mean|means)\b|\bwhat(?:'s|\s+is|\s+are)\s+(?:on|in)\b|\bki\s+(?:ache|bola|lekha)\b"
+    r"|কী\s*(?:আছে|বলা|লেখা)|ব্যাখ্যা|সারাংশ|বুঝিয়ে"
+)
+_PAGE_FILLER = frozenset("""page pages pg slide slides p no number on in of from the this that what whats does do say says and
+    said explain summarize summarise summary overview about contain contains cover covers show shows describe read
+    mean means is are it there please me tell lecture lectures notes note pdf document file ki ache bola lekha""".split())
+_BN_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
+#: Endings of a Bangla word ("বিষয়গুলো" -> "বিষয়", "কোর্সের" -> "কোর্স") when it is checked against filler.
+_BN_SUFFIX_RE = _nfc(r"(?:গুলোর|গুলো|গুলি|গুলা|টির|টার|টি|টা|দের|য়ের|ের|এর|র|কে|তে|য়|ে)$")
+_COURSE_FILLER = frozenset(unicodedata.normalize("NFC", w) for w in """course courses class subject topic topics covered
+    cover covers chapter chapters lesson lessons unit units list name taught teach included include learn learnt
+    learned study studied syllabus content contents we i have has will were
+    এই কোর্স কোর্সে বিষয় টপিক অধ্যায় কী কোন পড়ানো হয় হবে আছে সিলেবাস ki kon bishoy bisoy
+    স্লাইড পৃষ্ঠা পেজ নং নম্বর লেখা বলা""".split())
+
+
+def _is_filler(word: str) -> bool:
+    stem = _BN_SUFFIX_RE.sub("", word) if re.search(r"[\u0980-\u09ff]", word) else word
+    return any(w in _FILLER or w in _BENGALI_FILLER or w in _COURSE_FILLER or w in _PAGE_FILLER for w in {word, stem})
+
+
+def page_numbers(text: str) -> list[int]:
+    """The pages a request is about ("page 5", "স্লাইড ৩", "৫ নং পৃষ্ঠা")."""
+    found = []
+    for match in _PAGE_RE.finditer(text):
+        value = next(group for group in match.groups() if group)
+        number = int(value.translate(_BN_DIGITS))
+        if 0 < number < 1000 and number not in found:
+            found.append(number)
+    return found
 
 
 # -- video suggestions ------------------------------------------------------
@@ -229,11 +290,13 @@ _SOLVE_PAPER = (  # "solve the paper / my homework / the attached pdf" - not "ex
 )
 _SOLVE_EN_RE = re.compile(rf"{_SOLVE_ANY}|{_SOLVE_THIS}|{_SOLVE_PAPER}|\banswers?\s+(?:to|of|for)\s+{_NUMBERED}")
 #: Banglish: a question word, a solve/answer word and a Bangla particle ("gula", "kore dao").
-_SOLVE_BL_NOUN_RE = re.compile(r"\b(?:question|qustion|ques|prosno|proshno|prosn|proshn|proshner|prosner)\w*")
+_SOLVE_BL_NOUN_RE = re.compile(r"\b(?:question|qustion|ques|prosno|proshno|prosn|proshn|proshner|prosner|mcq|cq)\w*")
 _SOLVE_BL_VERB_RE = re.compile(r"\b(?:solve|uttor|uttar|answer|somadhan|shomadhan)\w*")
 _SOLVE_BL_PARTICLE_RE = re.compile(r"\b(?:gula|gulo|guli|gulor|gular|sob|shob|sobgula|kore|kre|koro|dao|daw|den|bujhiye|er)\b")
 #: Bangla script: প্রশ্ন with সমাধান or উত্তর ("প্রশ্নগুলোর সমাধান করো", "সব প্রশ্নের উত্তর দাও").
-_SOLVE_BN_RE = re.compile(r"প্রশ্ন[\u0980-\u09FF]*.*(?:সমাধান|উত্তর)|(?:সমাধান|উত্তর).*প্রশ্ন")
+_SOLVE_BN_RE = re.compile(
+    r"(?:প্রশ্ন|\bmcqs?\b|\bcqs?\b|এমসিকিউ|সৃজনশীল)[\w\u0980-\u09FF]*.*(?:সমাধান|উত্তর)|(?:সমাধান|উত্তর).*(?:প্রশ্ন|\bmcqs?\b|এমসিকিউ)"
+)
 #: The problem is in the message itself ("solve this question: ...", "solve x^2 - 5x + 6 = 0").
 _INLINE_PROBLEM_RE = re.compile(r"[:=]\s*\S{2,}|\^|\d\s*[+\-*/]\s*\d|\b[a-z]\s*[+\-*/]\s*\d")
 _SOLVE_FILLER = frozenset("""solve solved solving answer answers do work out attempt complete explain go through teach
@@ -242,7 +305,7 @@ _SOLVE_FILLER = frozenset("""solve solved solving answer answers do work out att
     self yourself myself one step steps question questions ques qs problem problems exercise exercises mcq mcqs cq cqs
     sum sums paper papers assignment assignments worksheet worksheets sheet sheets homework set sets pdf file document
     attached uploaded upload no number creative short gula gulo guli sob shob kore koro dao daw den bujhiye er prosno
-    proshno uttor somadhan shomadhan""".split())
+    proshno uttor somadhan shomadhan gulor page গুলো গুলোর""".split())
 
 
 def solve_request(text: str) -> bool:
@@ -251,7 +314,8 @@ def solve_request(text: str) -> bool:
     if not text:
         return False
     material = bool(_MATERIAL_RE.search(text))
-    if _SOLVE_BN_RE.search(text) and not re.search(r"(?:^|\s)(?:কিভাবে|কীভাবে|কেন|কী)(?=\s|$|[?।])", text.split("প্রশ্ন")[0]):
+    bangla = _SOLVE_BN_RE.search(text)
+    if bangla and not re.search(r"(?:^|\s)(?:কিভাবে|কীভাবে|কেন|কী)(?=\s|$|[?।])", text[:bangla.start()]):
         return True
     if _SOLVE_BL_NOUN_RE.search(text) and _SOLVE_BL_VERB_RE.search(text) and _SOLVE_BL_PARTICLE_RE.search(text):
         return True
@@ -373,6 +437,8 @@ class Intent:
     topic: list[str] = field(default_factory=list)
     #: For ``smalltalk``: greeting, presence, thanks or identity.
     flavour: str = ""
+    #: For ``overview``: the pages asked about ("what does page 5 of the LDA slides say?").
+    pages: list[int] = field(default_factory=list)
 
 
 def _normalise(text: str) -> str:
@@ -383,30 +449,50 @@ def _normalise(text: str) -> str:
 
 
 def _flavour(text: str) -> str:
-    if re.search(rf"^(?:{_THANKS})\b|ধন্যবাদ", text):
-        return "thanks"
     if re.search(rf"\b(?:{_IDENTITY})\b|তুমি কে|আপনি কে|করতে পার", text):
         return "identity"
+    if re.search(rf"(?:^|\s)(?:{_THANKS_ONLY})(?:\s|$|[,.!])", text):
+        return "thanks"
+    if re.search(rf"(?:^|\s)(?:{_BYE})(?:\s|$|[,.!])", text):
+        return "bye"
     if re.search(rf"(?:{_PRESENCE})|আছো|আছেন", text):
         return "presence"
+    if re.search(rf"^(?:{_THANKS})\b|ঠিক আছে|আচ্ছা", text):
+        return "ack"
     return "greeting"
 
 
 def classify_intent(question: str) -> Intent:
     text = _normalise(question)
     if not text:
-        return Intent(QUESTION)
+        # "?", "...", "!!!" (the punctuation is trimmed above)
+        return Intent(SMALLTALK, flavour=conversation_flavour(question)) if (question or "").strip() else Intent(QUESTION)
+    if _POSITIVE_EMOJI_RE.match(question.strip()):
+        return Intent(SMALLTALK, flavour="ack")
+    # Crisis, distress, insults, "?", jailbreaks and "how do I upload a PDF?" (conversation.py):
+    # answered from templates, never searched on the web.
+    flavour = conversation_flavour(question)
+    if flavour:
+        return Intent(SMALLTALK, flavour=flavour)
     if len(text) <= 60 and _SMALLTALK_RE.match(text):
         return Intent(SMALLTALK, flavour=_flavour(text))
     if is_video_request(text):
         return Intent(VIDEOS, topic=video_topic(question).split())
     if solve_request(text):
         return Intent(SOLVE, topic=solve_topic(text))
-    if _OVERVIEW_RE.search(text):
-        words = re.findall(r"[\w\u0980-\u09FF]+", text.replace("tl;dr", " "))
-        topic = [w for w in words if w not in _FILLER and w not in _BENGALI_FILLER and not w.isdigit()]
-        return Intent(OVERVIEW, topic=topic)
+    pages = page_numbers(text)
+    if pages and _PAGE_ASK_RE.search(text):
+        return Intent(OVERVIEW, topic=_document_words(text), pages=pages)
+    if _COURSE_OVERVIEW_RE.search(text) or _OVERVIEW_RE.search(text):
+        return Intent(OVERVIEW, topic=_document_words(text))
     return Intent(QUESTION)
+
+
+def _document_words(text: str) -> list[str]:
+    """The words of an overview request that may name a document ("blockchain" in "overview of the
+    blockchain lecture"); none for the whole course ("What topics are covered in this course?")."""
+    words = re.findall(r"[\w\u0980-\u09FF]+", text.replace("tl;dr", " "))
+    return [w for w in words if not _is_filler(w) and not w.translate(_BN_DIGITS).isdigit()]
 
 
 def title_matches(topic: list[str], title: str) -> bool:
@@ -422,36 +508,72 @@ def title_matches(topic: list[str], title: str) -> bool:
 
 
 def smalltalk_reply(intent: Intent, *, language: str, course_label: str, titles: list[str]) -> str:
-    """A short reply that says what the tutor can do with *this* course."""
+    """A short reply that fits the message: thanks, ok, bye, hello, "what can you do?" (and the
+    conversation flavours of :mod:`apps.ai_engine.conversation`)."""
+    if intent.flavour in CONVERSATION_FLAVOURS:
+        return conversation_reply(intent.flavour, language=language, course_label=course_label, titles=titles)
     shown = titles[:3]
     more = len(titles) - len(shown)
     if language == "bn":
-        opening = {
-            "thanks": "আপনাকেও ধন্যবাদ! 😊",
-            "identity": "আমি StudyMate-এর টিউটর।",
-            "presence": "হ্যাঁ, আমি আছি!",
-        }.get(intent.flavour, "হ্যালো!")
+        if intent.flavour == "thanks":
+            return f"আপনাকেও ধন্যবাদ! 😊 {course_label} নিয়ে আর কিছু জানতে চাইলে জিজ্ঞেস করুন।"
+        if intent.flavour == "ack":
+            return f"ঠিক আছে! {course_label} নিয়ে যেকোনো প্রশ্ন করুন, যখন সুবিধা।"
+        if intent.flavour == "bye":
+            return "ভালো থাকুন, পড়াশোনার জন্য শুভকামনা! 👋"
+        if intent.flavour == "no_material":
+            return (f"{course_label} কোর্সে এখনো কোনো ম্যাটেরিয়াল নেই, তাই সারাংশ করার মতো কিছু নেই। নোট বা স্লাইড আপলোড করুন "
+                    "(Add material) - তারপর সারাংশ, প্রশ্নের উত্তর আর কুইজ সবই পাবেন।")
+        if intent.flavour == "presence" and titles:
+            listed = ", ".join(f"“{t}”" for t in shown) + (f" এবং আরও {more}টি" if more > 0 else "")
+            return f"আমি আছি, সাহায্য করতে প্রস্তুত 🙂 {course_label} নিয়ে যেকোনো প্রশ্ন করুন - আপনার ম্যাটেরিয়াল: {listed}।"
         if not titles:
-            return (f"{opening} আমি {course_label} কোর্সের টিউটর। এই কোর্সে এখনো কোনো ম্যাটেরিয়াল নেই - "
-                    "নোট বা স্লাইড আপলোড করুন, তারপর সেগুলো নিয়ে যেকোনো প্রশ্ন করুন।")
+            return (f"হ্যালো! আমি {course_label} কোর্সের টিউটর। এই কোর্সে এখনো কোনো ম্যাটেরিয়াল নেই - "
+                    "নোট বা স্লাইড আপলোড করুন (Add material), তারপর সেগুলো নিয়ে যেকোনো প্রশ্ন করুন।")
         listed = ", ".join(f"“{t}”" for t in shown) + (f" এবং আরও {more}টি" if more > 0 else "")
+        if intent.flavour == "identity":
+            return (
+                f"আমি StudyMate-এর টিউটর, {course_label} কোর্সের জন্য। আমি যা পারি:\n"
+                f"- আপনার আপলোড করা ম্যাটেরিয়াল ({listed}) থেকে উত্তর, প্রতিটির সাথে পৃষ্ঠার রেফারেন্স\n"
+                "- আপলোড করা প্রশ্নপত্রের সমাধান ধাপে ধাপে (“প্রশ্নগুলোর সমাধান করো”)\n"
+                "- সহজ, বিস্তারিত বা শুধু Hint দিয়ে ব্যাখ্যা - বাংলা বা ইংরেজিতে (Bangla/English)\n"
+                "- কোনো বিষয়ের YouTube ভিডিও (“… নিয়ে ভিডিও দাও”)\n"
+                "- নোটে না থাকলে ওয়েবে খোঁজা (উত্তরে ওয়েব বলে চিহ্নিত থাকে)"
+            )
         return (
-            f"{opening} আমি {course_label} কোর্সের টিউটর - আপনার আপলোড করা ম্যাটেরিয়াল ({listed}) থেকে উত্তর দিই, "
+            f"হ্যালো! আমি {course_label} কোর্সের টিউটর - আপনার আপলোড করা ম্যাটেরিয়াল ({listed}) থেকে উত্তর দিই, "
             "প্রতিটি উত্তরের সাথে পৃষ্ঠার রেফারেন্সসহ।\n\nজিজ্ঞেস করে দেখতে পারেন:\n"
             f"- “{shown[0]}-এর সারাংশ দাও”\n- আপনার নোটের কোনো বিষয় নিয়ে প্রশ্ন\n"
             "- ধাপে ধাপে সাহায্যের জন্য Hint মোড"
         )
-    opening = {
-        "thanks": "You're welcome! 😊",
-        "identity": "I'm StudyMate's tutor.",
-        "presence": "Yes, I'm here!",
-    }.get(intent.flavour, "Hi!")
+    if intent.flavour == "thanks":
+        return f"You're welcome! 😊 Anything else about {course_label}?"
+    if intent.flavour == "ack":
+        return f"Great! Ask me anything about {course_label} whenever you're ready."
+    if intent.flavour == "bye":
+        return "Good luck with your studies - see you soon! 👋"
+    if intent.flavour == "no_material":
+        return (f"{course_label} has no material yet, so there is nothing to summarise. Upload your notes or slides "
+                "(Add material) - then you can ask for summaries, answers and quizzes.")
+    if intent.flavour == "presence" and titles:
+        # "are you there?" and "how are you?" alike.
+        listed = ", ".join(f"“{t}”" for t in shown) + (f" and {more} more" if more > 0 else "")
+        return f"I'm here and ready to help 🙂 Ask me anything about {course_label} - your material: {listed}."
     if not titles:
-        return (f"{opening} I'm your tutor for {course_label}. This course has no material yet - upload your notes "
-                "or slides and ask me anything about them.")
+        return (f"Hi! I'm your tutor for {course_label}. This course has no material yet - upload your notes "
+                "or slides (Add material) and ask me anything about them.")
     listed = ", ".join(f"“{t}”" for t in shown) + (f" and {more} more" if more > 0 else "")
+    if intent.flavour == "identity":
+        return (
+            f"I'm StudyMate's tutor for {course_label}. I can:\n"
+            f"- answer from your uploaded material ({listed}), with the page each answer comes from\n"
+            "- solve the questions of an uploaded question paper step by step (“solve the paper”)\n"
+            "- explain simply, in detail, or with hints only - in English or Bangla\n"
+            "- suggest YouTube videos on a topic (“videos on …”)\n"
+            "- search the web when your notes don't cover something (marked as a web answer)"
+        )
     return (
-        f"{opening} I'm your tutor for {course_label}: I answer from your uploaded material ({listed}), "
+        f"Hi! I'm your tutor for {course_label}: I answer from your uploaded material ({listed}), "
         "with the page each answer comes from.\n\nTry asking:\n"
         f"- “Summarize {shown[0]}”\n- a question about any topic in your notes\n"
         "- Hint mode, for step-by-step help instead of the answer"

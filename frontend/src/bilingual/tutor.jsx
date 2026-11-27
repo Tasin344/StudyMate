@@ -58,10 +58,15 @@ export function AnswerLanguageSelect({ disabled = false }) {
 // The English query a Bangla/Banglish question was searched with.
 export function RetrievalQueryLine({ query }) {
     if (!query || !query.text) return null;
+    // A follow-up ("explain it more simply", "and NADPH?") is shown as the question the tutor
+    // understood (apps/api/chat_context.py); a Bangla question as its English search.
+    const followUp = query.method === 'follow_up';
+    const lang = followUp ? (query.language === 'bn' || query.language === 'en' ? query.language : undefined) : 'en';
+    const text = <span className="text-ink font-medium" lang={lang}>{query.text}</span>;
     return (
         <p className="mb-2 flex items-start gap-1.5 text-[11px] text-ink-muted" data-testid="retrieval-query">
-            <i className="bi bi-translate text-violet mt-px" aria-hidden="true" />
-            <span>{t('bilingual.searchedFor', { query: <span className="text-ink font-medium" lang="en">{query.text}</span> })}</span>
+            <i className={`bi ${followUp ? 'bi-arrow-return-right' : 'bi-translate'} text-violet mt-px`} aria-hidden="true" />
+            <span>{followUp ? t('bilingual.understoodAs', { query: text }) : t('bilingual.searchedFor', { query: text })}</span>
         </p>
     );
 }

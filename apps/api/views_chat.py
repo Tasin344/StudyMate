@@ -18,6 +18,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.ai_engine.exceptions import AIEngineError
+from apps.ai_engine.followup import is_follow_up
+from apps.ai_engine.intents import SMALLTALK, classify_intent
 from apps.ai_engine.language import answer_language
 from apps.ai_engine.prompts import contains_injection
 from apps.ai_engine.rag import (
@@ -43,7 +45,7 @@ from apps.core.usage import (
     record_unattributed_usage,
 )
 
-from . import chat_solve, chat_videos, chat_web
+from . import chat_code, chat_context, chat_solve, chat_videos, chat_web
 from .streaming import cut_off_note, stream_whole
 from .exceptions import ai_error_message
 from .permissions import IsOwnerOrAdmin
@@ -237,15 +239,31 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
         # The question's language (Bangla/Banglish -> Bangla) unless the student chose one.
         language = answer_language(question, raw_language, session.language)
 
-        if chat_videos.is_video_request(question):
+        # "hi", "thanks", a crisis message, "?", "how do I upload a PDF?" (conversation.py): a template
+        # reply - never diverted to videos or solving, never refused for the day's quota.
+        talk = classify_intent(question).kind == SMALLTALK
+        work = "" if talk else chat_code.work_kind(question)
+        if work:
+            # Pasted code, "Write BFS in Python", "differentiate x^3 + 2x": worked out by the model (chat_code.py).
+            return chat_code.answer(self, request, session, course, question, language, style, work)
+        if not talk and chat_videos.is_video_request(question):
             # "youtube video on LDA": video cards, no model - not one of the day's AI questions.
             return chat_videos.answer(self, request, session, course, question, language, style)
-        if chat_solve.is_solve_request(question):
+        if not talk and chat_solve.is_solve_request(question):
             # "solve the questions of the attached PDF": the model reads the paper itself.
             return chat_solve.answer(self, request, session, course, question, language, style)
 
         # The quota is checked before anything is stored or any model runs.
-        enforce_quota(request.user, QUESTION)
+        if not talk:
+            enforce_quota(request.user, QUESTION)
+
+        service = RAGService()
+        # "explain it more simply", "and NADPH?": the question that stands on its own (chat_context.py).
+        follow = chat_context.resolve(session, question, client=service.client) if not talk else None
+        if follow is not None and follow.after_solution:
+            # "explain the second step again": back to the paper and the worked solution.
+            return chat_solve.answer(self, request, session, course, question, language, style, follow_up=follow)
+        asked = follow.standalone if follow is not None else question
 
         # Persist the student's question in a short transaction so the DB
         # lock is released before the (slow) model call below.
@@ -258,10 +276,9 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
             )
 
         used_web_fallback = False
-        service = RAGService()
         web_args = {"strict": session.strict_mode, "requested": data.get("web_search", False),
                     "allow": data.get("allow_web_search", False)}
-        web_plan = chat_web.with_english_query(service, chat_web.plan(question, **web_args), question=question, **web_args)
+        web_plan = chat_web.with_english_query(service, chat_web.plan(asked, **web_args), question=asked, **web_args)
 
         try:
             understanding = plan = None
@@ -274,12 +291,12 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
             else:
                 if style == ChatSession.AnswerStyle.HINT:
                     understanding = service.understand(
-                        question, course_id=str(course.id),
+                        asked, course_id=str(course.id),
                         index=service.lexical_index(str(request.user.id), str(course.id)),
                     )
-                    plan = _hint_plan(request.user, course, style, question, understanding)
+                    plan = _hint_plan(request.user, course, style, asked, understanding)
                 answer = service.answer_question(
-                    question,
+                    asked,
                     user_id=str(request.user.id),
                     course_id=str(course.id),
                     answer_style=style,
@@ -333,7 +350,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
         grounding_score = None
         if _should_verify(final_status, style):
             check = check_tutor_answer(
-                final_content, answer.chunks, question=question, style=style,
+                final_content, answer.chunks, question=asked, style=style,
                 language=language, strict=session.strict_mode, client=service.client,
             )
             check_metadata = _check_metadata(check)
@@ -365,9 +382,11 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                 response_tokens=answer.response_tokens,
                 metadata={
                     **_message_metadata(answer.safety),
-                    **_turn_metadata(answer.retrieval_query, plan),
+                    **_turn_metadata(answer.retrieval_query if (answer.retrieval_query or {}).get("text") or follow is None
+                                     else follow.query_info(language), plan),
                     **check_metadata,
                     **web_meta,
+                    **(follow.metadata() if follow is not None else {}),
                 },
                 grounding_score=grounding_score,
             )
@@ -476,16 +495,39 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
         # The question's language (Bangla/Banglish -> Bangla) unless the student chose one.
         language = answer_language(question, raw_language, session.language)
 
-        if chat_videos.is_video_request(question):
+        # "hi", "thanks", a crisis message, "?", "how do I upload a PDF?" (conversation.py): a template
+        # reply - never diverted to videos or solving, never refused for the day's quota.
+        talk = classify_intent(question).kind == SMALLTALK
+        work = "" if talk else chat_code.work_kind(question)
+        if work:
+            # Pasted code, "Write BFS in Python", "differentiate x^3 + 2x": {"solving": {"code": true, "kind"}},
+            # the model's answer, done - never the web (chat_code.py).
+            return chat_code.answer_stream(self, request, session, course, question, language, style, work)
+        if not talk and chat_videos.is_video_request(question):
             # Reply tokens, a {"videos": ...} event, then done - before any model call.
             return chat_videos.answer_stream(self, request, session, course, question, language, style)
-        if chat_solve.is_solve_request(question):
+        if not talk and chat_solve.is_solve_request(question):
             # "solve the questions of the attached PDF": {"solving"}, the worked answer, done - never the web.
             return chat_solve.answer_stream(self, request, session, course, question, language, style)
 
         # Checked here, before streaming starts, so the client gets a plain
         # 429 response rather than an error event mid-stream.
-        enforce_quota(request.user, QUESTION)
+        if not talk:
+            enforce_quota(request.user, QUESTION)
+
+        # The response is streamed after this view (and the request's usage
+        # middleware) returned, so the turn collects its own model calls.
+        collector = UsageCollector()
+        service = RAGService()
+        # "explain it more simply", "and NADPH?": the question that stands on its own (chat_context.py).
+        follow = None
+        if not talk and is_follow_up(question):
+            with collector.activate():
+                follow = chat_context.resolve(session, question, client=service.client)
+        if follow is not None and follow.after_solution:
+            # "explain the second step again": back to the paper and the worked solution.
+            return chat_solve.answer_stream(self, request, session, course, question, language, style, follow_up=follow)
+        asked = follow.standalone if follow is not None else question
 
         with transaction.atomic():
             user_message = Message.objects.create(
@@ -495,15 +537,11 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                 language=language,
             )
 
-        # The response is streamed after this view (and the request's usage
-        # middleware) returned, so the turn collects its own model calls.
-        collector = UsageCollector()
-        service = RAGService()
         web_args = {"strict": session.strict_mode, "requested": data.get("web_search", False),
                     "allow": data.get("allow_web_search", False)}
         translated = ""
         try:
-            first_plan = chat_web.plan(question, **web_args)
+            first_plan = chat_web.plan(asked, **web_args)
             if first_plan.explicit:
                 # "search the web and tell me ...": the material is not searched at all;
                 # a Bangla request gets an English query as well.
@@ -514,7 +552,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
             else:
                 with collector.activate():
                     search = service.search(
-                        question,
+                        asked,
                         user_id=str(request.user.id),
                         course_id=str(course.id),
                     )
@@ -537,8 +575,11 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
             return f"data: {json.dumps(payload, cls=DjangoJSONEncoder, ensure_ascii=False)}\n\n"
 
         safety = safety_report(contains_injection(question), search.contexts)
-        plan = _hint_plan(request.user, course, style, question, search.understanding)
-        web_plan = chat_web.plan(question, search=search, translated=translated, **web_args)
+        plan = _hint_plan(request.user, course, style, asked, search.understanding)
+        web_plan = chat_web.plan(asked, search=search, translated=translated, **web_args)
+        # "Searched your material for: ..." (a Bangla question's English query) or, for a
+        # follow-up, "Understood as: ..." - shown before the first token and stored.
+        query_info = search.query_info if search.retrieval_query or follow is None else follow.query_info(language)
 
         def _stream():
             accumulated: list[str] = []
@@ -553,9 +594,9 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
             web_meta: dict = {}
             cut_meta: dict = {}
             try:
-                if search.retrieval_query and not web_plan.explicit:
-                    # "Searched your material for: ..." before the first token.
-                    yield _sse({"retrieval_query": search.query_info})
+                if (search.retrieval_query or follow is not None) and not web_plan.explicit:
+                    # "Searched your material for: ..." / "Understood as: ..." before the first token.
+                    yield _sse({"retrieval_query": query_info})
                 if web_plan.explicit:
                     # "search the web and tell me ...": the web answers, not the material.
                     final_status = Message.AnswerStatus.NOT_FOUND
@@ -589,8 +630,8 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                     nonce = _new_nonce()
                     system_prompt = build_tutor_system_prompt(style, language, nonce=nonce, hint_depth=plan)
                     prompt = build_tutor_prompt(
-                        question, search.contexts, NOT_FOUND_MARKER, nonce=nonce,
-                        search_query=search.prompt_query,
+                        asked, search.contexts, NOT_FOUND_MARKER, nonce=nonce,
+                        search_query=search.prompt_query, overview=search.overview_note,
                     )
 
                     # A stream that breaks off mid-answer (a busy model) starts again on the
@@ -657,8 +698,8 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                         web_results=final_web_results,
                         retrieval_trace=_build_trace(search, started),
                         prompt_version=PROMPT_VERSION,
-                        metadata={**_message_metadata(safety), **_turn_metadata(search.query_info, plan), **web_meta,
-                                  **cut_meta},
+                        metadata={**_message_metadata(safety), **_turn_metadata(query_info, plan), **web_meta,
+                                  **cut_meta, **(follow.metadata() if follow is not None else {})},
                     )
                     self._store_citations(assistant_message, chunks)
 
@@ -726,7 +767,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                 # After the answer is complete, so the check never delays it.
                 yield _sse(self._verify_streamed(
                     assistant_message, final_content, chunks,
-                    question=question, style=style, language=language,
+                    question=asked, style=style, language=language,
                     session=session, service=service, collector=collector, course=course,
                 ))
 

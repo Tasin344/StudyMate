@@ -4,6 +4,7 @@ import { API, getAll } from '../lib/api';
 import { useMediaQuery } from '../lib/hooks';
 import { QuotaExceededCard, QuotaHint, questionBlock, useAiQuota } from '../components/AiLimits';
 import { fmtNum, t } from '../lib/i18n';
+import { mathTextOutsideCode } from '../lib/mathText.js';
 import { ModelBadge, StrictToggle, VerificationPanel } from '../tutor/Verification';
 import { GlossaryMarkdown } from '../bilingual/glossary';
 import { AnswerLanguageSelect, HintDepthNote, RetrievalQueryLine, getAnswerLanguage } from '../bilingual/tutor';
@@ -72,6 +73,18 @@ export async function streamAnswer({ sessionId, question, courseId, onToken, onE
 // The paper a "solve the questions" answer works out: while the model reads it, then
 // where the worked answer comes from - the AI's working, not a quote from the material.
 function SolveLine({ solve, done }) {
+    if (solve.code) {
+        // Worked out by the model from the message alone (apps/api/chat_code.py): pasted code,
+        // code to write, or a typed maths problem - no document to link.
+        const kind = solve.kind === 'write' ? 'Write' : solve.kind === 'math' ? 'Math' : 'Code';
+        const icon = solve.kind === 'math' ? 'bi-calculator' : done ? 'bi-code-square' : 'bi-code-slash';
+        return (
+            <p className="mb-2 flex items-start gap-1.5 text-[11px] text-ink-muted" data-testid="solve-line">
+                <i className={`bi ${icon} text-violet ${done ? '' : 'animate-pulse'} mt-px`} aria-hidden="true" />
+                <span>{done ? t(`tutor.solve.done${kind}`) : t(`tutor.solve.reading${kind}`)}</span>
+            </p>
+        );
+    }
     const title = solve.title || t('tutor.source');
     const name = solve.document
         ? <a href={`#/read/${solve.document}`} className="font-medium text-ink underline decoration-dotted underline-offset-2 hover:text-violet">{title}</a>
@@ -79,7 +92,8 @@ function SolveLine({ solve, done }) {
     // The sentence around the title (word order differs: "Reading X ..." / "X ... পড়ছি").
     const MARK = '\u2063';
     const sentence = (done ? t('tutor.solve.done', { title: MARK })
-        : t('tutor.solve.reading', { title: MARK, count: Number(solve.pages) || 0 })).split(MARK);
+        : solve.follow_up ? t('tutor.solve.revisiting', { title: MARK })
+            : t('tutor.solve.reading', { title: MARK, count: Number(solve.pages) || 0 })).split(MARK);
     return (
         <p className="mb-2 flex items-start gap-1.5 text-[11px] text-ink-muted" data-testid="solve-line">
             <i className={`bi ${done ? 'bi-journal-check text-violet' : 'bi-journal-text text-violet animate-pulse'} mt-px`} aria-hidden="true" />
@@ -140,7 +154,7 @@ export function ChatMessage({ m, streaming, checking, courseId, question = '', o
         <div className="flex gap-3 item-in">
             <span className="w-8 h-8 shrink-0 rounded-xl bg-violet/15 text-violet flex items-center justify-center" aria-hidden="true"><i className="bi bi-stars" /></span>
             <div className="max-w-[88%] min-w-0 rounded-2xl rounded-tl-md px-4 py-3 bg-white/5 text-sm text-ink leading-relaxed break-words">
-                {!solve && <RetrievalQueryLine query={searched} />}
+                {(!solve || (searched && searched.method === 'follow_up')) && <RetrievalQueryLine query={searched} />}
                 {solve && <SolveLine solve={solve} done={solved && !streaming} />}
                 <WebSearchLine query={webQuery} done={!streaming} />
                 {webAnswer && !streaming && <WebAnswerBadge />}
@@ -156,7 +170,7 @@ export function ChatMessage({ m, streaming, checking, courseId, question = '', o
                 )}
                 {m.answer_style === 'hint' && !streaming && <HintDepthNote hint={m.metadata && m.metadata.hint} />}
                 {!text && streaming && <TypingDots />}
-                {text && streaming && <p className="whitespace-pre-wrap">{text}<span className="stream-caret" aria-hidden="true" /></p>}
+                {text && streaming && <p className="whitespace-pre-wrap">{mathTextOutsideCode(text)}<span className="stream-caret" aria-hidden="true" /></p>}
                 {text && !streaming && <div lang={answerLang}><GlossaryMarkdown text={text} courseId={courseId} /></div>}
                 {videos && <VideoCards payload={videos} courseId={courseId} className="mt-3" />}
                 {webAnswer && !streaming && <WebSources results={m.web_results} text={text} />}
@@ -219,6 +233,13 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
     const mountedRef = useRef(true);
     const scrollRef = useRef(null);
     const questionRef = useRef(null);
+    useEffect(() => {
+        // The question box grows with what is typed or pasted (up to its max height, then scrolls).
+        const el = questionRef.current;
+        if (!el) return;
+        el.style.height = 'auto';
+        el.style.height = Math.min(el.scrollHeight + 2, 160) + 'px';
+    }, [question]);
     const sessionId = session && session.id;
     const limit = blocked || questionBlock(quota);
 
@@ -393,9 +414,15 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
             {limit ? (
                 <div className="mt-3"><QuotaExceededCard info={limit} /></div>
             ) : (
-                <form onSubmit={e => { e.preventDefault(); ask(); }} className="mt-3 flex gap-2">
-                    <input ref={questionRef} value={question} onChange={e => setQuestion(e.target.value)} placeholder={placeholder} aria-label={t('tutor.yourQuestion')}
-                           className={FIELD} disabled={!sessionId} />
+                <form onSubmit={e => { e.preventDefault(); ask(); }} className="mt-3 flex items-end gap-2">
+                    {/* A text area, so pasted code keeps its lines (a one-line input joined them):
+                        Enter sends, Shift+Enter starts a new line, an IME composition is left alone. */}
+                    <textarea ref={questionRef} rows={1} value={question} onChange={e => setQuestion(e.target.value)}
+                              onKeyDown={e => {
+                                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(); }
+                              }}
+                              placeholder={placeholder} aria-label={t('tutor.yourQuestion')} title={t('tutor.newLineHint')}
+                              className={FIELD + ' resize-none max-h-40 overflow-y-auto leading-normal'} disabled={!sessionId} />
                     <VoiceInputButton value={question} onChange={setQuestion} disabled={!sessionId || asking}
                                       onTranscript={() => questionRef.current && questionRef.current.focus()} />
                     <button type="submit" disabled={asking || !question.trim() || !sessionId} aria-label={t('tutor.sendQuestion')} className={btn('primary') + ' px-4'}>

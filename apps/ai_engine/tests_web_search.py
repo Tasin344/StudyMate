@@ -87,6 +87,16 @@ def _hit(title, body, url="https://en.wikipedia.org/wiki/Prime_Minister_of_Bangl
     return {"title": title, "body": body, "href": url}
 
 
+class Flaky:
+    """An engine whose answer changes from one request to the next (yahoo, live)."""
+
+    def __init__(self, *outcomes):
+        self.outcomes = list(outcomes)
+
+    def next(self):
+        return self.outcomes.pop(0) if len(self.outcomes) > 1 else self.outcomes[0]
+
+
 PM_HITS = [
     _hit("Prime Minister of Bangladesh - Wikipedia",
          "Tarique Rahman is the current prime minister of Bangladesh, since 17 February 2026."),
@@ -117,6 +127,8 @@ class FakeDDGS:
     def text(self, query, max_results=5, backend="auto", region="wt-wt", **kwargs):
         FakeDDGS.calls.append({"query": query, "backend": backend, "proxy": self.proxy, "region": region})
         outcome = FakeDDGS.plan.get((backend, self.proxy), Exception("No results found."))
+        if isinstance(outcome, Flaky):
+            outcome = outcome.next()
         if isinstance(outcome, Exception):
             raise outcome
         return outcome
@@ -136,6 +148,28 @@ class SearchWebTests(SimpleTestCase):
         patcher = mock.patch.object(web_search, "_known_backends", return_value={"bing", "google", "yahoo"})
         patcher.start()
         self.addCleanup(patcher.stop)
+        patcher = mock.patch("apps.ai_engine.web_search.time.sleep")
+        self.sleep = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_flaky_engine_is_asked_once_more_after_a_pause(self):
+        # Live QA run: yahoo said "No results found." to 40% of identical requests; the tutor
+        # then told the student the web had nothing on "Who is the prime minister of Bangladesh?".
+        FakeDDGS.plan = {("bing", None): Flaky(Exception("No results found."), PM_HITS)}
+        results = web_search.search_web("who is the pm of bd right now")
+        self.assertEqual(len(results), 2)
+        self.assertEqual([c["backend"] for c in FakeDDGS.calls],
+                         ["bing,google,yahoo", "bing", "google", "yahoo", "bing"])
+        self.sleep.assert_called_once_with(web_search.RETRY_PAUSE_SECONDS)
+
+    def test_wikipedia_finds_a_topic_by_its_title_when_the_engines_fail(self):
+        FakeDDGS.plan = {("wikipedia", None): [_hit("Calvin cycle - Wikipedia", "The Calvin cycle is the light-"
+                                                    "independent reactions of photosynthesis.",
+                                                    "https://en.wikipedia.org/wiki/Calvin_cycle")]}
+        with mock.patch.object(web_search, "_known_backends", return_value={"bing", "google", "yahoo", "wikipedia"}):
+            results = web_search.search_web("Calvin cycle photosynthesis")
+        self.assertEqual(results[0]["url"], "https://en.wikipedia.org/wiki/Calvin_cycle")
+        self.assertEqual(FakeDDGS.calls[-1]["region"], "us-en")  # not "wt-wt": wt.wikipedia.org does not exist
 
     def test_engines_the_installed_ddgs_does_not_have_are_dropped(self):
         # ddgs 9.16 has no bing or google: asking for them silently ran "auto" (7-10 s).
@@ -207,7 +241,7 @@ class SearchWebTests(SimpleTestCase):
 
     def test_nothing_found_is_an_empty_list_not_an_error(self):
         self.assertEqual(web_search.search_web("who is the pm of bd right now"), [])
-        self.assertEqual(len(FakeDDGS.calls), 4)  # together, then each engine alone
+        self.assertEqual(len(FakeDDGS.calls), 5)  # together, each engine alone, the first again
 
     def test_the_search_stops_at_its_deadline(self):
         clock = iter([0.0] + [25.0] * 10)  # started, then past the 20 s deadline

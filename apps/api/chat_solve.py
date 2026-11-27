@@ -36,6 +36,7 @@ from rest_framework.response import Response
 
 from apps.ai_engine.exceptions import AIEngineError, APIKeyMissingError
 from apps.ai_engine.intents import SOLVE, solve_request, solve_topic, title_matches
+from apps.ai_engine.mathtext import latex_to_text
 from apps.ai_engine.prompts import material_markers, new_nonce, sanitize_injected_text, strip_delimiters
 from apps.chat.models import Message
 from apps.core.models import UsageEvent
@@ -187,14 +188,25 @@ def load_paper(document) -> Paper:
     return Paper(document, None, "", "\n".join(parts).strip(), pages)
 
 
-def build_prompt(question: str, paper: Paper) -> str:
+#: How much of the earlier worked solution a follow-up ("explain step 2 again") sends back.
+FOLLOW_UP_CONTEXT_CHARS = 8000
+
+
+def build_prompt(question: str, paper: Paper, *, previous: str = "") -> str:
+    """``previous``: the worked solution a follow-up ("explain the second step again") refers to."""
     title = strip_delimiters(sanitize_injected_text(paper.document.title or paper.document.original_filename, 200))
     asked = strip_delimiters(sanitize_injected_text(question, max_length=2000))
+    request = f"The student asked: “{asked}”"
+    if previous:
+        earlier = strip_delimiters(sanitize_injected_text(previous, max_length=FOLLOW_UP_CONTEXT_CHARS))
+        request += ("\nThis follows your earlier worked solution of this paper (below, between the lines). Answer "
+                    "only this follow-up - explain again, more simply, or continue, as asked - and do not repeat "
+                    f"the whole solution.\n-----\n{earlier}\n-----")
     if paper.data is not None:
-        return f"The student asked: “{asked}”\nThe attached file is “{title}”."
+        return f"{request}\nThe attached file is “{title}”."
     open_marker, close_marker = material_markers(new_nonce())
     return (
-        f"The student asked: “{asked}”\nThe paper is “{title}”; its text (extracted from the file, so the layout "
+        f"{request}\nThe paper is “{title}”; its text (extracted from the file, so the layout "
         f"and some formulas may be broken - read it as a paper) is between the markers.\n"
         f"{open_marker}\n{sanitize_injected_text(paper.text, max_length=len(paper.text) + 1)}\n{close_marker}"
     )
@@ -205,12 +217,14 @@ def system_prompt(style: str, language: str) -> str:
     return f"{base}\n- {LANGUAGE_LINE['bn' if language == 'bn' else 'en']}"
 
 
-def solution_tokens(client, question: str, paper: Paper, *, style: str, language: str, model: str | None = None):
+def solution_tokens(client, question: str, paper: Paper, *, style: str, language: str, model: str | None = None,
+                    previous: str = ""):
     """Yield the answer's text as the model writes it (raises :class:`SolveUnavailable`).
 
-    ``model`` is the Gemini model to start with (the configured one by default).
+    ``model`` is the Gemini model to start with (the configured one by default); ``previous`` is
+    the worked solution a follow-up refers to.
     """
-    prompt = build_prompt(question, paper)
+    prompt = build_prompt(question, paper, previous=previous)
     system = system_prompt(style, language)
     limit = int(getattr(settings, "SOLVE_MAX_OUTPUT_TOKENS", 16384))
     try:
@@ -256,8 +270,15 @@ def _done(session, user_message, message) -> dict:
     }
 
 
-def _no_paper_reply(course, question: str, language: str) -> tuple[str, object] | tuple[None, object]:
+def _no_paper_reply(course, question: str, language: str, follow_up=None) -> tuple[str, object] | tuple[None, object]:
     """``(reply, document)``: a reply without the model when there is no ready paper."""
+    if follow_up is not None and follow_up.solved_document:
+        from apps.documents.models import Document
+
+        solved = Document.objects.filter(course=course, pk=follow_up.solved_document,
+                                         status=Document.Status.READY).first()
+        if solved is not None:
+            return None, solved  # the paper the earlier solution worked out
     document, pending = pick_document(course, question)
     if document is not None:
         return None, document
@@ -267,18 +288,27 @@ def _no_paper_reply(course, question: str, language: str) -> tuple[str, object] 
     return words["no_material"], None
 
 
-def _solve_meta(paper: Paper, cut: str) -> dict:
+def _solve_meta(paper: Paper, cut: str, *, follow_up: bool = False) -> dict:
     """``cut``: "" (complete), "length" (max_output_tokens) or "busy" (the model broke off)."""
     document = paper.document
     return {"solve": {"document": str(document.pk), "title": document.title or document.original_filename,
-                      "pages": paper.pages, "reads": paper.reads, "truncated": bool(cut), "cut": cut}}
+                      "pages": paper.pages, "reads": paper.reads, "truncated": bool(cut), "cut": cut,
+                      "follow_up": follow_up}}
 
 
 
-def answer_stream(view, request, session, course, question: str, language: str, style: str):
-    """The streamed turn: ``{"solving"}``, the solution's tokens, then ``done``."""
+def answer_stream(view, request, session, course, question: str, language: str, style: str, follow_up=None):
+    """The streamed turn: ``{"solving"}``, the solution's tokens, then ``done``.
+
+    ``follow_up`` (apps/api/chat_context.FollowUp): "explain the second step again" after a worked
+    solution - the same paper, with that solution, answering only the follow-up.
+    """
     started = time.perf_counter()
-    reply, document = _no_paper_reply(course, question, language)
+    reply, document = _no_paper_reply(course, question, language, follow_up)
+    previous = follow_up.previous_answer if follow_up is not None else ""
+    asked = follow_up.standalone if follow_up is not None else question
+    follow_meta = ({**follow_up.metadata(), "retrieval_query": follow_up.query_info(language)}
+                   if follow_up is not None else {})
     if reply is None:
         # Checked before streaming starts, so the client gets a plain 429.
         enforce_quota(request.user, QUESTION)
@@ -298,18 +328,23 @@ def answer_stream(view, request, session, course, question: str, language: str, 
             return
         try:
             paper = load_paper(document)
+            if follow_up is not None:
+                yield _sse({"retrieval_query": follow_up.query_info(language)})
             yield _sse({"solving": {"document": str(document.pk), "title": document.title or document.original_filename,
-                                    "pages": paper.pages, "reads": paper.reads}})
+                                    "pages": paper.pages, "reads": paper.reads, "follow_up": follow_up is not None}})
             from apps.ai_engine.gemini_client import GeminiClient
 
             client = GeminiClient()
             # A stream that breaks off mid-answer (a busy model) starts again on the next model.
             text, broken = yield from stream_whole(
                 client,
-                lambda model: solution_tokens(client, question, paper, style=style, language=language, model=model),
+                lambda model: solution_tokens(client, asked, paper, style=style, language=language, model=model,
+                                              previous=previous),
                 _sse,
             )
-            parts = [text]
+            # Live QA run: worked solutions came back with LaTeX (frac{1}{2}, vec{a}) despite the prompt; the
+            # chat converts it on screen, the stored answer (copies, exports) is converted here.
+            parts = [latex_to_text(text)]
             cut = "busy" if broken else "length" if client.last_finish_reason == "MAX_TOKENS" else ""
             if cut:
                 note = cut_off_note(language) if cut == "busy" else _messages(language)["cut"]
@@ -317,7 +352,8 @@ def answer_stream(view, request, session, course, question: str, language: str, 
                 yield _sse({"token": note, "delta": note})
             message = _store(view, session, question, user_message, content="".join(parts).strip(),
                              status_value=Message.AnswerStatus.SOLUTION, language=language, style=style,
-                             started=started, model=client.active_model, meta=_solve_meta(paper, cut))
+                             started=started, model=client.active_model,
+                             meta={**_solve_meta(paper, cut, follow_up=follow_up is not None), **follow_meta})
             try:
                 record_ai_usage(request.user, UsageEvent.EventType.CHAT_QUESTION, course=course, description=question[:200],
                                 metadata={"intent": SOLVE, "reads": paper.reads}, collector=collector)
@@ -353,10 +389,11 @@ def answer_stream(view, request, session, course, question: str, language: str, 
     return response
 
 
-def answer(view, request, session, course, question: str, language: str, style: str) -> Response:
+def answer(view, request, session, course, question: str, language: str, style: str, follow_up=None) -> Response:
     """The non-streamed turn (``POST /api/chats/<id>/ask/``): the same events, collected."""
     events = []
-    for raw in answer_stream(view, request, session, course, question, language, style).streaming_content:
+    for raw in answer_stream(view, request, session, course, question, language, style,
+                             follow_up=follow_up).streaming_content:
         raw = raw.decode() if isinstance(raw, bytes) else raw
         events.append(json.loads(raw[len("data: "):]))
     error = next((e["error"] for e in events if "error" in e), None)

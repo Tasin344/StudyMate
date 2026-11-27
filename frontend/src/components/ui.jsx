@@ -322,7 +322,17 @@ export function Markdown({ text, className = '' }) {
     let para = [];
     const flushPara = () => { if (para.length) { blocks.push({ type: 'p', text: para.join(' ') }); para = []; } };
     const flushList = () => { if (list) { blocks.push(list); list = null; } };
+    // A fenced code block (```python ... ```) keeps its lines exactly as written: indentation,
+    // no maths conversion, no joining into a paragraph (live QA run: pasted and written code was
+    // shown as one run-on paragraph).
+    let fence = null;
     String(text || '').replace(/\r\n/g, '\n').split('\n').forEach(raw => {
+        const fenceMark = raw.match(/^\s*```\s*([\w+#.-]*)\s*$/);
+        if (fence) {
+            if (fenceMark && !fenceMark[1]) { blocks.push(fence); fence = null; } else fence.lines.push(raw);
+            return;
+        }
+        if (fenceMark) { flushPara(); flushList(); fence = { type: 'code', lang: fenceMark[1] || '', lines: [] }; return; }
         // Formulas the model wrote in LaTeX read as a textbook prints them ("\frac{a}{b}" -> "a/b").
         const line = mathText(raw).replace(/\s+$/, '');
         if (!line.trim()) { flushPara(); flushList(); return; }
@@ -342,9 +352,17 @@ export function Markdown({ text, className = '' }) {
         para.push(line.trim());
     });
     flushPara(); flushList();
+    if (fence) blocks.push(fence);  // still streaming, or never closed
     return (
         <div className={'md ' + className}>
             {blocks.map((b, i) => {
+                if (b.type === 'code') return (
+                    <pre key={i} tabIndex={0} data-testid="code-block"
+                         aria-label={b.lang ? t('ui.codeIn', { lang: b.lang }) : t('ui.code')}
+                         className="my-2 p-3 rounded-xl bg-white/5 border border-white/10 overflow-x-auto text-[12.5px] leading-relaxed">
+                        <code className="font-mono whitespace-pre text-ink">{b.lines.join('\n')}</code>
+                    </pre>
+                );
                 if (b.type === 'h') return <p key={i} className="font-semibold text-ink">{renderInline(b.text, 'h' + i)}</p>;
                 if (b.type === 'ul') return <ul key={i}>{b.items.map((it, j) => <li key={j}>{renderInline(it, `u${i}-${j}`)}</li>)}</ul>;
                 if (b.type === 'ol') return <ol key={i}>{b.items.map((it, j) => <li key={j}>{renderInline(it, `o${i}-${j}`)}</li>)}</ol>;

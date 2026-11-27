@@ -169,6 +169,9 @@ def apply(ns: dict) -> None:
     # Empty in tests (the tests that need it set it).
     fallback_models = os.getenv("GEMINI_FALLBACK_MODELS", "gemini-3.1-flash-lite")
     ns["GEMINI_FALLBACK_MODELS"] = [] if running_tests else [m.strip() for m in fallback_models.split(",") if m.strip()]
+    # Skip a model for a while after it answered 429/503 (apps/ai_engine/gemini_client._rest); off in
+    # tests, whose fake models fail on purpose test after test.
+    ns["GEMINI_MODEL_REST"] = not running_tests
     # "Solve the questions of the attached PDF" (apps/api/chat_solve.py): the model reads
     # the file itself up to this size and page count; larger documents go as their text.
     ns["SOLVE_MAX_FILE_MB"] = max(1, env_int("SOLVE_MAX_FILE_MB", 20))
