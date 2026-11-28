@@ -45,7 +45,7 @@ from apps.core.usage import (
     record_unattributed_usage,
 )
 
-from . import chat_code, chat_context, chat_solve, chat_videos, chat_web
+from . import chat_code, chat_context, chat_reading, chat_solve, chat_videos, chat_web
 from .streaming import cut_off_note, stream_whole
 from .exceptions import ai_error_message
 from .permissions import IsOwnerOrAdmin
@@ -156,7 +156,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
     def get_queryset(self):
         queryset = (
             ChatSession.objects.filter(user=self.request.user)
-            .select_related("course")
+            .select_related("course", "document")
             .annotate(
                 # The annotation is prefixed because ``message_count`` is a
                 # property on the model and a property shadows an
@@ -177,6 +177,16 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
         if course_id:
             queryset = queryset.filter(course_id=course_id)
 
+        document_id = self.request.query_params.get("document")
+        if document_id:
+            # Read with the tutor: the chat of one document (apps/api/chat_reading.py).
+            try:
+                import uuid
+
+                queryset = queryset.filter(document_id=uuid.UUID(str(document_id)))
+            except ValueError:
+                queryset = queryset.none()
+
         if self.request.query_params.get("archived") == "true":
             queryset = queryset.filter(is_archived=True)
 
@@ -189,6 +199,11 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
+
+    @action(detail=False, methods=["post"], url_path="reading")
+    def reading(self, request):
+        """Read with the tutor: the student's chat for one document (found, or made and titled)."""
+        return chat_reading.document_chat(request)
 
     @action(detail=True, methods=["post"], throttle_classes=[ChatRateThrottle, AIRateLimitThrottle])
     def ask(self, request, pk=None):
@@ -239,6 +254,11 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
         # The question's language (Bangla/Banglish -> Bangla) unless the student chose one.
         language = answer_language(question, raw_language, session.language)
 
+        # Read with the tutor: the document and page open in the reader (chat_reading.py).
+        reading, refused = chat_reading.context_for(request.user, session, data)
+        if refused is not None:
+            return refused
+
         # "hi", "thanks", a crisis message, "?", "how do I upload a PDF?" (conversation.py): a template
         # reply - never diverted to videos or solving, never refused for the day's quota.
         talk = classify_intent(question).kind == SMALLTALK
@@ -259,7 +279,8 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
 
         service = RAGService()
         # "explain it more simply", "and NADPH?": the question that stands on its own (chat_context.py).
-        follow = chat_context.resolve(session, question, client=service.client) if not talk else None
+        follow = (chat_context.resolve(session, question, client=service.client)
+                  if not talk and not chat_reading.about_open_page(reading, question) else None)
         if follow is not None and follow.after_solution:
             # "explain the second step again": back to the paper and the worked solution.
             return chat_solve.answer(self, request, session, course, question, language, style, follow_up=follow)
@@ -303,6 +324,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                     language=language,
                     hint_depth=plan,
                     understanding=understanding,
+                    reading=reading,
                 )
         except AIEngineError as exc:
             user_message.delete()
@@ -387,6 +409,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                     **check_metadata,
                     **web_meta,
                     **(follow.metadata() if follow is not None else {}),
+                    **chat_reading.metadata(reading),
                 },
                 grounding_score=grounding_score,
             )
@@ -495,6 +518,11 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
         # The question's language (Bangla/Banglish -> Bangla) unless the student chose one.
         language = answer_language(question, raw_language, session.language)
 
+        # Read with the tutor: the document and page open in the reader (chat_reading.py).
+        reading, refused = chat_reading.context_for(request.user, session, data)
+        if refused is not None:
+            return refused
+
         # "hi", "thanks", a crisis message, "?", "how do I upload a PDF?" (conversation.py): a template
         # reply - never diverted to videos or solving, never refused for the day's quota.
         talk = classify_intent(question).kind == SMALLTALK
@@ -521,7 +549,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
         service = RAGService()
         # "explain it more simply", "and NADPH?": the question that stands on its own (chat_context.py).
         follow = None
-        if not talk and is_follow_up(question):
+        if not talk and is_follow_up(question) and not chat_reading.about_open_page(reading, question):
             with collector.activate():
                 follow = chat_context.resolve(session, question, client=service.client)
         if follow is not None and follow.after_solution:
@@ -555,6 +583,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                         asked,
                         user_id=str(request.user.id),
                         course_id=str(course.id),
+                        reading=reading,
                     )
         except AIEngineError as exc:
             user_message.delete()
@@ -631,7 +660,7 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                     system_prompt = build_tutor_system_prompt(style, language, nonce=nonce, hint_depth=plan)
                     prompt = build_tutor_prompt(
                         asked, search.contexts, NOT_FOUND_MARKER, nonce=nonce,
-                        search_query=search.prompt_query, overview=search.overview_note,
+                        search_query=search.prompt_query, overview=search.overview_note, reading=search.reading,
                     )
 
                     # A stream that breaks off mid-answer (a busy model) starts again on the
@@ -699,7 +728,8 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                         retrieval_trace=_build_trace(search, started),
                         prompt_version=PROMPT_VERSION,
                         metadata={**_message_metadata(safety), **_turn_metadata(query_info, plan), **web_meta,
-                                  **cut_meta, **(follow.metadata() if follow is not None else {})},
+                                  **cut_meta, **(follow.metadata() if follow is not None else {}),
+                                  **chat_reading.metadata(reading)},
                     )
                     self._store_citations(assistant_message, chunks)
 

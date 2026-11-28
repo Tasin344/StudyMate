@@ -16,13 +16,14 @@ from __future__ import annotations
 import logging
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from django.conf import settings
 
 from .exceptions import AIEngineError
 from .gemini_client import GeminiClient
 from .intents import OVERVIEW, QUESTION, SMALLTALK, Intent, classify_intent, smalltalk_reply, title_matches
+from .reading import ReadingContext, near_page_first, refers_to_this_page
 
 #: "how does X work", "explain how X works": the frame's last word is no search term.
 _WORK_FRAME_RE = re.compile(r"^(.*\bhow\b.+?)\s+(?:work|works|working)\s*[?.!]*\s*$", re.I | re.S)
@@ -72,12 +73,17 @@ class SearchResult:
     small_talk: Intent | None = None
     #: For an overview of pages ("what does page 5 of the LDA slides say?"): those pages.
     pages: list[int] = field(default_factory=list)
+    #: Read with the tutor: the open document and page (apps/ai_engine/reading.py); its
+    #: ``focus`` names the pages when the passages are those pages ("explain this page").
+    reading: ReadingContext | None = None
 
     @property
     def overview_note(self) -> str:
         """The line that tells the model what an overview request wants (see build_tutor_prompt)."""
         if self.intent != OVERVIEW:
             return ""
+        if self.reading is not None and self.reading.focus:
+            return ""  # the reading note says which pages the passages are (prompts.reading_instruction)
         if self.pages:
             return "pages:" + ",".join(str(p) for p in self.pages)
         return "overview"
@@ -248,6 +254,7 @@ class RAGService:
         document_ids: list[str] | None = None,
         translate: bool = True,
         understanding: QueryUnderstanding | None = None,
+        reading: ReadingContext | None = None,
     ) -> SearchResult:
         """Retrieve the passages most similar to a question.
 
@@ -262,7 +269,12 @@ class RAGService:
         lexical lists of both are fused with reciprocal-rank fusion.  Pass
         ``understanding`` to fix the queries (the evaluation does), or
         ``translate=False`` to search the question as it is.
+
+        ``reading`` (the reader's tutor panel): see :meth:`_search_reading`.
         """
+        if reading is not None:
+            return self._search_reading(question, reading, user_id=user_id, course_id=course_id, top_k=top_k,
+                                        translate=translate, understanding=understanding)
         started = time.perf_counter()
         question = normalize_text(question or "").strip()
         if not question:
@@ -326,7 +338,14 @@ class RAGService:
             lexical: list = []
             if index is not None:
                 try:
-                    lexical = index.search(query, user_id=str(user_id), course_id=scope_course, top_k=candidates)
+                    if document_ids:
+                        # The course's lexical index knows no documents: search wider, keep the asked ones.
+                        wanted = {str(d) for d in document_ids}
+                        lexical = [c for c in index.search(query, user_id=str(user_id), course_id=scope_course,
+                                                           top_k=candidates * 4)
+                                   if str(c.document_id) in wanted][:candidates]
+                    else:
+                        lexical = index.search(query, user_id=str(user_id), course_id=scope_course, top_k=candidates)
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("Hybrid retrieval failed, using vector-only: %s", exc)
             lexical_lists.append(lexical)
@@ -355,6 +374,101 @@ class RAGService:
             threshold=self.threshold,
             understanding=understanding,
         )
+
+    def _search_reading(self, question: str, reading: ReadingContext, *, user_id: str, course_id: str,
+                        top_k: int | None, translate: bool, understanding: QueryUnderstanding | None) -> SearchResult:
+        """Retrieval for a question asked from the reader (the open document and page).
+
+        * small talk: answered as ever;
+        * "explain this page", "key terms here", "explain page 3" (of this document): the
+          passages ARE that page, in reading order (its neighbours when it has no text);
+        * anything else: the open document is searched first and its passages on the open
+          page and the pages next to it come first; when the document has nothing on the
+          question, the whole course is searched as usual.
+        """
+        started = time.perf_counter()
+        text = normalize_text(question or "").strip()
+        if not text:
+            return SearchResult()
+        intent = classify_intent(text)
+        if intent.kind == SMALLTALK:
+            return self.search(question, user_id=user_id, course_id=course_id, top_k=top_k,
+                               translate=translate, understanding=understanding)
+        pages = self._reading_pages(intent, text, reading)
+        if pages:
+            chunks = self._page_chunks(reading, pages, user_id=user_id, course_id=course_id)
+            if chunks:
+                focus = tuple(sorted({int(c.page_number or 0) for c in chunks}))
+                logger.info("RAG reading user=%s course=%s document=%s pages=%s chunks=%d", user_id, course_id,
+                            reading.document_id, ",".join(map(str, focus)), len(chunks))
+                return SearchResult(
+                    chunks=chunks, threshold=self.threshold, intent=OVERVIEW, pages=list(focus),
+                    reading=replace(reading, focus=focus), understanding=understanding,
+                    latency_ms=int((time.perf_counter() - started) * 1000),
+                )
+        scoped = self.search(question, user_id=user_id, course_id=course_id, top_k=top_k,
+                             document_ids=[reading.document_id], translate=translate, understanding=understanding)
+        if scoped.intent == SMALLTALK:
+            return scoped
+        if scoped.chunks and scoped.is_confident:
+            if scoped.intent == OVERVIEW:
+                return replace(scoped, reading=reading)
+            return replace(scoped, chunks=near_page_first(scoped.chunks, reading.page), reading=reading)
+        # Nothing in the open document: the whole course, with the question understood once.
+        whole = self.search(question, user_id=user_id, course_id=course_id, top_k=top_k,
+                            translate=translate, understanding=scoped.understanding or understanding)
+        return replace(whole, reading=reading)
+
+    @staticmethod
+    def _reading_pages(intent: Intent, text: str, reading: ReadingContext) -> list[int]:
+        """The pages of the open document a question asks about directly ([] for a topic question)."""
+        if intent.kind == OVERVIEW and intent.pages:
+            # "explain page 3" is page 3 of the open document - unless another document is named.
+            if intent.topic and not title_matches(intent.topic, reading.title) and len(intent.topic) > 1:
+                return []
+            limit = reading.page_count or max(intent.pages)
+            return [p for p in intent.pages if 1 <= p <= limit]
+        if refers_to_this_page(text):
+            return [int(reading.page)]
+        return []
+
+    def _page_chunks(self, reading: ReadingContext, pages: list[int], *, user_id: str, course_id: str) -> list:
+        """The open document's passages on ``pages`` in reading order; a page without any: its neighbours.
+
+        Read from the stored chunks (the rows citations point at), not the vector store: a page
+        is asked about by its number, so nothing needs embedding - and a document whose vectors
+        are missing or still being written still has its pages.
+        """
+        from apps.courses.access import material_owner_id
+        from apps.documents.models import Chunk
+
+        from .bm25 import _page_label
+
+        owner = material_owner_id(user_id, course_id)
+        wanted = set(pages)
+        if len(pages) == 1:
+            wanted |= {pages[0] - 1, pages[0] + 1}
+        try:
+            rows = list(
+                Chunk.objects.filter(document_id=reading.document_id, owner_id=owner, course_id=course_id,
+                                     page_number__in=sorted(p for p in wanted if p >= 1))
+                .select_related("document").order_by("page_number", "index")
+            )
+        except Exception:  # noqa: BLE001 - a bad id or a DB hiccup: search instead
+            logger.warning("Could not read the open document's passages", exc_info=True)
+            return []
+        picked = [row for row in rows if row.page_number in set(pages)] or rows
+        chunks = []
+        for row in picked[:12]:
+            label = _page_label(row.document.file_type)
+            chunks.append(RetrievedChunk(
+                chunk_id=str(row.id), text=row.text, document_id=str(row.document_id),
+                document_title=row.document.title, page_number=row.page_number, page_label=label, similarity=0.0,
+                metadata={"user_id": str(owner), "course_id": str(course_id), "document_id": str(row.document_id),
+                          "document_title": row.document.title, "page_number": row.page_number,
+                          "page_label": label, "chunk_index": row.index},
+            ))
+        return chunks
 
     def _overview_chunks(self, intent: Intent, *, user_id: str, course_id: str,
                          document_ids: list[str] | None, top_k: int) -> list[RetrievedChunk] | None:
@@ -462,11 +576,13 @@ class RAGService:
         document_ids: list[str] | None = None,
         hint_depth: dict | None = None,
         understanding: QueryUnderstanding | None = None,
+        reading: ReadingContext | None = None,
     ) -> TutorAnswer:
         """Answer a question strictly from the student's material.
 
         ``hint_depth`` (from :func:`apps.learner.hinting.hint_plan`) adapts
-        hint mode to the student's mastery.
+        hint mode to the student's mastery. ``reading``: the question comes from the
+        reader's tutor panel (see :meth:`_search_reading` and prompts.reading_instruction).
 
         Returns a :class:`TutorAnswer` whose ``status`` is one of
         ``grounded``, ``not_found`` or ``error``.
@@ -490,6 +606,7 @@ class RAGService:
                 top_k=top_k,
                 document_ids=document_ids,
                 understanding=understanding,
+                reading=reading,
             )
         except AIEngineError as exc:
             logger.exception("Retrieval failed")
@@ -541,7 +658,7 @@ class RAGService:
         system_prompt = build_tutor_system_prompt(answer_style, language, nonce=nonce, hint_depth=hint_depth)
         prompt = build_tutor_prompt(
             question, search.contexts, NOT_FOUND_MARKER, nonce=nonce, search_query=search.prompt_query,
-            overview=search.overview_note,
+            overview=search.overview_note, reading=search.reading,
         )
 
         try:

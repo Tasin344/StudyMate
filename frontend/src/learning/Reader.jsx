@@ -3,13 +3,16 @@
 // PDFs render with pdfjs-dist (canvas + selectable text layer, no eval, same-origin
 // worker, so it runs under the strict CSP); other types show the extracted page text.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { EYEBROW, EmptyState, ICON_BTN, btn, reducedMotion } from '../components/ui';
+import { EYEBROW, EmptyState, ICON_BTN, PANEL, btn, reducedMotion } from '../components/ui';
 import { API } from '../lib/api';
+import { useMediaQuery } from '../lib/hooks';
 import './reader.css';
 import { t } from '../lib/i18n';
 import { findEvidence, highlightTextLayer, hlFromHash } from '../tutor/evidence';
 import { KeyTermsStrip, glossText, useGlossaryMatcher } from '../bilingual/glossary';
+import { ReaderTutor, SelectionAsk, storeOpen, storedOpen, useFocusTrap } from './ReaderTutor';
 
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 
@@ -266,6 +269,33 @@ export function ReaderPage({ docId }) {
         return () => window.removeEventListener('keydown', onKey);
     }, [go, zoomBy]);
 
+    // Read with the tutor (ReaderTutor.jsx): a pane beside the page on desktop (open state
+    // remembered), a bottom sheet behind a floating button on phones.
+    const isWide = useMediaQuery('(min-width: 1024px)');
+    const [deskOpen, setDeskOpen] = useState(storedOpen);
+    const [sheetOpen, setSheetOpen] = useState(false);
+    const [tutorMounted, setTutorMounted] = useState(false);
+    const [pending, setPending] = useState(null);
+    const contentRef = useRef(null);
+    const sheetRef = useRef(null);
+    const fabRef = useRef(null);
+    const tutorShown = isWide ? deskOpen : sheetOpen;
+    useEffect(() => { if (tutorShown) setTutorMounted(true); }, [tutorShown]);
+    useFocusTrap(!isWide && sheetOpen, sheetRef, fabRef, () => setSheetOpen(false));
+    const toggleDesk = useCallback(() => setDeskOpen((open) => { storeOpen(!open); return !open; }), []);
+    const askTutor = useCallback((text) => {
+        setPending({ id: `${Date.now()}-${Math.random()}`, text });
+        if (isWide) { setDeskOpen(true); storeOpen(true); } else setSheetOpen(true);
+    }, [isWide]);
+    const onPendingSent = useCallback((id) => setPending(p => (p && p.id === id ? null : p)), []);
+    // A citation of this document turns the page (and on phones uncovers it); others open as links.
+    const openCitation = useCallback((id, target) => {
+        if (String(id) !== String(docId)) return false;
+        go(Number(target) || 1);
+        if (!isWide) setSheetOpen(false);
+        return true;
+    }, [docId, go, isWide]);
+
     const download = `${API.base}/documents/${docId}/download/`;
     const pdfText = usePageText(docId, page, !!doc && doc.file_type === 'pdf' && !viewError);
     if (loadError) return <EmptyState icon="bi-file-earmark-x" title={t('reader.couldnTOpenThisDocument')} desc={loadError} action={<a href="#/documents" className={btn('primary')}>{t('common.library')}</a>} />;
@@ -278,6 +308,8 @@ export function ReaderPage({ docId }) {
 
     return (
         <div className="space-y-4 page-enter">
+            <div className={isWide && deskOpen ? 'grid grid-cols-[minmax(0,1fr)_minmax(360px,420px)] gap-5 items-start' : ''}>
+            <div className="min-w-0 space-y-4">
             <header className="flex flex-col md:flex-row md:items-end justify-between gap-3">
                 <div className="min-w-0">
                     <a href={`#/courses/${doc.course}`} className="text-sm text-ink-muted hover:text-ink transition inline-flex items-center gap-2 mb-3"><i className="bi bi-arrow-left" />{doc.course_code || t('common.course')}</a>
@@ -305,7 +337,13 @@ export function ReaderPage({ docId }) {
                         <button onClick={() => zoomBy(1)} aria-label={t('reader.zoomIn')} className={ICON_BTN}><i className="bi bi-zoom-in" /></button>
                     </div>
                 )}
-                <p className="hidden lg:block text-[11px] text-ink-muted pr-2">{isPdf ? t('reader.shortcutsPdf') : t('reader.shortcuts')}</p>
+                <p className={`${isWide && deskOpen ? 'hidden 2xl:block' : 'hidden lg:block'} text-[11px] text-ink-muted pr-2`}>{isPdf ? t('reader.shortcutsPdf') : t('reader.shortcuts')}</p>
+                {isWide && (
+                    <button type="button" onClick={toggleDesk} aria-expanded={deskOpen} aria-controls="reader-tutor-panel" data-testid="reader-tutor-toggle"
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition ${deskOpen ? 'bg-violet/15 text-violet' : 'text-ink-muted hover:text-ink hover:bg-white/10'}`}>
+                        <i className="bi bi-stars" aria-hidden="true" />{t('readerTutor.toggle')}
+                    </button>
+                )}
             </div>
 
             {hl && (
@@ -320,17 +358,54 @@ export function ReaderPage({ docId }) {
                 </div>
             )}
 
+            <div ref={contentRef}>
             {viewError ? (
                 <EmptyState icon="bi-exclamation-triangle" title={t('reader.couldnTShowThisLabel', { label: label.toLowerCase() })} desc={viewError}
                             action={<><button onClick={() => { setViewError(''); setAttempt(a => a + 1); }} className={btn('primary')}><i className="bi bi-arrow-repeat" />{t('common.tryAgain')}</button><a href={download} className={btn('ghost')}><i className="bi bi-download" />{t('reader.downloadInstead')}</a></>} />
             ) : isPdf ? (
-                <>
+                <div className="space-y-4">
                     <PdfPage key={attempt} docId={docId} page={page} zoom={zoom} hl={hl} onHighlight={setHlFound} onPageCount={setPageCount} onFitScale={onFitScale} onError={setViewError} />
                     <KeyTermsStrip text={pdfText} courseId={doc.course} />
-                </>
+                </div>
             ) : (
                 <TextPage key={attempt} docId={docId} courseId={doc.course} page={page} label={label} hl={hl} onHighlight={setHlFound} onPageCount={setPageCount} onError={setViewError} />
             )}
+            </div>
+            </div>
+
+            {isWide && (
+                <aside id="reader-tutor-panel" aria-labelledby="reader-tutor-title"
+                       className={deskOpen ? `${PANEL} sticky top-20 h-[calc(100dvh-7rem)] min-h-[420px] flex flex-col fade-in` : 'hidden'}>
+                    {(tutorMounted || deskOpen) && (
+                        <ReaderTutor doc={doc} page={page} label={label} headingId="reader-tutor-title" onOpenCitation={openCitation}
+                                     onClose={toggleDesk} closeLabel={t('readerTutor.hide')} closeIcon="bi-layout-sidebar-inset-reverse"
+                                     pending={pending} onPendingSent={onPendingSent} />
+                    )}
+                </aside>
+            )}
+            </div>
+
+            {/* Portalled: .page-enter keeps a transform, which would pin "fixed" to the page, not the screen. */}
+            {!isWide && createPortal(
+                <>
+                    <button ref={fabRef} type="button" onClick={() => setSheetOpen(true)} aria-expanded={sheetOpen} aria-haspopup="dialog" data-testid="reader-tutor-fab"
+                            className="fixed right-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-40 inline-flex items-center gap-2 px-4 py-3 rounded-full bg-[#6d28d9] text-white text-sm font-semibold shadow-lg shadow-violet/30 hover:bg-[#5b21b6] transition">
+                        <i className="bi bi-stars" aria-hidden="true" />{t('readerTutor.open')}
+                    </button>
+                    {(tutorMounted || sheetOpen) && (
+                        <div className={sheetOpen ? 'fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm fade-in' : 'hidden'} onClick={() => setSheetOpen(false)}>
+                            <section ref={sheetRef} role="dialog" aria-modal="true" aria-labelledby="reader-tutor-sheet-title" onClick={e => e.stopPropagation()}
+                                     className="sheet-up absolute bottom-0 inset-x-0 h-[85dvh] menu-surface rounded-t-3xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] flex flex-col">
+                                <ReaderTutor doc={doc} page={page} label={label} headingId="reader-tutor-sheet-title" onOpenCitation={openCitation}
+                                             onClose={() => setSheetOpen(false)} closeLabel={t('readerTutor.close')}
+                                             pending={pending} onPendingSent={onPendingSent} />
+                            </section>
+                        </div>
+                    )}
+                </>,
+                document.body,
+            )}
+            <SelectionAsk rootRef={contentRef} onAsk={(quote) => askTutor(t('readerTutor.selectionAsk', { text: quote }))} />
         </div>
     );
 }

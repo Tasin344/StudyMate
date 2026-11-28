@@ -95,6 +95,10 @@ the rows that need a model are pending in the evaluation chapter.
 | **Key-terms glossary** | Terms and definitions extracted from the material |
 | **Progress dashboard** | Activity chart, quiz scores, per-topic mastery, weak topics |
 | **Practice weak topics** | Generates a new quiz from the topics the student gets wrong |
+| **Fresh quizzes** | Every new quiz takes passages the student has not been quizzed on yet, tells the model which questions were already asked, and drops near-repeats; one tap makes another quiz with the same settings (5/10/15/20 questions) |
+| **Leaderboards** | Overall and per course (courses matched by code), this week / this month / all time. Points: 10 per correct answer on a quiz's first attempt, 1 per flashcard review (max 200 a day), up to 50 per finished viva. First names only; students can hide themselves in Settings; staff are never ranked |
+| **Voice viva** | Hands-free oral exam: the examiner speaks each question, the microphone opens by itself, the answer is sent after a short pause, and the verdict, hint and next question are spoken back. Falls back to typing when the browser has no microphone or speech |
+| **Read with the tutor** | The PDF reader has a tutor panel (a bottom sheet on phones) that knows the document and the page: explain, summarise, key terms or quiz me on this page, or select text and ask about it; citations to the same document turn the reader's page |
 | **Semantic search** | Finds which pages or slides cover a topic |
 | **Notes** | Bookmark answers and generated material |
 | **Export** | Download summaries, quizzes and notes as PDF or DOCX |

@@ -34,7 +34,8 @@
  * recording/listening) and a polite live region with the status.
  *
  * Exports: VoiceInput (default), VoiceInputButton (the same component, the
- * original name used by Tutor.jsx), voiceInputSupported().
+ * original name used by Tutor.jsx), voiceInputSupported(), and the helpers the viva's
+ * hands-free mode (viva/voiceEngine.js) shares: loadCaps, markOffline, postAudio.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { ui } from '../components/ui';
@@ -62,7 +63,7 @@ export const voiceInputSupported = () => canRecord() || !!Recognition;
 
 // What the server can do (GET /api/ai/transcribe/), fetched once per page load.
 let capsPromise = null;
-function loadCaps() {
+export function loadCaps() {
     if (!capsPromise) {
         capsPromise = API.get('/ai/transcribe/')
             .then(caps => caps || { available: true })
@@ -70,7 +71,7 @@ function loadCaps() {
     }
     return capsPromise;
 }
-function markOffline() {
+export function markOffline() {
     capsPromise = loadCaps().then(caps => ({ ...caps, available: false, reason: 'offline' }));
 }
 
@@ -92,7 +93,7 @@ function micError(error) {
     return t('voice.errors.failed');
 }
 
-async function postAudio(blob, filename, language, signal) {
+export async function postAudio(blob, filename, language, signal) {
     const form = new FormData();
     form.append('audio', blob, filename);
     form.append('language', language);

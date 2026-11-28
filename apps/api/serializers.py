@@ -453,6 +453,9 @@ class MessageSerializer(serializers.ModelSerializer):
 class ChatSessionSerializer(serializers.ModelSerializer):
     message_count = serializers.SerializerMethodField()
     course_code = serializers.CharField(source="course.code", read_only=True)
+    # Read with the tutor: set only by POST /api/chats/reading/, which checks the document.
+    document = serializers.PrimaryKeyRelatedField(read_only=True)
+    document_title = serializers.CharField(source="document.title", read_only=True, default=None)
 
     class Meta:
         model = ChatSession
@@ -460,6 +463,8 @@ class ChatSessionSerializer(serializers.ModelSerializer):
             "id",
             "course",
             "course_code",
+            "document",
+            "document_title",
             "title",
             "answer_style",
             "language",
@@ -517,6 +522,10 @@ class AskQuestionSerializer(serializers.Serializer):
     allow_web_search = serializers.BooleanField(default=False)
     # The "Search the web" button: answer this question from the web now.
     web_search = serializers.BooleanField(default=False)
+    # Read with the tutor: the document and page open in the reader (apps/api/chat_reading.py
+    # checks the document's access and the page's range).
+    document = serializers.UUIDField(required=False, allow_null=True)
+    page = serializers.IntegerField(required=False, allow_null=True, min_value=1)
 
     def validate_question(self, value):
         if not value.strip():

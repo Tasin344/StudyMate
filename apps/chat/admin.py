@@ -25,11 +25,11 @@ class CitationInline(admin.TabularInline):
 
 @admin.register(ChatSession)
 class ChatSessionAdmin(admin.ModelAdmin):
-    list_display = ("title", "user", "course", "answer_style", "language", "strict_mode", "created_at")
+    list_display = ("title", "user", "course", "document", "answer_style", "language", "strict_mode", "created_at")
     list_filter = ("answer_style", "language", "strict_mode", "is_archived", "created_at")
     search_fields = ("title", "user__username", "user__email")
-    list_select_related = ("user", "course")
-    raw_id_fields = ("user", "course")
+    list_select_related = ("user", "course", "document")
+    raw_id_fields = ("user", "course", "document")
     date_hierarchy = "created_at"
     list_per_page = 50
     inlines = [MessageInline]

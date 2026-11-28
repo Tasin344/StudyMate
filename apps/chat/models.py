@@ -44,6 +44,16 @@ class ChatSession(models.Model):
         default=False,
         help_text="Keep only what the material supports: unsupported sentences are rewritten or dropped.",
     )
+    #: Read with the tutor: the document this chat belongs to in the reader's tutor panel
+    #: (one per student and document, POST /api/chats/reading/). It stays a normal chat of
+    #: the course, listed with the others; deleting the document keeps the conversation.
+    document = models.ForeignKey(
+        "documents.Document",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reading_chats",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

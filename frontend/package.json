@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "node scripts/check-unresolved.mjs && node scripts/check-mathtext.mjs",
+    "check": "node scripts/check-unresolved.mjs && node scripts/check-mathtext.mjs && node scripts/check-voiceloop.mjs",
     "check:i18n": "node scripts/check-i18n.mjs",
     "e2e": "playwright test",
     "test:e2e": "playwright test"

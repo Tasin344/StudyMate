@@ -2205,7 +2205,9 @@
       "howTitle": "How it works",
       "how1": "The examiner asks a question - out loud if your device can speak it, and always as text.",
       "how2": "Answer by voice or by typing. A partial answer gets a probing follow-up; a weak one gets a hint and one more try.",
-      "how3": "At the end you get a scorecard - accuracy, completeness, use of terms and clarity - with the page for every mistake."
+      "how3": "At the end you get a scorecard - accuracy, completeness, use of terms and clarity - with the page for every mistake.",
+      "voice": "Voice conversation",
+      "voiceHelp": "The examiner speaks each question, you answer aloud, and your answer is sent after a short pause. You can switch to typing at any time."
     },
     "history": {
       "title": "Past vivas",
@@ -2290,6 +2292,75 @@
       "practise": "Practise weak concepts",
       "transcript": "Full transcript",
       "again": "Same viva again"
+    },
+    "voice": {
+      "title": "Voice conversation",
+      "toggle": "Voice conversation",
+      "start": "Start voice conversation",
+      "skip": "Skip to my answer",
+      "done": "Done talking",
+      "sendNow": "Send now",
+      "resume": "Resume",
+      "pause": "Pause",
+      "edit": "Edit",
+      "repeat": "Repeat question",
+      "toTyping": "Switch to typing",
+      "speakAgain": "Speak again",
+      "shortcuts": "Space: done talking · Esc: pause",
+      "transcriptLabel": "What I heard",
+      "transcriptEmpty": "Your words appear here as you speak.",
+      "summaryTitle": "Your result, read aloud",
+      "stopReading": "Stop reading",
+      "readAgain": "Read it again",
+      "questionN": "Question {n}.",
+      "followUp": "A follow-up question.",
+      "summary": "The viva is over. Your overall score is {score} out of 100, grade {grade}.",
+      "summaryNoScore": "The viva is over. No answer could be judged, so there is no score.",
+      "reviseTop": "The main thing to revise is {name}.",
+      "reviseNone": "Nothing stands out to revise. Well done.",
+      "status": {
+        "idle": "Ready when you are",
+        "speaking": "The examiner is speaking",
+        "opening": "Opening the microphone…",
+        "listening": "Listening - answer aloud",
+        "hearing": "Listening…",
+        "transcribing": "Writing down your answer…",
+        "grace": "Sending in {seconds} s",
+        "sending": "The examiner is thinking…",
+        "paused": "Paused",
+        "editing": "Voice is paused while you edit",
+        "finished": "The viva is over"
+      },
+      "help": {
+        "speaking": "Press Skip if you are ready to answer.",
+        "listening": "Pause for a moment when you finish, or press Done talking.",
+        "grace": "Press Edit to change your answer before it is sent.",
+        "paused": "Press Resume when you are ready.",
+        "editing": "Edit your answer and submit it, or speak again."
+      },
+      "notice": {
+        "noVoice": "This device has no Bangla voice, so read the question on screen - I am still listening for your answer.",
+        "noSpeech": "I did not hear anything. Press Resume when you are ready.",
+        "denied": "The microphone is blocked. Allow it in your browser's site settings, or type your answer.",
+        "noMic": "No microphone was found. Type your answer instead.",
+        "unavailable": "Voice answers are not available right now. Type your answer instead.",
+        "limited": "You have sent many voice answers in a short time. Type this one instead.",
+        "failed": "Voice input stopped working. Type your answer instead.",
+        "sendFailed": "Your answer could not be sent. Check it and submit it again.",
+        "blocked": "Press Start so the examiner can speak."
+      },
+      "orb": {
+        "speaking": "Voice: the examiner is speaking",
+        "listening": "Voice: listening",
+        "thinking": "Voice: thinking",
+        "paused": "Voice: paused"
+      },
+      "verdict": {
+        "strong": "Good answer.",
+        "partial": "Partly right.",
+        "weak": "Not quite right.",
+        "unjudged": "I could not check that answer."
+      }
     }
   },
   "videos": {
@@ -2774,5 +2845,27 @@
     },
     "noNewQuestions": "You've already had every question this material gives right now. Add more material, choose another topic, or retake a past quiz.",
     "failed": "Couldn't make a new quiz. Please try again."
+  },
+  "readerTutor": {
+    "title": "Read with the tutor",
+    "reading": "Reading {title} · {label} {page}",
+    "toggle": "Tutor",
+    "hide": "Hide the tutor",
+    "open": "Ask tutor",
+    "close": "Close the tutor",
+    "quickActions": "Quick questions about this page",
+    "explain": "Explain this page",
+    "summarise": "Summarise this page",
+    "keyTerms": "Key terms on this page",
+    "quiz": "Quiz me on this page",
+    "explainAsk": "Explain this page.",
+    "summariseAsk": "Summarise this page.",
+    "keyTermsAsk": "What are the key terms on this page? Explain each one briefly.",
+    "quizAsk": "Quiz me on this page: ask me 2-3 short questions about it, one at a time.",
+    "askSelection": "Ask the tutor",
+    "selectionAsk": "Explain this part of the page: \"{text}\"",
+    "placeholder": "Ask about this page…",
+    "couldNotStart": "Couldn't start the tutor for this document.",
+    "openReader": "Open in the reader"
   }
 }

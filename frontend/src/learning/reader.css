@@ -76,3 +76,8 @@ mark.reader-hl {
     padding: 0 2px;
     box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.6);
 }
+
+/* Read with the tutor: the quick-question chips scroll sideways on phones without a scrollbar
+   (the cut-off last chip shows there is more). */
+.reader-chips { scrollbar-width: none; }
+.reader-chips::-webkit-scrollbar { display: none; }

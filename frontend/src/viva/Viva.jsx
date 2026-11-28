@@ -4,6 +4,9 @@
 //   #/viva/<session>                      the exam room; the scorecard once it is finished
 // The examiner's questions are shown and, unless muted, spoken with speechSynthesis
 // (apps/learner/viva.py does the planning, judging and the follow-up policy).
+// "Voice conversation" (setup toggle, remembered; switchable in the room) makes it hands-free:
+// the examiner speaks, the microphone opens, the answer is sent after a pause and the
+// feedback + next question are spoken (VoiceConversation.jsx, state machine in voiceLoop.js).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EYEBROW, EmptyState, FIELD, H1, LABEL, LoadingSkeleton, ProgressRing, btn, fmtDate, ui } from '../components/ui';
 import { API, getAll } from '../lib/api';
@@ -14,6 +17,10 @@ import { mapLink, repairLink } from '../learner/insight';
 import { teachLink } from '../teachback/links';
 import { vivaLink } from './links';
 import { isMuted, setMuted, speak, speechSupported, stopSpeaking, voiceFor, voicesReady } from './speech';
+import { Switch } from '../notifications/shared';
+import { SpokenSummary, VoicePanel, useVoiceConversation } from './VoiceConversation';
+import { conversationSupported, setVoicePreferred, voicePreferred } from './voiceEngine';
+import { summaryLines } from './voiceLoop';
 import '../tutor/verify.css';
 import '../teachback/teachback.css';
 import './viva.css';
@@ -179,7 +186,7 @@ function TurnView({ turn }) {
 // ---------------------------------------------------------------------------
 // Scorecard
 // ---------------------------------------------------------------------------
-function Scorecard({ session, onAgain, starting }) {
+function Scorecard({ session, onAgain, starting, spoken }) {
     const card = session.scorecard || {};
     const revise = card.revise || [];
     const courseId = session.course.id;
@@ -187,6 +194,7 @@ function Scorecard({ session, onAgain, starting }) {
     useEffect(() => { if (headingRef.current) headingRef.current.focus(); }, []);
     return (
         <div className="space-y-6" data-testid="viva-scorecard">
+            {spoken && <SpokenSummary segments={[{ lines: spoken, lang: session.language }, { lines: summaryLines(card, t), lang: getLanguage() }]} />}
             <section className="glass rounded-3xl p-5 flex flex-col sm:flex-row gap-5 sm:items-center" aria-labelledby="viva-card-h">
                 <ProgressRing value={card.score || 0} size={112} stroke={9} tone={scoreTone(card.score)}
                               label={card.score == null ? t('viva.card.noScore') : t('viva.card.overall', { score: card.score, grade: card.grade, max: 100 })}>
@@ -317,7 +325,7 @@ function CalmTimer({ since }) {
     );
 }
 
-function ExamRoom({ session, setSession }) {
+function ExamRoom({ session, setSession, onFinished }) {
     const [text, setText] = useState('');
     const [mode, setMode] = useState('text');
     const [busy, setBusy] = useState(false);
@@ -329,6 +337,18 @@ function ExamRoom({ session, setSession }) {
     const current = session.current;
     const lang = session.language;
     const last = [...session.turns].reverse().find(turn => turn.answered_at);
+    const voice = useVoiceConversation({
+        sessionId: session.id, lang, current,
+        onAnswered: (next) => { setText(''); setMode('text'); setSession(next); },
+        onFinished: (lines, next) => (onFinished ? onFinished(lines, next) : setSession(next)),
+        onToTyping: (value) => {
+            if (value) { setText(value); setMode('voice'); }
+            setTimeout(() => { if (fieldRef.current) fieldRef.current.focus(); }, 0);
+        },
+    });
+    const voicePhase = voice.state.phase;
+    const voiceOn = voicePhase !== 'off';
+    const voiceSending = voicePhase === 'sending';
 
     const examinerLine = useCallback(() => {
         if (!current) return '';
@@ -339,6 +359,7 @@ function ExamRoom({ session, setSession }) {
     useEffect(() => {
         if (!current || spokenFor.current === current.id) return undefined;
         spokenFor.current = current.id;
+        if (voiceOn) return undefined; // the voice conversation speaks for itself
         const line = examinerLine();
         setAnnounce(line);
         let cancelled = false;
@@ -350,7 +371,7 @@ function ExamRoom({ session, setSession }) {
             });
         }
         return () => { cancelled = true; };
-    }, [current, examinerLine, lang]);
+    }, [current, examinerLine, lang, voiceOn]);
     useEffect(() => () => stopSpeaking(), []);
     useEffect(() => {
         if (speechSupported() && lang === 'bn') voicesReady().then(() => setNoVoice(!voiceFor('bn')));
@@ -360,14 +381,15 @@ function ExamRoom({ session, setSession }) {
         const next = !muted;
         setMuted(next);
         setMutedState(next);
-        if (!next && current) setNoVoice(speak(examinerLine(), lang) === 'no-voice');
+        if (!next && current && !voiceOn) setNoVoice(speak(examinerLine(), lang) === 'no-voice');
     };
     const replay = () => { if (current) setNoVoice(speak(current.question, lang) === 'no-voice'); };
 
     const submit = async (event) => {
         if (event) event.preventDefault();
         const answer = text.trim();
-        if (!answer || busy) return;
+        if (!answer || busy || voiceSending) return;
+        if (voicePhase === 'editing') { voice.dispatch({ type: 'SUBMIT', text: answer }); return; }
         setBusy(true);
         stopSpeaking();
         try {
@@ -383,11 +405,16 @@ function ExamRoom({ session, setSession }) {
         }
     };
     const end = async () => {
+        const wasVoice = voiceOn;
+        if (voicePhase === 'speaking' || voicePhase === 'listening') voice.dispatch({ type: 'PAUSE' });
         const ok = await ui.confirm({ title: t('viva.room.endTitle'), body: t('viva.room.endBody'), confirmLabel: t('viva.room.end'), danger: true });
         if (!ok) return;
         stopSpeaking();
-        try { setSession(await API.post(`/learner/viva/${session.id}/finish/`, {})); }
-        catch (e) { ui.toast(e.message, 'error'); }
+        try {
+            const finished = await API.post(`/learner/viva/${session.id}/finish/`, {});
+            voice.dispatch({ type: 'STOP' });
+            if (wasVoice && onFinished) onFinished([], finished); else setSession(finished);
+        } catch (e) { ui.toast(e.message, 'error'); }
     };
     const onKeyDown = (event) => {
         if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) submit(event);
@@ -400,14 +427,23 @@ function ExamRoom({ session, setSession }) {
                     <ProgressDots session={session} />
                     <span className="text-sm text-ink-muted">{t('viva.room.questionOf', { n: session.progress.number, total: session.progress.total })}</span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <CalmTimer since={session.created_at} />
+                    {voice.supported && (
+                        <button type="button" role="switch" aria-checked={voiceOn} onClick={() => voice.setEnabled(!voiceOn)} disabled={voiceSending}
+                                className={btn(voiceOn ? 'ai' : 'subtle', 'sm')} aria-label={t('viva.voice.toggle')} title={t('viva.voice.toggle')}
+                                data-testid="viva-voice-switch">
+                            <i className="bi bi-soundwave" aria-hidden="true" /><span className="hidden sm:inline" aria-hidden="true">{t('viva.voice.toggle')}</span>
+                        </button>
+                    )}
                     {speechSupported() && (
                         <>
-                            <button type="button" className={btn('subtle', 'sm')} onClick={replay} disabled={muted || !current}
-                                    aria-label={t('viva.room.replay')} title={t('viva.room.replay')}>
-                                <i className="bi bi-arrow-counterclockwise" aria-hidden="true" />
-                            </button>
+                            {!voiceOn && (
+                                <button type="button" className={btn('subtle', 'sm')} onClick={replay} disabled={muted || !current}
+                                        aria-label={t('viva.room.replay')} title={t('viva.room.replay')}>
+                                    <i className="bi bi-arrow-counterclockwise" aria-hidden="true" />
+                                </button>
+                            )}
                             <button type="button" className={btn('subtle', 'sm')} onClick={toggleMute} aria-pressed={muted}
                                     aria-label={muted ? t('viva.room.unmute') : t('viva.room.mute')} title={muted ? t('viva.room.unmute') : t('viva.room.mute')}
                                     data-testid="viva-mute">
@@ -418,18 +454,25 @@ function ExamRoom({ session, setSession }) {
                     <button type="button" className={btn('ghost', 'sm')} onClick={end}>{t('viva.room.end')}</button>
                 </div>
             </div>
-            {noVoice && !muted && <p className="text-sm text-ink-muted"><i className="bi bi-info-circle mr-1.5" aria-hidden="true" />{t('viva.room.noVoice')}</p>}
+            {noVoice && !muted && !voiceOn && <p className="text-sm text-ink-muted"><i className="bi bi-info-circle mr-1.5" aria-hidden="true" />{t('viva.room.noVoice')}</p>}
 
             <ol className="space-y-4" aria-label={t('viva.room.transcript')}>
                 {session.turns.map(turn => <TurnView key={turn.id} turn={turn} />)}
             </ol>
             <p className="sr-only" aria-live="polite" data-testid="viva-live">{announce}</p>
 
-            {current && (
+            {current && voiceOn && <VoicePanel voice={voice} lang={lang} text={text} />}
+            {current && !voiceOn && voice.state.notice && (
+                <p className="text-sm flex items-start gap-2 rounded-2xl border border-accent/30 bg-accent/10 px-4 py-3" role="status"
+                   data-testid="viva-voice-fallback" data-notice={voice.state.notice}>
+                    <i className="bi bi-keyboard text-accent mt-0.5" aria-hidden="true" />{t(`viva.voice.notice.${voice.state.notice}`)}
+                </p>
+            )}
+            {current && (!voiceOn || voicePhase === 'editing') && (
                 <form onSubmit={submit} className="glass rounded-3xl p-5 space-y-3">
                     <label htmlFor="viva-answer" className={LABEL}>{t('viva.room.answerLabel')}</label>
                     <textarea id="viva-answer" ref={fieldRef} className={FIELD + ' min-h-[7rem]'} value={text} maxLength={MAX_CHARS}
-                              onChange={e => setText(e.target.value)} onKeyDown={onKeyDown} disabled={busy}
+                              onChange={e => setText(e.target.value)} onKeyDown={onKeyDown} disabled={busy || voiceSending}
                               placeholder={t('viva.room.answerPlaceholder')} lang={lang} aria-describedby="viva-answer-help" />
                     <p id="viva-answer-help" className="text-xs text-ink-muted">{t('viva.room.shortcut')}</p>
                     <div className="flex flex-wrap items-center gap-2 justify-between">
@@ -439,7 +482,7 @@ function ExamRoom({ session, setSession }) {
                                         onStateChange={state => { if (state === 'recording' || state === 'listening') stopSpeaking(); }}
                                         onTranscript={() => fieldRef.current && fieldRef.current.focus()} />
                         </div>
-                        <button type="submit" className={btn('primary')} disabled={busy || !text.trim()} data-testid="viva-submit">
+                        <button type="submit" className={btn('primary')} disabled={busy || voiceSending || !text.trim()} data-testid="viva-submit">
                             {busy ? <><span className="spinner" aria-hidden="true" />{t('viva.room.submitting')}</> : <><i className="bi bi-send" aria-hidden="true" />{t('viva.room.submit')}</>}
                         </button>
                     </div>
@@ -453,6 +496,8 @@ function VivaSessionPage({ sessionId }) {
     const [session, setSession] = useState(null);
     const [failed, setFailed] = useState('');
     const [starting, setStarting] = useState(false);
+    const [spoken, setSpoken] = useState(null); // a voice viva ended: its last verdict, read with the result
+    const finishedByVoice = useCallback((lines, next) => { setSpoken(lines || []); setSession(next); }, []);
     useEffect(() => {
         let alive = true;
         API.get(`/learner/viva/${sessionId}/`).then(data => { if (alive) setSession(data); })
@@ -488,8 +533,8 @@ function VivaSessionPage({ sessionId }) {
         <div className="space-y-6 page-enter">
             {header}
             {session.status === 'finished'
-                ? <Scorecard session={session} onAgain={again} starting={starting} />
-                : <ExamRoom session={session} setSession={setSession} />}
+                ? <Scorecard session={session} onAgain={again} starting={starting} spoken={spoken} />
+                : <ExamRoom session={session} setSession={setSession} onFinished={finishedByVoice} />}
         </div>
     );
 }
@@ -539,6 +584,7 @@ function VivaSetup() {
     const [language, setLanguage] = useState(getLanguage() === 'bn' ? 'bn' : 'en');
     const [length, setLength] = useState(5);
     const [starting, setStarting] = useState(false);
+    const [voiceMode, setVoiceMode] = useState(() => conversationSupported() && voicePreferred());
 
     useEffect(() => {
         let alive = true;
@@ -627,9 +673,15 @@ function VivaSetup() {
                             ))}
                         </div>
                     </fieldset>
+                    {conversationSupported() && (
+                        <div className="rounded-2xl border border-white/10 px-4" data-testid="viva-voice-setting">
+                            <Switch id="viva-voice-mode" checked={voiceMode} label={t('viva.setup.voice')} desc={t('viva.setup.voiceHelp')}
+                                    onChange={(on) => { setVoiceMode(on); setVoicePreferred(on); }} />
+                        </div>
+                    )}
                     {concepts && concepts.length === 0 && <p className="text-sm text-ink-muted" role="status"><i className="bi bi-info-circle mr-1.5" aria-hidden="true" />{t('viva.setup.noMaterial')}</p>}
                     <button type="submit" className={btn('primary', 'lg')} disabled={starting || !courseId || (concepts !== null && concepts.length === 0)} data-testid="viva-start">
-                        {starting ? <><span className="spinner" aria-hidden="true" />{t('viva.setup.starting')}</> : <><i className="bi bi-mic" aria-hidden="true" />{t('viva.setup.start')}</>}
+                        {starting ? <><span className="spinner" aria-hidden="true" />{t('viva.setup.starting')}</> : <><i className={'bi ' + (voiceMode ? 'bi-soundwave' : 'bi-mic')} aria-hidden="true" />{t('viva.setup.start')}</>}
                     </button>
                 </form>
                 <div className="space-y-6">

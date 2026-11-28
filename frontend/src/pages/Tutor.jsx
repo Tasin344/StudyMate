@@ -25,7 +25,9 @@ const ANSWER_MODES = [
 // {verification, strict, answer}.
 // webSearch: the "Search the web" button - answer from the web now. A {reset} event
 // clears the streamed text (a refusal the web answer replaces).
-export async function streamAnswer({ sessionId, question, courseId, onToken, onEvent, webSearch = false }) {
+// document + page: asked from the reader's tutor panel (learning/ReaderTutor.jsx) - the open
+// document and page; the server checks both and answers about that page.
+export async function streamAnswer({ sessionId, question, courseId, onToken, onEvent, webSearch = false, document = null, page = null }) {
     const headers = { 'Content-Type': 'application/json' };
     const csrf = API.getCsrf();
     if (csrf) headers['X-CSRFToken'] = csrf;
@@ -33,7 +35,10 @@ export async function streamAnswer({ sessionId, question, courseId, onToken, onE
         method: 'POST', headers, credentials: 'include',
         // 'auto' (default): the tutor answers in the question's language - Bangla or
         // Banglish -> Bangla; the student can pick English or Bangla instead.
-        body: JSON.stringify({ question, course: courseId, language: getAnswerLanguage(), ...(webSearch ? { web_search: true } : {}) }),
+        body: JSON.stringify({
+            question, course: courseId, language: getAnswerLanguage(), ...(webSearch ? { web_search: true } : {}),
+            ...(document ? { document, page: page || 1 } : {}),
+        }),
     });
     if (res.status === 401) { API.clearToken(); window.location.hash = '#/login'; return ''; }
     if (!res.ok) {
@@ -110,7 +115,7 @@ export function TypingDots() {
     );
 }
 
-export function ChatMessage({ m, streaming, checking, courseId, question = '', onSearchWeb = null, busy = false }) {
+export function ChatMessage({ m, streaming, checking, courseId, question = '', onSearchWeb = null, busy = false, onOpenCitation = null }) {
     if (m.role === 'user') {
         return (
             <div className="flex justify-end item-in">
@@ -132,6 +137,8 @@ export function ChatMessage({ m, streaming, checking, courseId, question = '', o
     });
     const cites = Array.from(byDoc.values()).map(c => ({ ...c, pages: Array.from(c.pages).sort((a, b) => a - b) }));
     const readerHref = (id, page) => `#/read/${id}${page != null ? '?page=' + page : ''}`;
+    // In the reader's tutor panel a citation of the open document turns its page instead of navigating.
+    const openCite = (id, page) => (e) => { if (onOpenCitation && id && onOpenCitation(id, page)) e.preventDefault(); };
     const flagged = !!(m.metadata && m.metadata.injection_detected);
     // Answers from the web (apps/api/chat_web.py): what was searched, and whether a
     // not-found answer offers "Search the web" (strict mode).
@@ -190,14 +197,14 @@ export function ChatMessage({ m, streaming, checking, courseId, question = '', o
                             <span key={c.id || c.title} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 text-[11px] text-ink-muted max-w-full">
                                 <i className="bi bi-file-earmark-text shrink-0" aria-hidden="true" />
                                 {c.id ? (
-                                    <a href={readerHref(c.id, c.pages[0])} className="truncate hover:text-ink" title={t('tutor.openTitle', { title: c.title })}>{c.title}</a>
+                                    <a href={readerHref(c.id, c.pages[0])} onClick={openCite(c.id, c.pages[0])} className="truncate hover:text-ink" title={t('tutor.openTitle', { title: c.title })}>{c.title}</a>
                                 ) : <span className="truncate">{c.title}</span>}
                                 {c.pages.length > 0 && (
                                     <span className="shrink-0">{t('tutor.p')}{c.pages.map((p, i) => (
                                         <React.Fragment key={p}>
                                             {i > 0 && ', '}
                                             {c.id ? (
-                                                <a href={readerHref(c.id, p)} aria-label={t('tutor.openTitleAtPageP', { title: c.title, p })}
+                                                <a href={readerHref(c.id, p)} onClick={openCite(c.id, p)} aria-label={t('tutor.openTitleAtPageP', { title: c.title, p })}
                                                    className="underline decoration-dotted underline-offset-2 hover:text-violet">{fmtNum(p)}</a>
                                             ) : fmtNum(p)}
                                         </React.Fragment>
@@ -217,7 +224,12 @@ export function ChatMessage({ m, streaming, checking, courseId, question = '', o
     );
 }
 
-export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuestion'), suggestions = [], className = '' }) {
+// Reader's tutor panel (learning/ReaderTutor.jsx): `reading` = {document, page} is sent with every
+// question, `askRef.current` becomes ask(question) for its quick actions, `onOpenCitation(id, page)`
+// may turn the reader's page instead of following a citation link (return true), and
+// `onBusyChange(busy)` reports whether a question can be sent now.
+export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuestion'), suggestions = [], className = '',
+                             reading = null, askRef = null, onOpenCitation = null, onBusyChange = null }) {
     const [messages, setMessages] = useState([]);
     const [question, setQuestion] = useState('');
     const [asking, setAsking] = useState(false);
@@ -303,6 +315,7 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
         try {
             await streamAnswer({
                 sessionId, question: q, courseId: courseId || session.course, webSearch: web,
+                ...(reading && reading.document ? { document: reading.document, page: reading.page } : {}),
                 onToken: (content) => { if (mountedRef.current) setMessages(prev => prev.map(m => (m.id === sid ? { ...m, content } : m))); },
                 onEvent: (evt) => {
                     if (mountedRef.current && evt.videos && !evt.answer) {
@@ -364,6 +377,11 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
         }
     };
 
+    // The reader's panel sends its quick actions through the same ask (the latest props and state).
+    if (askRef) askRef.current = ask;
+    const busy = asking || loading || !sessionId || !!limit;
+    useEffect(() => { if (onBusyChange) onBusyChange(busy); }, [busy]);
+
     return (
         <div className={'flex flex-col min-h-0 ' + className}>
             <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-1" aria-live="polite">
@@ -385,7 +403,7 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
                     </div>
                 ) : messages.map((m, i) => <ChatMessage key={m.id} m={m} streaming={asking && m.id === streamingId} checking={checkingIds.includes(m.id)} courseId={courseId || (session && session.course)}
                                                     question={i > 0 && messages[i - 1].role === 'user' ? messages[i - 1].content : ''}
-                                                    onSearchWeb={(q) => ask(q, { web: true })} busy={asking || !!limit} />)}
+                                                    onSearchWeb={(q) => ask(q, { web: true })} busy={asking || !!limit} onOpenCitation={onOpenCitation} />)}
             </div>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -441,7 +459,8 @@ export function CourseTutor({ courseId, courseCode, className = '' }) {
         let alive = true;
         setSession(null); setFailed(false);
         getAll('/chats/').then(async (list) => {
-            let s = list.find(x => x.course === courseId);
+            // The course's own chat - not a document's chat from the reader's tutor panel.
+            let s = list.find(x => x.course === courseId && !x.document);
             if (!s) s = await API.post('/chats/', { course: courseId, title: courseCode ? t('tutor.courseTutorTitle', { code: courseCode }) : t('tutor.courseTutor') });
             if (alive) setSession(s);
         }).catch(() => { if (alive) setFailed(true); });
@@ -565,10 +584,16 @@ export function ChatPage() {
                                 <>
                                     <div className="flex items-center gap-3 pb-4 mb-4 border-b border-white/5">
                                         {!isWide && <button onClick={() => setActive(null)} aria-label={t('tutor.backToChats')} className={ICON_BTN}><i className="bi bi-arrow-left" /></button>}
-                                        <div className="min-w-0">
+                                        <div className="min-w-0 flex-1">
                                             <p className="font-medium truncate">{active.title}</p>
                                             <p className="text-xs text-ink-muted">{active.course_code}</p>
                                         </div>
+                                        {active.document && (
+                                            // A document's chat from the reader's tutor panel: back to reading it.
+                                            <a href={`#/read/${active.document}`} className={btn('ghost', 'sm') + ' shrink-0'} data-testid="chat-open-reader">
+                                                <i className="bi bi-book" aria-hidden="true" />{t('readerTutor.openReader')}
+                                            </a>
+                                        )}
                                     </div>
                                     <ChatThread key={active.id} session={active} courseId={active.course} className="flex-1"
                                                 suggestions={[t('tutor.summarizeThisCourse'), t('tutor.quizMeOnTheMain'), t('tutor.whatAreTheKeyDefinitions')]} />

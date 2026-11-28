@@ -17,6 +17,8 @@ const ROUTES = [
     ['course-detail', ids => `#/courses/${ids.course}`, 'student'],
     ['documents', '#/documents', 'student'],
     ['reader', ids => `#/read/${ids.pdf}`, 'student'],
+    // Read with the tutor: the pane beside the page (desktop) or the open bottom sheet (phones).
+    ['reader-tutor', ids => `#/read/${ids.pdf}?page=2`, 'student', openReaderTutor],
     ['chat', '#/chat', 'student'],
     ['quizzes', '#/quizzes', 'student'],
     ['quiz-runner', ids => `#/quizzes/${ids.quiz}`, 'student'],
@@ -91,6 +93,17 @@ async function showTeachBackResult(page) {
 async function showListView(page) {
     await page.getByRole('tab', { name: /List|তালিকা/ }).click();
     await expect(page.getByRole('table')).toBeVisible();
+}
+
+/** The reader with its tutor showing (the sheet is opened on phones) and its chat loaded. */
+async function openReaderTutor(page) {
+    await expect(page.locator('canvas').first()).toBeVisible();
+    const fab = page.getByTestId('reader-tutor-fab');
+    if (await fab.isVisible()) {
+        await fab.click();
+        await expect(page.getByRole('dialog', { name: 'Read with the tutor' })).toBeVisible();
+    }
+    await expect(page.locator('[data-testid=reader-tutor]:visible').getByLabel('Your question')).toBeEnabled();
 }
 
 /** A seeded chat whose answer carries the sentence check (verdict chips, grounding score). */
