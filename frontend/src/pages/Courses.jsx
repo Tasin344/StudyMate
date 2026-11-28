@@ -13,6 +13,7 @@ import { t, tEnum } from '../lib/i18n';
 import { DiagnosticCard } from '../learner/Diagnostic';
 import { ClassBadge, ClassShareModal, JoinClassModal, MemberBar } from '../courses/ClassMode';
 import { CourseTools } from '../courses/CourseTools';
+import { FreshQuizPanel, NewQuestionsButton, freshQuizError, makeFreshQuiz, savedQuizSettings } from '../learning/freshQuiz';
 
 // ─── Courses ───────────────────────────────────────────────────────────────────
 /** New course, or (``course`` given) edit its details and delete it - the owner's only. */
@@ -147,7 +148,8 @@ export function QuizCard({ q, onStart, onRemove, onShare, showCourse, index = 0 
     );
 }
 
-export function QuizRunner({ quizId, onExit, exitLabel = t('courses.back') }) {
+/** ``onOpenQuiz(quiz)`` opens another quiz (the "New questions" one); default: its #/quizzes page. */
+export function QuizRunner({ quizId, onExit, exitLabel = t('courses.back'), onOpenQuiz }) {
     const [quiz, setQuiz] = useState(null);
     const [answers, setAnswers] = useState({});
     const [result, setResult] = useState(null);
@@ -206,10 +208,12 @@ export function QuizRunner({ quizId, onExit, exitLabel = t('courses.back') }) {
                         <p className="text-ink-muted">{t('courses.correctCountOfQuestionCount', { correct_count: a.correct_count, question_count: a.question_count, score: a.score, total_points: a.total_points })}</p>
                         {(result.incorrect_topics || []).length > 0 && <p className="text-sm text-ink-muted mt-2"><i className="bi bi-bookmark text-accent mr-1" />{t('courses.revisitIncorrectTopics', { incorrect_topics: result.incorrect_topics.join(', ') })}</p>}
                         {result.grading && result.grading.note && <p className="text-xs text-ink-muted mt-2"><i className="bi bi-info-circle mr-1" />{result.grading.note}</p>}
-                        <div className="flex gap-3 mt-5 justify-center md:justify-start">
-                            <button onClick={load} className={btn('primary')}><i className="bi bi-arrow-repeat" />{t('courses.retake')}</button>
+                        <div className="flex flex-wrap gap-3 mt-5 justify-center md:justify-start">
+                            <NewQuestionsButton quiz={quiz} onCreated={q => (onOpenQuiz ? onOpenQuiz(q) : (window.location.hash = '#/quizzes/' + q.id))} />
+                            <button onClick={load} className={btn('ghost')}><i className="bi bi-arrow-repeat" />{t('courses.retake')}</button>
                             <button onClick={onExit} className={btn('ghost')}>{exitLabel}</button>
                         </div>
+                        <p className="text-xs text-ink-muted mt-3">{t('freshQuiz.resultHint')}</p>
                     </div>
                 </section>
                 <QuizInsight result={result} courseId={quiz.course} />
@@ -302,6 +306,7 @@ export function CourseDetailPage({ courseId }) {
     const [activeQuizId, setActiveQuizId] = useState(null);
     const [quizReturns, setQuizReturns] = useState(0);
     const [generating, setGenerating] = useState(false);
+    const [quizSize, setQuizSize] = useState(() => savedQuizSettings(courseId).count);
     const [modal, setModal] = useState(null);
     const [sharing, setSharing] = useState(null);
     const [classOpen, setClassOpen] = useState(false);
@@ -331,12 +336,13 @@ export function CourseDetailPage({ courseId }) {
         if (!docs.some(d => d.status === 'ready')) { ui.toast(t('courses.addCourseMaterialFirstQuizzes'), 'info'); setTab('materials'); return; }
         setGenerating(true);
         try {
-            const quiz = await API.post('/generate/quiz/', { course: courseId, count: 5, difficulty: 'medium' });
+            // Fresh every time, with the size and difficulty last picked for this course.
+            const quiz = await makeFreshQuiz(courseId, savedQuizSettings(courseId));
             if (!mountedRef.current || !quiz) return;
             setQuizzes(prev => [quiz, ...prev]);
             setTab('quizzes');
             ui.toast(t('courses.titleIsReady', { title: quiz.title || t('courses.newQuiz') }), 'success');
-        } catch (e) { if (mountedRef.current) ui.toast(e.message, 'error'); }
+        } catch (e) { if (mountedRef.current) ui.toast(freshQuizError(e), e && e.code === 'no_new_questions' ? 'info' : 'error'); }
         finally { if (mountedRef.current) setGenerating(false); }
     };
 
@@ -356,7 +362,8 @@ export function CourseDetailPage({ courseId }) {
 
     if (loading) return <LoadingSkeleton />;
     if (!course) return <EmptyState icon="bi-journal-bookmark" title={t('courses.courseNotFound')} desc={t('common.itMayHaveBeenDeleted')} action={<a href="#/courses" className={btn('primary')}>{t('common.allCourses')}</a>} />;
-    if (activeQuizId) return <QuizRunner quizId={activeQuizId} exitLabel={t('courses.backToCode', { code: course.code })} onExit={() => { setActiveQuizId(null); setTab('quizzes'); loadQuizzes(); setQuizReturns(n => n + 1); }} />;
+    const openNewQuiz = (q) => { setQuizzes(prev => [q, ...prev.filter(x => x.id !== q.id)]); setActiveQuizId(q.id); };
+    if (activeQuizId) return <QuizRunner quizId={activeQuizId} exitLabel={t('courses.backToCode', { code: course.code })} onOpenQuiz={openNewQuiz} onExit={() => { setActiveQuizId(null); setTab('quizzes'); loadQuizzes(); setQuizReturns(n => n + 1); }} />;
 
     const meta = [course.description, course.semester, course.instructor].filter(Boolean).join(' · ');
     const isOwner = course.role !== 'member';
@@ -393,7 +400,7 @@ export function CourseDetailPage({ courseId }) {
                 </div>
             </div>
 
-            <CourseTools courseId={courseId} onQuiz={generateQuiz} generating={generating} />
+            <CourseTools courseId={courseId} onQuiz={generateQuiz} generating={generating} quizCount={quizSize} />
 
             {!isOwner && <MemberBar course={course} onLeft={() => { window.location.hash = '#/courses'; }} />}
             <DiagnosticCard courseId={courseId} onOpen={setActiveQuizId} refreshKey={quizReturns} />
@@ -410,6 +417,9 @@ export function CourseDetailPage({ courseId }) {
                         )) : (
                             <div className="space-y-3 stagger">{docs.map((d, i) => <DocumentRow key={d.id} d={d} index={i} onRemove={removeDoc} />)}</div>
                         ))}
+                        {tab === 'quizzes' && docs.some(d => d.status === 'ready') && (
+                            <FreshQuizPanel courseId={courseId} onCreated={openNewQuiz} onSettings={s => setQuizSize(s.count)} />
+                        )}
                         {tab === 'quizzes' && (quizzes.length === 0 ? (
                             <EmptyState icon="bi-patch-question" title={t('common.noQuizzesYet')} desc={t('courses.generateAQuizFromThis')}
                                         action={<button onClick={generateQuiz} disabled={generating} className={btn('ai')}><i className="bi bi-stars" />{t('courses.generateQuiz')}</button>} />

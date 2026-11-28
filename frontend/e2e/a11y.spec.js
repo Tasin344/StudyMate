@@ -28,6 +28,7 @@ const ROUTES = [
     ['settings', '#/settings', 'student'],
     ['support', '#/support', 'student'],
     ['groups', '#/groups', 'student'],
+    ['leaderboard', '#/leaderboard', 'student'],
     ['analytics', '#/analytics', 'student'],
     ['profile', '#/profile', 'student'],
     // The contributions, on the showcase course (e2e_showcase, `manage.py seed_e2e`).
@@ -178,7 +179,7 @@ for (const theme of ['dark', 'light']) {
 
 // The Bangla interface on representative screens (longer strings, Bengali fonts).
 const BANGLA_ROUTES = new Set([
-    'dashboard', 'course-detail', 'quiz-runner', 'planner', 'settings', 'login', 'register', 'privacy',
+    'dashboard', 'course-detail', 'quiz-runner', 'planner', 'settings', 'leaderboard', 'login', 'register', 'privacy',
     'concept-map', 'concept-list', 'concept-detail', 'repair', 'teach-back', 'teach-back-result', 'watch-plan', 'marking',
 ]);
 for (const route of ROUTES.filter(([n]) => BANGLA_ROUTES.has(n))) {

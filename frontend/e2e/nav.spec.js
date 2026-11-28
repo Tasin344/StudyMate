@@ -23,7 +23,7 @@ test.describe('navigation groups (desktop)', () => {
         const panel = page.locator('#study-tools');
         const groups = {
             Learn: ['Courses', 'Tutor', 'Library', 'Knowledge map', 'Watch plan'],
-            Practise: ['Quizzes', 'Flashcards', 'Answer marking', 'Viva practice', 'Study groups'],
+            Practise: ['Quizzes', 'Flashcards', 'Answer marking', 'Viva practice', 'Study groups', 'Leaderboard'],
             'Plan & exams': ['Planner', 'Exam prep', 'Exam forecast', 'Analytics'],
         };
         for (const [group, pages] of Object.entries(groups)) {

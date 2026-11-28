@@ -57,6 +57,13 @@ class Quiz(models.Model):
         help_text="0 means untimed.",
     )
     topic_tags = models.JSONField(default=list, blank=True)
+    #: Ids of the vector-store passages the quiz was written from: the next
+    #: quiz of this student on the course prefers passages not listed on
+    #: their recent quizzes (apps.ai_engine.quiz_freshness).
+    source_chunks = models.JSONField(default=list, blank=True)
+    #: The settings it was generated with (count, difficulty, document_ids,
+    #: topic_hint, kind), so "New questions" can make another one like it.
+    generation_settings = models.JSONField(default=dict, blank=True)
     is_published = models.BooleanField(default=True)
     source_documents = models.ManyToManyField(
         "documents.Document",

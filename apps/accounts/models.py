@@ -61,6 +61,12 @@ class User(AbstractUser):
         help_text="When the retention job last warned that this inactive "
         "account is about to be deleted.",
     )
+    show_on_leaderboards = models.BooleanField(
+        default=True,
+        db_default=True,  # rows inserted by code that predates the field are listed too
+        help_text="Listed (by first name) on the global and course leaderboards. "
+        "When off, only the student sees their own rank.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

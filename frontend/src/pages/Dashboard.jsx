@@ -6,6 +6,7 @@ import { FocusCard } from '../learner/insight';
 import { StudyInvite } from '../research/StudyInvite';
 import { locale, t, tEnum } from '../lib/i18n';
 import { ClassBadge } from '../courses/ClassMode';
+import { RankTeaser } from '../leaderboard/Teaser';
 
 export function DashboardPage({ user }) {
     const [state, setState] = useState({ loading: true });
@@ -155,6 +156,7 @@ export function DashboardPage({ user }) {
                             ))}
                         </div>
                     )}
+                    <RankTeaser />
                 </aside>
             </div>
 

@@ -1,6 +1,22 @@
 // 2. Studying: courses, uploads, the PDF reader, the AI tutor (local fallback
 // answers) and quizzes with every question type.
-import { STATE, desktopOnly, expect, seededCourse, test, unique } from './fixtures.js';
+import { STATE, api, createCourse, desktopOnly, expect, seededCourse, test, unique, uploadText } from './fixtures.js';
+
+// Material for the quiz journey: enough separate facts for every question type in a fresh course.
+const QUIZ_NOTES = [
+    'Photosynthesis is the process by which green plants make glucose from carbon dioxide and water using light energy.',
+    'Chlorophyll is the green pigment in chloroplasts that absorbs mostly red and blue light.',
+    'The light-dependent reactions take place in the thylakoid membranes and produce ATP and NADPH.',
+    'Oxygen is released as a by-product when water molecules are split during the light-dependent reactions.',
+    'The Calvin cycle takes place in the stroma and fixes carbon dioxide into sugar.',
+    'The enzyme RuBisCO catalyses the first step of carbon fixation in the Calvin cycle.',
+    'Stomata are small pores on the underside of leaves that let carbon dioxide in and water vapour out.',
+    'Guard cells open and close the stomata to balance gas exchange against water loss.',
+    'Light intensity, carbon dioxide concentration and temperature are the main limiting factors of photosynthesis.',
+    'C4 plants such as maize concentrate carbon dioxide in bundle sheath cells to reduce photorespiration.',
+    'Cellular respiration releases the energy stored in glucose and happens in the mitochondria.',
+    'The overall equation of photosynthesis is six carbon dioxide plus six water gives one glucose plus six oxygen.',
+].join(' ');
 
 test.use({ storageState: STATE.student });
 
@@ -88,47 +104,55 @@ test.describe('AI tutor', () => {
 });
 
 test.describe('quizzes', () => {
-    test('generates a quiz, answers every question type, reviews feedback and practises mistakes', async ({ page }) => {
+    test('generates a quiz, answers every question type, reviews feedback and practises mistakes', async ({ page }, testInfo) => {
+        // A course of its own: quizzes never repeat a question, so the shared seeded course runs out of
+        // new true/false questions after a few runs (its quizzes persist) and the mix would vary.
         await page.goto('/#/');
-        const { course } = await seededCourse(page);
-        await page.goto(`/#/courses/${course.id}`);
-        await expect(page.getByRole('heading', { level: 1, name: 'E2E Biology' })).toBeVisible();
+        const course = await createCourse(page, testInfo, 'Quiz journey');
+        try {
+            await uploadText(page, course.id, 'Photosynthesis notes', QUIZ_NOTES);
+            await page.goto(`/#/courses/${course.id}`);
+            await page.reload();
+            await expect(page.getByRole('heading', { level: 1, name: course.title })).toBeVisible();
 
-        const generated = page.waitForResponse(r => r.url().includes('/api/generate/quiz/') && r.request().method() === 'POST');
-        await page.getByRole('button', { name: 'Generate quiz' }).first().click();
-        const response = await generated;
-        expect(response.ok(), await response.text()).toBeTruthy();
-        const quiz = await response.json();
-        const types = new Set(quiz.questions.map(q => q.question_type));
-        expect([...types].sort()).toEqual(['mcq', 'short_answer', 'true_false']);
+            const generated = page.waitForResponse(r => r.url().includes('/api/generate/quiz/') && r.request().method() === 'POST');
+            await page.getByRole('button', { name: 'Generate quiz' }).first().click();
+            const response = await generated;
+            expect(response.ok(), await response.text()).toBeTruthy();
+            const quiz = await response.json();
+            const types = new Set(quiz.questions.map(q => q.question_type));
+            expect([...types].sort()).toEqual(['mcq', 'short_answer', 'true_false']);
 
-        const card = page.locator('div.glass').filter({ has: page.getByRole('heading', { name: quiz.title, exact: true }) }).first();
-        await card.getByRole('button', { name: 'Start quiz' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: quiz.title })).toBeVisible();
+            const card = page.locator('div.glass').filter({ has: page.getByRole('heading', { name: quiz.title, exact: true }) }).first();
+            await card.getByRole('button', { name: 'Start quiz' }).click();
+            await expect(page.getByRole('heading', { level: 1, name: quiz.title })).toBeVisible();
 
-        const fieldsets = page.locator('fieldset');
-        await expect(fieldsets).toHaveCount(quiz.questions.length);
-        for (let i = 0; i < quiz.questions.length; i += 1) {
-            const q = quiz.questions[i];
-            const box = fieldsets.nth(i);
-            if (q.question_type === 'true_false') await box.getByRole('radio', { name: 'True' }).click();
-            else if (q.question_type === 'short_answer') await box.getByLabel('Your answer').fill('I am not sure about this one.');
-            else await box.locator('label.quiz-option').first().click();
+            const fieldsets = page.locator('fieldset');
+            await expect(fieldsets).toHaveCount(quiz.questions.length);
+            for (let i = 0; i < quiz.questions.length; i += 1) {
+                const q = quiz.questions[i];
+                const box = fieldsets.nth(i);
+                if (q.question_type === 'true_false') await box.getByRole('radio', { name: 'True' }).click();
+                else if (q.question_type === 'short_answer') await box.getByLabel('Your answer').fill('I am not sure about this one.');
+                else await box.locator('label.quiz-option').first().click();
+            }
+            const n = quiz.questions.length;
+            await expect(page.getByText(new RegExp(`^${n} of ${n} questions? answered$`))).toBeVisible();
+            await page.getByRole('button', { name: 'Submit answers' }).click();
+
+            // Per-question feedback: a verdict chip for every question.
+            await expect(page.getByRole('heading', { name: 'Review your answers' })).toBeVisible();
+            const verdicts = page.getByRole('img', { name: /^(Correct|Incorrect|Partial credit)$/ });
+            await expect(verdicts).toHaveCount(quiz.questions.length);
+            await expect(page.getByRole('img', { name: /^(Incorrect|Partial credit)$/ }).first()).toBeVisible();
+
+            await page.getByRole('button', { name: `Back to ${course.code}` }).first().click();
+            await page.getByRole('button', { name: 'Practice my mistakes', exact: true }).click();
+            await expect(page.getByRole('button', { name: 'Submit answers' })).toBeVisible();
+            await expect(page.locator('fieldset').first()).toBeVisible();
+            await expect(page.getByRole('heading', { level: 1 })).not.toHaveText(quiz.title);
+        } finally {
+            await api(page, 'DELETE', `courses/${course.id}/`).catch(() => {});
         }
-        const n = quiz.questions.length;
-        await expect(page.getByText(new RegExp(`^${n} of ${n} questions? answered$`))).toBeVisible();
-        await page.getByRole('button', { name: 'Submit answers' }).click();
-
-        // Per-question feedback: a verdict chip for every question.
-        await expect(page.getByRole('heading', { name: 'Review your answers' })).toBeVisible();
-        const verdicts = page.getByRole('img', { name: /^(Correct|Incorrect|Partial credit)$/ });
-        await expect(verdicts).toHaveCount(quiz.questions.length);
-        await expect(page.getByRole('img', { name: /^(Incorrect|Partial credit)$/ }).first()).toBeVisible();
-
-        await page.getByRole('button', { name: 'Back to E2E101' }).first().click();
-        await page.getByRole('button', { name: 'Practice my mistakes', exact: true }).click();
-        await expect(page.getByRole('button', { name: 'Submit answers' })).toBeVisible();
-        await expect(page.locator('fieldset').first()).toBeVisible();
-        await expect(page.getByRole('heading', { level: 1 })).not.toHaveText(quiz.title);
     });
 });

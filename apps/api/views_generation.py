@@ -18,6 +18,7 @@ from apps.ai_engine.models import GeneratedArtifact
 from apps.core.models import UsageEvent
 from apps.core.usage import GENERATION, current_collector, enforce_quota, record_ai_usage
 from apps.documents.models import Document
+from apps.quizzes.freshness import quiz_history
 from apps.quizzes.models import Flashcard, FlashcardDeck, Question, Quiz
 
 from .exceptions import ai_error_message
@@ -89,6 +90,27 @@ class GenerationViewSet(QuotaGuardMixin, viewsets.ViewSet):
         )
         return [str(doc_id) for doc_id in document_ids if str(doc_id) in allowed]
 
+    @staticmethod
+    def _no_questions(run, message: str):
+        """422: nothing written, or (``no_new_questions``) nothing that was not a repeat."""
+        if run is not None and run.exhausted:
+            return Response(
+                {
+                    "error": {
+                        "code": "no_new_questions",
+                        "message": (
+                            "You have already had every question this material gives right now. "
+                            "Add more material, choose another topic, or retake a past quiz."
+                        ),
+                    }
+                },
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+        return Response(
+            {"error": {"code": "no_questions", "message": message}},
+            status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        )
+
     def _fail(self, exc: AIEngineError):
         logger.warning("Generation failed: %s", exc)
         return Response(
@@ -148,7 +170,13 @@ class GenerationViewSet(QuotaGuardMixin, viewsets.ViewSet):
     # -- quiz -----------------------------------------------------------
     @action(detail=False, methods=["post"])
     def quiz(self, request):
-        """Generate a multiple-choice quiz from the course material."""
+        """Generate a quiz of new questions from the course material.
+
+        Fresh every time (apps.ai_engine.quiz_freshness): written from the
+        passages this student was quizzed on least, told what they were
+        already asked, and free of repeats.  The response carries
+        ``freshness`` = ``{requested, created, repeats_dropped, top_up}``.
+        """
         serializer = QuizRequestSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
 
@@ -156,30 +184,28 @@ class GenerationViewSet(QuotaGuardMixin, viewsets.ViewSet):
         document_ids = self._resolve_documents(
             course, serializer.validated_data.get("document_ids")
         )
+        count = serializer.validated_data["count"]
+        difficulty = serializer.validated_data["difficulty"]
+        topic_hint = serializer.validated_data.get("topic_hint", "")
 
+        service = self._service()
         try:
-            output = self._service().generate_quiz(
+            output = service.generate_quiz(
                 user_id=str(request.user.id),
                 course_id=str(course.id),
-                count=serializer.validated_data["count"],
-                difficulty=serializer.validated_data["difficulty"],
+                count=count,
+                difficulty=difficulty,
                 document_ids=document_ids or None,
-                topic_hint=serializer.validated_data.get("topic_hint", ""),
+                topic_hint=topic_hint,
                 mixed_types=True,
+                history=quiz_history(request.user, course),
             )
         except AIEngineError as exc:
             return self._fail(exc)
+        run = getattr(service, "last_quiz", None)
 
         if not output.questions:
-            return Response(
-                {
-                    "error": {
-                        "code": "no_questions",
-                        "message": "The AI could not create questions from this material.",
-                    }
-                },
-                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            )
+            return self._no_questions(run, "The AI could not create questions from this material.")
 
         with transaction.atomic():
             quiz = Quiz.objects.create(
@@ -187,9 +213,17 @@ class GenerationViewSet(QuotaGuardMixin, viewsets.ViewSet):
                 course=course,
                 title=f"{course.code} practice quiz",
                 description=f"Generated from your {course.code} material.",
-                difficulty=serializer.validated_data["difficulty"],
+                difficulty=difficulty,
                 source=Quiz.Source.GENERATED,
                 topic_tags=sorted({q.topic for q in output.questions if q.topic}),
+                source_chunks=list(run.chunk_ids) if run else [],
+                generation_settings={
+                    "kind": "generated",
+                    "count": count,
+                    "difficulty": difficulty,
+                    "document_ids": document_ids,
+                    "topic_hint": topic_hint,
+                },
             )
 
             questions = []
@@ -219,6 +253,7 @@ class GenerationViewSet(QuotaGuardMixin, viewsets.ViewSet):
                     collector=current_collector(),
                     event_type=UsageEvent.EventType.QUIZ_GENERATED,
                     description=f"Generated a {len(questions)}-question quiz",
+                    metadata={"freshness": run.as_dict()} if run else None,
                 )
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Could not record quiz generation event: %s", exc)
@@ -228,7 +263,11 @@ class GenerationViewSet(QuotaGuardMixin, viewsets.ViewSet):
                 else Document.objects.filter(course=course)
             )
 
-        return Response(QuizTakeSerializer(quiz).data, status=status.HTTP_201_CREATED)
+        data = QuizTakeSerializer(quiz).data
+        data["freshness"] = run.as_dict() if run else {
+            "requested": count, "created": len(questions), "repeats_dropped": 0, "top_up": False,
+        }
+        return Response(data, status=status.HTTP_201_CREATED)
 
     # -- flashcards -----------------------------------------------------
     @action(detail=False, methods=["post"])

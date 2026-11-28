@@ -45,6 +45,7 @@ class UserSerializer(serializers.ModelSerializer):
             "is_staff",
             "is_superuser",
             "timezone",
+            "show_on_leaderboards",
         )
         read_only_fields = ("id", "role", "streak_days", "date_joined", "is_staff", "is_superuser", "timezone")
 
@@ -138,7 +139,7 @@ AVATAR_SIZE = 256
 class ProfileUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ("full_name", "email", "institution", "preferred_language", "avatar")
+        fields = ("full_name", "email", "institution", "preferred_language", "avatar", "show_on_leaderboards")
 
     def validate_avatar(self, value):
         """Store a small copy: a phone photo is several megabytes and the
@@ -168,9 +169,15 @@ class ProfileUpdateSerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         old = instance.avatar.name if instance.avatar else ""
+        listed = instance.show_on_leaderboards
         instance = super().update(instance, validated_data)
         if old and "avatar" in validated_data and (not instance.avatar or instance.avatar.name != old):
             instance.avatar.storage.delete(old)  # the replaced picture
+        if instance.show_on_leaderboards != listed:
+            # Hiding (or showing) yourself takes effect on every cached board at once.
+            from apps.quizzes.leaderboard import invalidate
+
+            invalidate()
         return instance
 
 
@@ -594,9 +601,10 @@ class QuizSerializer(serializers.ModelSerializer):
             "question_count",
             "total_points",
             "best_score",
+            "generation_settings",
             "created_at",
         )
-        read_only_fields = ("id", "created_at")
+        read_only_fields = ("id", "created_at", "generation_settings")
 
     def get_question_count(self, obj) -> int:
         """The number of questions, without a query per quiz.

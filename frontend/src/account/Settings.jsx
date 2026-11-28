@@ -5,6 +5,7 @@ import { API } from '../lib/api';
 import { call, fieldErrors, toastAfterRender } from './http';
 import { FieldError, FormError } from './PublicFrame';
 import { resendVerification } from './VerifyEmail';
+import { Switch } from '../notifications/shared';
 import { t } from '../lib/i18n';
 
 function Card({ id, icon, title, desc, tone = 'accent', children }) {
@@ -289,6 +290,33 @@ function DeleteCard({ user, setUser }) {
     );
 }
 
+// Leaderboards: listed by first name (default) or hidden; a hidden student still sees their own rank.
+function LeaderboardCard({ user, setUser }) {
+    const listed = !user || user.show_on_leaderboards !== false;
+    const [on, setOn] = useState(listed);
+    const [busy, setBusy] = useState(false);
+    useEffect(() => { setOn(listed); }, [listed]);
+    const change = async (next) => {
+        setOn(next);
+        setBusy(true);
+        try {
+            const updated = await API.patch('/auth/profile/', { show_on_leaderboards: next });
+            if (updated && setUser) setUser(updated);
+            ui.toast(next ? t('settings.leaderboardShown') : t('settings.leaderboardHidden'), 'success');
+        } catch (err) {
+            setOn(!next);
+            ui.toast(err.message, 'error');
+        } finally { setBusy(false); }
+    };
+    return (
+        <Card id="st-leaderboard" icon="bi-trophy" title={t('settings.leaderboardTitle')} desc={t('settings.leaderboardDesc')}>
+            <Switch id="st-leaderboard-switch" checked={on} onChange={change} disabled={busy}
+                    label={t('settings.showOnLeaderboards')} desc={t('settings.showOnLeaderboardsDesc')} />
+            <a href="#/leaderboard" className="inline-flex items-center gap-1 mt-2 text-sm text-accent hover:underline">{t('settings.openLeaderboard')}</a>
+        </Card>
+    );
+}
+
 // ─── #/settings ────────────────────────────────────────────────────────────────
 export function SettingsPage({ user, setUser }) {
     return (
@@ -307,8 +335,9 @@ export function SettingsPage({ user, setUser }) {
                 <div style={{ '--i': 1 }}><EmailCard user={user} /></div>
                 <div style={{ '--i': 2 }}><PasswordCard setUser={setUser} /></div>
                 <div style={{ '--i': 3 }}><SessionsCard /></div>
-                <div style={{ '--i': 4 }}><DataCard user={user} setUser={setUser} /></div>
-                <div style={{ '--i': 5 }}><DeleteCard user={user} setUser={setUser} /></div>
+                <div style={{ '--i': 4 }}><LeaderboardCard user={user} setUser={setUser} /></div>
+                <div style={{ '--i': 5 }}><DataCard user={user} setUser={setUser} /></div>
+                <div style={{ '--i': 6 }}><DeleteCard user={user} setUser={setUser} /></div>
             </div>
         </div>
     );

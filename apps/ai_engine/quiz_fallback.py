@@ -41,6 +41,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from .dev_provider import _STOP_WORDS, _is_token_char, tokenize
+from .quiz_freshness import SeenQuestions, fingerprint
 
 BLANK = "______"
 ELLIPSIS = "…"
@@ -767,9 +768,33 @@ def _rubric(sentence: _Sentence) -> list[str]:
     return [_capitalise(best[1]), _capitalise(best[2])]
 
 
+class _Fresh:
+    """The questions a quiz must not repeat (the prompt's do-not-repeat list).
+
+    A stem that repeats one of them - or one written earlier in this quiz -
+    is skipped and the writer moves on to the next sentence, so repeated
+    quizzes over the same passages still get new questions.
+    """
+
+    def __init__(self, avoid=()):
+        self.seen = SeenQuestions(fingerprint(stem) for stem in avoid or ())
+        self.active = len(self.seen) > 0
+
+    def ok(self, stem: str, answer: str = "") -> bool:
+        """``answer``: the correct option, when it restates material (a definition question)."""
+        if not self.active:
+            return True
+        mark = fingerprint(stem)
+        if self.seen.repeats(mark) or (answer and self.seen.covers(fingerprint(stem, answer), answer)):
+            return False
+        self.seen.add(mark)
+        return True
+
+
 class _QuizWriter:
-    def __init__(self, material: _Material):
+    def __init__(self, material: _Material, fresh: _Fresh | None = None):
         self.material = material
+        self.fresh = fresh or _Fresh()
         self.used_sentences: set[int] = set()
         self.used_terms: set[str] = set()
         #: How often each term already stood in as a wrong option.
@@ -837,12 +862,14 @@ class _QuizWriter:
             term = target.term
             if sentence.order in self.used_sentences or term.key in self.used_terms:
                 continue
-            self._use(sentence, term)
             stem_text = (
                 f"Explain {term.display} in your own words."
                 if rank == 0
                 else f"What is the role of {term.display}, according to the material?"
             )
+            if not self.fresh.ok(stem_text):
+                continue
+            self._use(sentence, term)
             questions.append((sentence.order, {
                 **self._base(sentence, term),
                 "question": stem_text,
@@ -897,10 +924,13 @@ class _QuizWriter:
             for start, end in sorted(spans, reverse=True):
                 text = text[:start] + BLANK + text[end:]
             anchor = text.find(BLANK)
+            stem = _fit(text, anchor, anchor + len(BLANK))
+            if not self.fresh.ok(stem):
+                return None  # the same sentence with another blank would repeat it too
             self._use(sentence, term)
             return {
                 **self._base(sentence, term),
-                "question": _fit(text, anchor, anchor + len(BLANK)),
+                "question": stem,
                 "question_type": "mcq",
                 "options": options,
                 "correct_index": 0,
@@ -939,10 +969,13 @@ class _QuizWriter:
                 break
         if len(others) < 3:
             return None
+        stem = f"According to the material, which of these describes {term.display}?"
+        if not self.fresh.ok(stem, answer=predicate):
+            return None
         self._use(sentence, term)
         return {
             **self._base(sentence, term),
-            "question": f"According to the material, which of these describes {term.display}?",
+            "question": stem,
             "question_type": "mcq",
             "options": [_fit(option, limit=OPTION_LIMIT) for option in [predicate, *others]],
             "correct_index": 0,
@@ -992,6 +1025,8 @@ class _QuizWriter:
             if swap is None:
                 continue
             altered, original, replacement, term = swap
+            if not self.fresh.ok(altered):
+                continue
             self._use(sentence, term)
             falses += 1
             questions.append((sentence.order, {
@@ -1011,6 +1046,8 @@ class _QuizWriter:
             # A true statement needs no key term; the term only names the topic.
             term = next((t.term for t in sentence.targets if t.term.key not in self.used_terms), None)
             self.used_sentences.add(sentence.order)
+            if not self.fresh.ok(_fit(sentence.text)):
+                continue
             if term is not None:
                 self.used_terms.add(term.key)
             questions.append((sentence.order, {
@@ -1114,7 +1151,8 @@ def _bn_term(sentence: str, order: int) -> _BnTerm | None:
 class _BengaliWriter:
     """True/false, short-answer and cloze questions from Bengali-script sentences."""
 
-    def __init__(self, contexts: list[dict]):
+    def __init__(self, contexts: list[dict], fresh: _Fresh | None = None):
+        self.fresh = fresh or _Fresh()
         self.sentences: list[_BnSentence] = []
         seen: set[str] = set()
         for context in contexts or []:
@@ -1168,12 +1206,14 @@ class _BengaliWriter:
             term = sentence.term
             if term.bases in asked:
                 continue
-            asked.add(term.bases)
-            self.used.add(sentence.order)
             stem = (
                 f"{term.display} কী? নিজের ভাষায় ব্যাখ্যা করো।"
                 if term.defined else f"উপকরণ অনুযায়ী {term.display} সম্পর্কে কী বলা হয়েছে?"
             )
+            if not self.fresh.ok(stem):
+                continue
+            asked.add(term.bases)
+            self.used.add(sentence.order)
             questions.append({
                 **self._base(sentence, term.display),
                 "question": stem,
@@ -1201,10 +1241,13 @@ class _BengaliWriter:
             options = [answer] + [other.display for other in others]
             if len(set(options)) < 4:
                 continue
+            stem = _fit(sentence.text[:span[0]] + BLANK + sentence.text[span[1]:], span[0], span[0] + len(BLANK))
+            if not self.fresh.ok(stem):
+                continue
             self.used.add(sentence.order)
             questions.append({
                 **self._base(sentence, sentence.term.display),
-                "question": _fit(sentence.text[:span[0]] + BLANK + sentence.text[span[1]:], span[0], span[0] + len(BLANK)),
+                "question": stem,
                 "question_type": "mcq",
                 "options": options,
                 "correct_index": 0,
@@ -1226,6 +1269,8 @@ class _BengaliWriter:
             original = sentence.text[span[0]:span[1]]
             replacement = others[0].display
             altered = sentence.text[:span[0]] + replacement + sentence.text[span[1]:]
+            if not self.fresh.ok(_fit(altered)):
+                continue
             self.used.add(sentence.order)
             questions.append({
                 **self._base(sentence, sentence.term.display),
@@ -1242,6 +1287,8 @@ class _BengaliWriter:
             if len(questions) == count:
                 break
             self.used.add(sentence.order)
+            if not self.fresh.ok(_fit(sentence.text)):
+                continue
             questions.append({
                 **self._base(sentence, sentence.term.display if sentence.term else ""),
                 "question": _fit(sentence.text),
@@ -1280,7 +1327,7 @@ def _split_count(count: int, share: float) -> tuple[int, int]:
     return count - bengali, bengali
 
 
-def build_quiz(contexts: list[dict], count: int = 10, mix: dict | None = None) -> dict:
+def build_quiz(contexts: list[dict], count: int = 10, mix: dict | None = None, avoid=()) -> dict:
     """Write up to ``count`` questions from the passages, in the requested mix.
 
     Args:
@@ -1289,6 +1336,9 @@ def build_quiz(contexts: list[dict], count: int = 10, mix: dict | None = None) -
         count: the number of questions wanted.
         mix: ``{"mcq", "true_false", "short_answer"}`` counts; without it
             every question is multiple choice.
+        avoid: stems of questions the student already had (the prompt's
+            do-not-repeat list): a question repeating one of them is not
+            written, the next sentence is used instead.
 
     Returns:
         ``{"questions": [...]}`` in the ``QuizOutput`` schema.  With little
@@ -1296,20 +1346,21 @@ def build_quiz(contexts: list[dict], count: int = 10, mix: dict | None = None) -
         never padded with junk.  Bengali-script sentences are written by
         :class:`_BengaliWriter`, in proportion to their share of the material.
     """
+    fresh = _Fresh(avoid)
     material = _Material(contexts)
-    bengali = _BengaliWriter(contexts)
+    bengali = _BengaliWriter(contexts, fresh)
     available = len(material.sentences) + len(bengali.sentences)
     total = max(0, min(int(count), available))
     short_answer = min(int((mix or {}).get("short_answer", 0)), total)
     true_false = min(int((mix or {}).get("true_false", 0)), total - short_answer)
     mcq = total - short_answer - true_false
     if not bengali.sentences:
-        return {"questions": _QuizWriter(material).write(mcq, true_false, short_answer)}
+        return {"questions": _QuizWriter(material, fresh).write(mcq, true_false, short_answer)}
     share = len(bengali.sentences) / available
     (mcq_en, mcq_bn), (tf_en, tf_bn), (sa_en, sa_bn) = (
         _split_count(n, share) for n in (mcq, true_false, short_answer)
     )
-    english = _QuizWriter(material).write(mcq_en, tf_en, sa_en) if material.sentences else []
+    english = _QuizWriter(material, fresh).write(mcq_en, tf_en, sa_en) if material.sentences else []
     written = english + bengali.write(mcq_bn, tf_bn, sa_bn)
     order = {"mcq": 0, "true_false": 1, "short_answer": 2}
     return {"questions": sorted(written, key=lambda q: order.get(q["question_type"], 3))}

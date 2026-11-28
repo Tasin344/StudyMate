@@ -7,6 +7,7 @@ import {
     isNetworkError, isSyncing, newReviewId, subscribe, useOnline,
 } from '../learning/offlineReview';
 import { PracticeMistakesButton } from '../learning/practice';
+import { NewQuestionsButton, settingsOf } from '../learning/freshQuiz';
 import { ShareModal } from '../learning/sharing';
 import { t } from '../lib/i18n';
 import { GlossaryText } from '../bilingual/glossary';
@@ -71,17 +72,26 @@ export function QuizzesPage({ quizId }) {
                         <FilterChips options={[{ id: 'all', label: t('common.allCourses') }].concat(codes.map(c => ({ id: c, label: c })))} value={filter} onChange={setFilter} />
                     </div>
                     {groups.length === 0 && <EmptyState icon="bi-search" title={t('common.noMatches')} desc={t('common.tryAnotherSearchOrCourse')} />}
-                    {groups.map(g => (
+                    {groups.map(g => {
+                        // "New questions" for the course: like its latest generated quiz (else its latest quiz).
+                        const model = g.items.find(q => q.source === 'generated') || g.items[0];
+                        return (
                         <section key={g.code} aria-labelledby={'qg-' + g.code}>
-                            <h2 id={'qg-' + g.code} className="flex items-baseline gap-3 mb-3">
-                                <span className="font-display text-xl font-semibold">{g.code}</span>
-                                <span className="text-xs text-ink-muted">{t('quizzes.countQuizzes', { count: g.items.length })}</span>
-                            </h2>
+                            <div className="flex items-center justify-between gap-3 mb-3">
+                                <h2 id={'qg-' + g.code} className="flex items-baseline gap-3 min-w-0">
+                                    <span className="font-display text-xl font-semibold truncate">{g.code}</span>
+                                    <span className="text-xs text-ink-muted shrink-0">{t('quizzes.countQuizzes', { count: g.items.length })}</span>
+                                </h2>
+                                <NewQuestionsButton size="sm" className="shrink-0" settings={{ ...settingsOf(model), kind: 'generated' }} courseId={model.course}
+                                                    ariaLabel={t('freshQuiz.newQuestionsFor', { code: g.code })} testId={'new-questions-' + g.code}
+                                                    onCreated={q => { window.location.hash = '#/quizzes/' + q.id; }} />
+                            </div>
                             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 stagger">
                                 {g.items.map((q, i) => <QuizCard key={q.id} q={q} index={i} onRemove={removeQuiz} onShare={setSharing} onStart={x => { window.location.hash = '#/quizzes/' + x.id; }} />)}
                             </div>
                         </section>
-                    ))}
+                        );
+                    })}
                 </>
             )}
             {sharing && <ShareModal kind="quiz" id={sharing.id} title={sharing.title} onClose={() => setSharing(null)} />}

@@ -27,13 +27,13 @@ function Tile({ icon, label, hint, tone = 'accent', ...props }) {
     );
 }
 
-/** ``onQuiz`` makes a quiz; ``generating`` shows its progress. */
-export function CourseTools({ courseId, onQuiz, generating }) {
+/** ``onQuiz`` makes a quiz (``quizCount`` questions); ``generating`` shows its progress. */
+export function CourseTools({ courseId, onQuiz, generating, quizCount = 5 }) {
     return (
         <nav aria-label={t('courses.toolsLabel')} className="-mx-4 sm:mx-0">
             <ul className="flex gap-3 overflow-x-auto snap-x snap-mandatory px-4 sm:px-0 pb-2 lg:pb-0 lg:grid lg:grid-cols-5 lg:overflow-visible scroll-px-4">
                 <li className={ITEM}><Tile tone="violet" icon="bi-stars" label={generating ? t('courses.generating') : t('courses.generateQuiz')}
-                                               hint={t('courses.toolHint.quiz')} onClick={onQuiz} busy={generating} testId="course-quiz" /></li>
+                                               hint={t('freshQuiz.tileHint', { count: quizCount })} onClick={onQuiz} busy={generating} testId="course-quiz" /></li>
                 <li className={ITEM}><Tile icon="bi-graph-up-arrow" label={t('forecast.openForecast')} hint={t('nav.hint.forecast')}
                                                href={`#/forecast/${courseId}`} testId="course-forecast" /></li>
                 <li className={ITEM}><Tile icon="bi-pencil-square" label={t('marking.title')} hint={t('courses.toolHint.mark')}

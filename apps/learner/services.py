@@ -598,10 +598,14 @@ def _generate_questions(user, concept: Concept, count: int) -> list[dict]:
         enforce_quota(user, GENERATION)
     except QuotaExceeded:
         return []
+    from apps.quizzes.freshness import quiz_history
+
     try:
         with track_ai_usage() as collector:
+            # Fresh: no repeat of a question the student already had on this course.
             output = GenerationService().generate_weak_topic_quiz(
                 user_id=str(user.pk), course_id=str(concept.course_id), weak_topics=[concept.name], count=count,
+                history=quiz_history(user, concept.course),
             )
     except AIEngineError as exc:
         logger.info("Repair session for concept %s: no generated questions (%s)", concept.pk, exc)

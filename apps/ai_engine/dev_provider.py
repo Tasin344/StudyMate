@@ -330,7 +330,7 @@ def quiz_mix_from_prompt(prompt: str) -> dict | None:
     return {"mcq": mcq, "true_false": true_false, "short_answer": short_answer}
 
 
-def extractive_quiz(contexts: list[dict], count: int = 10, mix: dict | None = None) -> dict:
+def extractive_quiz(contexts: list[dict], count: int = 10, mix: dict | None = None, avoid=()) -> dict:
     """Build quiz questions from the material, deterministically.
 
     Cloze multiple choice with key-term distractors, true/false statements
@@ -339,11 +339,12 @@ def extractive_quiz(contexts: list[dict], count: int = 10, mix: dict | None = No
 
     ``mix`` gives the number of each type (``{"mcq", "true_false",
     "short_answer"}``); without it every question is multiple choice.
+    ``avoid``: stems the student already had (none of them is repeated).
     """
     # Imported here: quiz_fallback builds on this module's tokenizer.
     from .quiz_fallback import build_quiz
 
-    return build_quiz(contexts, count=count, mix=mix)
+    return build_quiz(contexts, count=count, mix=mix, avoid=avoid)
 
 
 def extractive_flashcards(contexts: list[dict], count: int = 15) -> dict:

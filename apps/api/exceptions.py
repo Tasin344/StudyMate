@@ -9,11 +9,13 @@ without special-casing each status code:
 from __future__ import annotations
 
 import logging
+import math
+import re
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import Http404
 from rest_framework import status
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import APIException, Throttled
 from rest_framework.response import Response
 from rest_framework.views import exception_handler
 
@@ -69,6 +71,29 @@ def _merge_field_errors(body: dict, details) -> dict:
     return body
 
 
+_KEPT_HEADERS = {"retry-after", "www-authenticate", "allow"}
+_DRF_WAIT_SUFFIX = re.compile(r"\s*Expected available in \d+ seconds?\.\s*$")
+
+
+def _wait_text(seconds) -> str:
+    """'in 54 minutes' / 'in 2 hours' / 'later' for a throttle's wait."""
+    if not seconds:
+        return "later"
+    minutes = max(1, math.ceil(seconds / 60))
+    if minutes < 90:
+        return f"in {minutes} minute{'' if minutes == 1 else 's'}"
+    hours = round(minutes / 60)
+    return f"in {hours} hour{'' if hours == 1 else 's'}"
+
+
+def throttled_message(exc: Throttled) -> str:
+    """What a student reads on a 429: a throttle's own message, else plain words (never DRF's seconds)."""
+    text = _DRF_WAIT_SUFFIX.sub("", str(exc.detail)).strip()
+    if text and not text.startswith(str(Throttled.default_detail)):
+        return text
+    return f"You have done this many times in a short while. Please try again {_wait_text(exc.wait)}."
+
+
 def custom_exception_handler(exc, context):
     """DRF exception handler producing the standard error envelope."""
     if isinstance(exc, Http404):
@@ -100,6 +125,9 @@ def custom_exception_handler(exc, context):
 
         if response.status_code == status.HTTP_429_TOO_MANY_REQUESTS:
             code = "rate_limited"
+            if isinstance(exc, Throttled):
+                message = throttled_message(exc)
+                detail = message
         elif response.status_code == status.HTTP_403_FORBIDDEN:
             code = "forbidden"
         elif response.status_code == status.HTTP_404_NOT_FOUND:
@@ -114,7 +142,9 @@ def custom_exception_handler(exc, context):
         if detail:
             body["error"]["details"] = detail
         body = _merge_field_errors(body, detail)
-        return Response(body, status=response.status_code)
+        # Keep the headers DRF set (Retry-After on 429, WWW-Authenticate on 401, Allow on 405).
+        kept = {k: v for k, v in response.items() if k.lower() in _KEPT_HEADERS}
+        return Response(body, status=response.status_code, headers=kept)
 
     logger.exception("Unhandled API exception: %s", exc)
     return _envelope(

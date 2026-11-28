@@ -381,12 +381,18 @@ class QuizViewSet(viewsets.ModelViewSet):
 
         topic_names = [topic["topic"] for topic in topics[:6]]
 
+        from apps.quizzes.freshness import quiz_history
+
+        wanted = max(1, min(count, 20))
+        service = GenerationService()
         try:
-            output = GenerationService().generate_weak_topic_quiz(
+            # Fresh like any generated quiz: rotated passages, a do-not-repeat list, no repeats.
+            output = service.generate_weak_topic_quiz(
                 user_id=str(request.user.id),
                 course_id=str(course.id),
                 weak_topics=topic_names,
-                count=max(1, min(count, 20)),
+                count=wanted,
+                history=quiz_history(request.user, course),
             )
         except AIEngineError as exc:
             logger.warning("Weak-topic quiz generation failed: %s", exc)
@@ -395,16 +401,11 @@ class QuizViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
+        run = getattr(service, "last_quiz", None)
         if not output.questions:
-            return Response(
-                {
-                    "error": {
-                        "code": "no_questions",
-                        "message": "The AI could not create questions for these topics.",
-                    }
-                },
-                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            )
+            from .views_generation import GenerationViewSet
+
+            return GenerationViewSet._no_questions(run, "The AI could not create questions for these topics.")
 
         from django.db import transaction
 
@@ -417,6 +418,8 @@ class QuizViewSet(viewsets.ModelViewSet):
                 difficulty="medium",
                 source=Quiz.Source.WEAK_TOPICS,
                 topic_tags=topic_names,
+                source_chunks=list(run.chunk_ids) if run else [],
+                generation_settings={"kind": "weak_topics", "count": wanted, "difficulty": "medium"},
             )
 
             Question.objects.bulk_create(
@@ -443,7 +446,10 @@ class QuizViewSet(viewsets.ModelViewSet):
 
             quiz.source_documents.set(Document.objects.filter(course=course))
 
-        return Response(QuizTakeSerializer(quiz).data, status=status.HTTP_201_CREATED)
+        data = QuizTakeSerializer(quiz).data
+        if run is not None:
+            data["freshness"] = run.as_dict()
+        return Response(data, status=status.HTTP_201_CREATED)
 
 
     @action(

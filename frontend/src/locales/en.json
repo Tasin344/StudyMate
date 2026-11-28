@@ -294,7 +294,14 @@
       "one": "Signed out of {count} other session.",
       "other": "Signed out of {count} other sessions."
     },
-    "intro": "Security, privacy and your data. Your name and photo live on your {profile}."
+    "intro": "Security, privacy and your data. Your name and photo live on your {profile}.",
+    "leaderboardTitle": "Leaderboards",
+    "leaderboardDesc": "Compare points with other students, overall and in your courses.",
+    "showOnLeaderboards": "Show me on leaderboards",
+    "showOnLeaderboardsDesc": "Others see your first name and points. When off, only you see your rank.",
+    "openLeaderboard": "Open the leaderboard",
+    "leaderboardShown": "You are on the leaderboards again.",
+    "leaderboardHidden": "You are hidden from leaderboards."
   },
   "verifyEmail": {
     "yourEmailAddressIsAlready": "Your email address is already verified.",
@@ -408,7 +415,8 @@
       "examPrep": "A day-by-day plan to the exam",
       "forecast": "Likely questions and marks at risk",
       "analytics": "Your progress over time",
-      "marking": "A written answer marked out of its marks"
+      "marking": "A written answer marked out of its marks",
+      "leaderboard": "Points for learning, overall and per course"
     },
     "admin": {
       "overview": "Overview",
@@ -2653,5 +2661,118 @@
     },
     "privacy": "Privacy",
     "terms": "Terms"
+  },
+  "leaderboard": {
+    "nav": "Leaderboard",
+    "title": "Leaderboard",
+    "lead": {
+      "week": "Points for what you learned this week. A new race starts every Monday.",
+      "month": "Points for what you learned this month.",
+      "all": "Every point since StudyMate began."
+    },
+    "leadCourse": "Everyone studying {code}, whatever they named the course.",
+    "everyone": "Everyone on StudyMate",
+    "scopeLabel": "Leaderboard",
+    "overall": "Overall",
+    "course": "Course",
+    "courseLabel": "Course",
+    "periodLabel": "Period",
+    "period": {
+      "week": "This week",
+      "month": "This month",
+      "all": "All time"
+    },
+    "you": "You",
+    "nCorrect": {
+      "one": "{count} correct",
+      "other": "{count} correct"
+    },
+    "nVivas": {
+      "one": "{count} viva",
+      "other": "{count} vivas"
+    },
+    "rankN": "Rank {rank}",
+    "pointsWord": {
+      "one": "point",
+      "other": "points"
+    },
+    "ptsShort": "pts",
+    "topThree": "Top three",
+    "rankings": "Rankings",
+    "nRanked": {
+      "one": "{count} ranked",
+      "other": "{count} ranked"
+    },
+    "showAll": "Show all {count}",
+    "showFewer": "Show fewer",
+    "noPointsYetShort": "No points yet",
+    "yourRank": "Your rank",
+    "statCorrect": "Correct",
+    "statCards": "Cards",
+    "statVivas": "Vivas",
+    "ofCount": "of {count} ranked students",
+    "hiddenRank": "Only you see this rank: you are hidden from leaderboards.",
+    "hiddenNote": "Others don't see you on leaderboards. Change it in {settings}.",
+    "notRanked": {
+      "week": "No points this week yet. Take a quiz to get on the board.",
+      "month": "No points this month yet. Take a quiz to get on the board.",
+      "all": "No points yet. Take a quiz to get on the board."
+    },
+    "howTitle": "How points work",
+    "howQuiz": "{points} points per correct answer on your first attempt of each quiz. Retakes add nothing.",
+    "howCards": "{points} point per flashcard review, up to {cap} a day.",
+    "howViva": "Up to {max} points per finished viva: half its score.",
+    "howPrivacy": "Others see your first name only. You can hide yourself in {settings}.",
+    "empty": {
+      "week": "No points yet this week",
+      "month": "No points yet this month",
+      "all": "No points yet"
+    },
+    "emptyDesc": "Take a quiz, review flashcards or practise a viva - points show up here.",
+    "takeQuiz": "Take a quiz",
+    "reviewCards": "Review cards",
+    "noCourseTitle": "No course to compare yet",
+    "noCourseDesc": "Add a course: everyone who studies the same course code shows up on its board.",
+    "addCourse": "Add a course",
+    "loading": "Loading the leaderboard",
+    "loadFailed": "Could not load the leaderboard.",
+    "tryAgain": "Try again",
+    "dashRank": "Rank #{rank} this week",
+    "dashPoints": {
+      "one": "{count} point on the leaderboard",
+      "other": "{count} points on the leaderboard"
+    },
+    "dashNoRank": "Not on this week's leaderboard yet",
+    "dashNoRankHint": "A quiz or a few cards will put you on it.",
+    "aStudent": "A student"
+  },
+  "freshQuiz": {
+    "newQuestions": "New questions",
+    "newQuestionsFor": "New questions for {code}",
+    "writing": "Writing new questions…",
+    "writingStatus": {
+      "one": "Writing {count} new question from parts of your material you haven't been quizzed on yet…",
+      "other": "Writing {count} new questions from parts of your material you haven't been quizzed on yet…"
+    },
+    "title": "Fresh quiz",
+    "hint": "New questions every time, from the parts of your material you haven't been quizzed on yet.",
+    "questions": "Questions",
+    "difficulty": "Difficulty",
+    "countOption": {
+      "one": "{count} question",
+      "other": "{count} questions"
+    },
+    "generate": "Generate a fresh quiz",
+    "tileHint": {
+      "one": "{count} new question from your material",
+      "other": "{count} new questions from your material"
+    },
+    "resultHint": "New questions uses the same settings and never repeats a question you've had.",
+    "fewerLeft": {
+      "one": "Only {count} new question was left for this quiz (you asked for {requested}). Add more material for more.",
+      "other": "Only {count} new questions were left for this quiz (you asked for {requested}). Add more material for more."
+    },
+    "noNewQuestions": "You've already had every question this material gives right now. Add more material, choose another topic, or retake a past quiz.",
+    "failed": "Couldn't make a new quiz. Please try again."
   }
 }

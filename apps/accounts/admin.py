@@ -26,7 +26,7 @@ class UserAdmin(DjangoUserAdmin):
         ),
         ("Activity", {"fields": ("streak_days", "last_active_date", "last_login", "date_joined", "created_at", "updated_at")}),
         ("Security", {"fields": ("failed_login_attempts", "locked_until", "session_epoch")}),
-        ("Privacy & lifecycle", {"fields": ("terms_accepted_at", "onboarding_dismissed_at",
+        ("Privacy & lifecycle", {"fields": ("show_on_leaderboards", "terms_accepted_at", "onboarding_dismissed_at",
                                             "inactivity_warning_sent_at")}),
     )
 

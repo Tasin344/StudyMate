@@ -317,8 +317,10 @@ class StudentJourneyTests(TestCase):
         course = Course.objects.create(owner=self.user, code="CSE401", title="SD IV")
         self._upload(course)
 
+        # One question first: the notes hold three quiz-able sentences and a
+        # practice quiz never repeats a question (all three asked = 422 no_new_questions).
         response = self.client.post(
-            reverse("api:generate-quiz"), {"course": str(course.id), "count": 3}
+            reverse("api:generate-quiz"), {"course": str(course.id), "count": 1}
         )
         quiz = Quiz.objects.get()
         questions = list(quiz.questions.all())
@@ -337,6 +339,8 @@ class StudentJourneyTests(TestCase):
         )
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(Quiz.objects.filter(source="weak_topics").count(), 1)
+        asked = set(quiz.questions.values_list("text", flat=True))
+        self.assertFalse(asked & {q["text"] for q in response.data["questions"]})
 
 
 class IsolationTests(TestCase):
