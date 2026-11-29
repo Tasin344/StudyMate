@@ -67,6 +67,13 @@ class QuizObservationTests(LearnerFixture):
         self.assertAlmostEqual(mastery.probability, calvin["after"], places=3)
         self.assertGreaterEqual(mastery.evidence_count, 3)
 
+    def test_a_first_answer_on_a_concept_says_it_was_untested_before(self):
+        # The results page must not show "20% -> 63%" for a concept nobody had tested: the 20% is the prior.
+        first = {u["name"]: u for u in self.submit([0, 0, 0, 0, 0]).data["mastery_updates"]}
+        self.assertTrue(first["Calvin cycle"]["untested_before"])
+        second = {u["name"]: u for u in self.submit([0, 0, 0, 0, 0]).data["mastery_updates"]}
+        self.assertFalse(second["Calvin cycle"]["untested_before"])
+
     def test_all_right_raises_mastery_and_has_no_root_cause(self):
         response = self.submit([0, 0, 0, 0, 0])
         self.assertIsNone(response.data["root_cause"])

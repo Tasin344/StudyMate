@@ -89,15 +89,22 @@ export function ConceptGraph({ nodes, edges, selectedId = null, onSelect, values
     }, [compact]);
 
     const key = nodes.map(n => n.id).join(',') + '|' + edges.map(e => `${e.source}>${e.target}`).join(',');
-    const layout = useMemo(() => layoutGraph(nodes, edges, { vertical, compact, aspect, fitWidth: boxWidth }), [key, vertical, compact, aspect, boxWidth]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Left to right, the layout is planned for the frame's width AND a comfortable height, so the
+    // map spreads into the room it has (top to bottom it grows downwards and scrolls).
+    const planHeight = compact || vertical ? 0 : Math.round(viewHeight);
+    // The full map keeps a gutter free on the right for the zoom buttons (they never cover a concept).
+    const CONTROLS = compact || vertical ? 0 : 56;
+    const fitBox = Math.max(0, boxWidth - CONTROLS);
+    const layout = useMemo(() => layoutGraph(nodes, edges, { vertical, compact, aspect, fitWidth: fitBox, fitHeight: planHeight }), [key, vertical, compact, aspect, fitBox, planHeight]); // eslint-disable-line react-hooks/exhaustive-deps
     const positions = layout.positions;
+    const curves = layout.curves || new Map();
     const size = { width: layout.width, height: layout.height };
     // The full map never shrinks its text below ~75%: a larger map scrolls inside its frame instead.
     // Fit the frame (width, and height while the text stays readable); never below ~75%.
     const frameHeight = typeof window !== 'undefined' ? window.innerHeight * 0.8 : 720;
     const heightFit = compact ? viewHeight / size.height : vertical ? 1.1 : Math.max(0.75, Math.min(1.1, frameHeight / size.height));
     // Top to bottom the frame scrolls down: leave room for its scrollbar.
-    const fit = boxWidth ? Math.min((vertical ? boxWidth - 12 : boxWidth) / size.width, heightFit) : 1;
+    const fit = boxWidth ? Math.min((vertical ? boxWidth - 12 : fitBox) / size.width, heightFit) : 1;
     const scale = compact ? fit : Math.max(0.75, fit);
     const svgStyle = compact ? undefined : { width: `${Math.round(size.width * scale)}px`, height: `${Math.round(size.height * scale)}px` };
     useEffect(() => { setView({ k: 1, x: 0, y: 0 }); }, [key, vertical]);
@@ -170,13 +177,14 @@ export function ConceptGraph({ nodes, edges, selectedId = null, onSelect, values
     const bandFor = (n) => (values && values[n.id] != null ? bandOf(values[n.id]) : n.band || bandOf(n.mastery));
     const C = 2 * Math.PI * (r + 4);
     const nameMax = compact ? 16 : 17;
+    const loose = !compact && layout.loose;
 
     return (
         <div ref={wrapRef} className={`relative ${className}`}>
             <div className={compact ? 'w-full h-full' : 'overflow-auto max-h-[80vh] rounded-2xl'}>
             {/* The full map is drawn only once its frame's width is known: never too wide, not even for a frame. */}
             {(compact || boxWidth > 0) && <svg ref={svgRef} viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="xMidYMid meet" style={svgStyle}
-                 className={`cm-svg text-ink ${compact ? 'w-full h-full' : 'block mx-auto'} ${panning ? 'cm-panning' : ''}`} role="group" aria-label={label}
+                 className={`cm-svg text-ink ${compact ? 'cm-compact w-full h-full' : vertical ? 'block mx-auto' : 'block'} ${panning ? 'cm-panning' : ''}`} role="group" aria-label={label}
                  onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
                 <defs>
                     <marker id="cm-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -187,34 +195,52 @@ export function ConceptGraph({ nodes, edges, selectedId = null, onSelect, values
                     </marker>
                 </defs>
                 <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
+                    {loose && (
+                        <g aria-hidden="true" className="cm-loose">
+                            <line x1={loose.x0} x2={loose.x1} y1={loose.y - 14} y2={loose.y - 14} className="cm-loose-rule" />
+                            <text x={(loose.x0 + loose.x1) / 2} y={loose.y + 4} textAnchor="middle" className="cm-loose-caption" fontSize="12.5">{t('learner.map.looseCaption')}</text>
+                        </g>
+                    )}
                     <g aria-hidden="true">
                         {edges.map(e => {
                             const a = positions.get(e.source), b = positions.get(e.target);
                             if (!a || !b) return null;
-                            const d = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
-                            const ux = (b.x - a.x) / d, uy = (b.y - a.y) / d;
                             const gap = r + 6;
                             const hi = selectedId != null && (e.source === selectedId || e.target === selectedId);
                             const dim = selectedId != null && !hi;
-                            return <line key={`${e.source}-${e.target}`} x1={a.x + ux * gap} y1={a.y + uy * gap} x2={b.x - ux * gap} y2={b.y - uy * gap}
-                                         className={`cm-edge ${hi ? 'cm-edge-hi' : ''} ${dim ? 'cm-edge-dim' : ''}`}
-                                         strokeWidth={1 + 2 * (e.weight || 0.5)} markerEnd={`url(#${hi ? 'cm-arrow-hi' : 'cm-arrow'})`} />;
+                            const cls = `cm-edge ${hi ? 'cm-edge-hi' : ''} ${dim ? 'cm-edge-dim' : ''}`;
+                            const common = { className: cls, strokeWidth: 1 + 2 * (e.weight || 0.5), markerEnd: `url(#${hi ? 'cm-arrow-hi' : 'cm-arrow'})` };
+                            const bend = curves.get(`${e.source}>${e.target}`);
+                            if (bend) {
+                                // A bent arrow (it would cross another concept): start and end along its own tangents.
+                                const unit = (from, to) => { const d = Math.max(1, Math.hypot(to.x - from.x, to.y - from.y)); return { x: (to.x - from.x) / d, y: (to.y - from.y) / d }; };
+                                const s = unit(a, bend), f = unit(bend, b);
+                                const d = `M${(a.x + s.x * gap).toFixed(1)},${(a.y + s.y * gap).toFixed(1)} Q${bend.x.toFixed(1)},${bend.y.toFixed(1)} ${(b.x - f.x * gap).toFixed(1)},${(b.y - f.y * gap).toFixed(1)}`;
+                                return <path key={`${e.source}-${e.target}`} d={d} {...common} />;
+                            }
+                            const d = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
+                            const ux = (b.x - a.x) / d, uy = (b.y - a.y) / d;
+                            return <line key={`${e.source}-${e.target}`} x1={a.x + ux * gap} y1={a.y + uy * gap} x2={b.x - ux * gap} y2={b.y - uy * gap} {...common} />;
                         })}
                     </g>
                     {nodes.map(n => {
                         const p = positions.get(n.id);
                         if (!p) return null;
-                        const value = valueOf(n);
                         const band = bandFor(n);
+                        // No answers yet: a dashed, neutral circle with "?" - never the prior's percentage.
+                        const untested = band === 'unknown';
+                        const value = untested ? 0 : valueOf(n);
                         const selected = n.id === selectedId;
                         const dim = selectedId != null && !related.has(n.id);
                         const nameLines = compact ? [short(n.name, nameMax)] : wrapLabel(n.name, nameMax, 2);
                         // The accessible name starts with the visible text inside the control (the percentage);
                         // the name label below the circle is drawn outside it (WCAG 2.5.3 label in name).
-                        const ariaLabel = t('learner.map.nodeLabel', { name: n.name, mastery: pctText(value), band: bandLabel(band) });
+                        const ariaLabel = untested
+                            ? t('learner.map.nodeLabelUntested', { name: n.name })
+                            : t('learner.map.nodeLabel', { name: n.name, mastery: pctText(value), band: bandLabel(band) });
                         const select = onSelect ? () => onSelect(n.id) : undefined;
                         return (
-                            <g key={n.id} transform={`translate(${p.x} ${p.y})`} opacity={dim ? 0.45 : 1}
+                            <g key={n.id} transform={`translate(${p.x} ${p.y})`} opacity={dim ? 0.45 : 1} data-untested={untested ? 'true' : undefined}
                                className={`${BAND_CLASS[band] || BAND_CLASS.unknown} ${selected ? 'cm-selected' : ''}`}>
                                 <g role={onSelect ? 'button' : 'img'} tabIndex={onSelect ? 0 : undefined} aria-label={ariaLabel}
                                    aria-pressed={onSelect ? selected : undefined} onClick={select}
@@ -223,10 +249,12 @@ export function ConceptGraph({ nodes, edges, selectedId = null, onSelect, values
                                     <g key={pulse && pulse[n.id] ? `p${pulse[n.id]}` : 'still'} className={pulse && pulse[n.id] && !reducedMotion() ? 'cm-pulse' : ''}>
                                         <circle r={r + 9} className="cm-halo" />
                                         <circle r={r + 4} className="cm-track" strokeWidth="3" />
-                                        <circle r={r + 4} className="cm-ring" strokeWidth="3" transform="rotate(-90)"
-                                                style={{ strokeDasharray: `${(Math.max(0, Math.min(1, value)) * C).toFixed(1)} ${C.toFixed(1)}` }} />
+                                        {!untested && <circle r={r + 4} className="cm-ring" strokeWidth="3" transform="rotate(-90)"
+                                                style={{ strokeDasharray: `${(Math.max(0, Math.min(1, value)) * C).toFixed(1)} ${C.toFixed(1)}` }} />}
                                         <circle r={r} className="cm-disc" />
-                                        <text className="cm-pct" textAnchor="middle" dy="0.35em" fontSize={compact ? 11 : 12.5}>{pctText(value)}</text>
+                                        {untested
+                                            ? <text className="cm-pct cm-untested" textAnchor="middle" dy="0.35em" fontSize={compact ? 13 : 15} aria-hidden="true">?</text>
+                                            : <text className="cm-pct" textAnchor="middle" dy="0.35em" fontSize={compact ? 11 : 12.5}>{pctText(value)}</text>}
                                     </g>
                                 </g>
                                 <text className="cm-name" textAnchor="middle" y={r + 22} fontSize={compact ? 12 : 14} aria-hidden="true" onClick={select}>

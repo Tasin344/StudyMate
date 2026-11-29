@@ -112,7 +112,7 @@ class SeedE2eTests(TestCase):
         """Two copies: one only looked at, one whose demo quiz the journeys take (so they never disturb each other)."""
         run(E2E_PASSWORD="Secret-pass-123")
         User = get_user_model()
-        accounts = [User.objects.get(username=name) for name in ("e2e_showcase", "e2e_showcase_quiz")]
+        accounts = [User.objects.get(username=name) for name in ("e2e_showcase", "e2e_showcase_quiz", "e2e_showcase_quiz_m")]
         for account in accounts:
             self.assertTrue(account.check_password("Secret-pass-123"))
         self.assertEqual([c.args[0] for c in self.showcase.call_args_list], accounts)

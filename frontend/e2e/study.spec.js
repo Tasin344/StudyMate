@@ -79,7 +79,8 @@ test.describe('AI tutor', () => {
             const option = await dialog.getByLabel('Course').locator('option', { hasText: 'E2E101' }).first().getAttribute('value');
             await dialog.getByLabel('Course').selectOption(option);
         });
-        await dialog.getByLabel('Title (optional)').fill(unique('Tutor chat', testInfo));
+        const chatTitle = unique('Tutor chat', testInfo);
+        await dialog.getByLabel('Title (optional)').fill(chatTitle);
         await dialog.getByRole('button', { name: 'Start chat' }).click();
         await expect(dialog).toHaveCount(0);
 
@@ -93,12 +94,21 @@ test.describe('AI tutor', () => {
         await expect(citation).toHaveAttribute('href', /^#\/read\/[0-9a-f-]+(\?page=\d+)?$/);
         await expect(conversation.getByText(/Calvin cycle|stroma|carbon/i).first()).toBeVisible();
 
+        // The answer mode lives in the composer's "Answer settings" popover.
+        await conversation.getByTestId('answer-settings').click();
         const modes = conversation.getByRole('radiogroup', { name: 'Answer mode' });
+        const saved = page.waitForResponse(r => /\/api\/chats\/[^/]+\/$/.test(r.url()) && r.request().method() === 'PATCH');
         await modes.getByRole('radio', { name: 'Hint' }).click();
         await expect(modes.getByRole('radio', { name: 'Hint' })).toHaveAttribute('aria-checked', 'true');
-        // The mode is saved on the chat: it survives a reload.
+        expect((await saved).ok()).toBe(true);
+        await expect(conversation.getByTestId('answer-settings')).toContainText('Hint');
+        // The mode is saved on the chat: it survives a reload (this chat, not whichever is newest).
         await page.reload();
-        await expect(page.getByRole('radiogroup', { name: 'Answer mode' }).getByRole('radio', { name: 'Hint' }))
+        await page.getByRole('complementary', { name: 'Chats' }).getByRole('button', { name: new RegExp(`^${chatTitle}`) }).click();
+        const reopened = page.getByRole('region', { name: 'Conversation' });
+        await expect(reopened.getByText(chatTitle)).toBeVisible();
+        await reopened.getByTestId('answer-settings').click();
+        await expect(reopened.getByRole('radiogroup', { name: 'Answer mode' }).getByRole('radio', { name: 'Hint' }))
             .toHaveAttribute('aria-checked', 'true');
     });
 });

@@ -165,6 +165,8 @@ test.describe('design of the signed-in pages', () => {
         const { course } = await showcaseCourse(page);
         await page.goto(`/#/courses/${course.id}`);
         if (!isMobile(test.info())) {
+            // The answer language sits in the composer's "Answer settings" popover.
+            await page.getByRole('region', { name: 'Course tutor' }).getByTestId('answer-settings').click();
             const language = page.getByRole('radiogroup', { name: 'Answer language' });
             await expect(language.getByRole('radio')).toHaveCount(3);
             await expect(language.getByRole('radio', { name: 'Auto' })).toHaveAttribute('aria-checked', /true|false/);

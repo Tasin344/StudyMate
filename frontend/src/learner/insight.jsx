@@ -104,14 +104,20 @@ export function QuizInsight({ result, courseId }) {
                         {updates.filter(u => !u.inferred || pct(u.after) !== pct(u.before)).map(u => {
                             const shown = values[u.concept] != null ? values[u.concept] : u.before;
                             const delta = pct(u.after) - pct(u.before);
+                            // A first answer: "before" is only the model's prior, never a score to compare with.
+                            const fresh = !!u.untested_before;
                             return (
                                 <li key={u.concept} className="flex items-center gap-3 py-2 text-sm">
                                     <span className="flex-1 min-w-0 truncate">{u.name}{u.inferred && <span className="text-xs text-ink-muted ml-2">{t('learner.quiz.inferred')}</span>}</span>
                                     <BandBadge band={bandOf(shown)} />
-                                    <span className="font-mono text-xs w-24 text-right">{pctText(u.before)} → {pctText(shown)}</span>
-                                    <span className={`font-mono text-xs w-12 text-right ${delta > 0 ? 'text-emerald' : delta < 0 ? 'text-rose' : 'text-ink-muted'}`}>
-                                        {deltaText(delta)}
-                                    </span>
+                                    <span className="font-mono text-xs w-28 text-right">{fresh ? t('learner.quiz.untested') : pctText(u.before)} → {pctText(shown)}</span>
+                                    {fresh ? (
+                                        <span className="font-mono text-xs w-12 text-right text-violet">{t('learner.quiz.newTag')}</span>
+                                    ) : (
+                                        <span className={`font-mono text-xs w-12 text-right ${delta > 0 ? 'text-emerald' : delta < 0 ? 'text-rose' : 'text-ink-muted'}`}>
+                                            {deltaText(delta)}
+                                        </span>
+                                    )}
                                 </li>
                             );
                         })}
@@ -150,12 +156,16 @@ export function FocusCard() {
     const reason = t(REASON_KEY[step.reason] || REASON_KEY.practice, {
         concept: dependent ? dependent.name : '', count: step.reason === 'due_cards' ? step.due_cards : step.dependents, mastery: pct(step.mastery),
     });
+    // No answers about it yet: a neutral "?" ring, never the prior's percentage.
+    const untested = step.band === 'unknown';
     return (
         <section className="glass rounded-3xl p-5 md:p-6 border border-violet/20 fade-in" aria-labelledby="focus-h">
             <div className="flex items-start gap-5">
-                <ProgressRing value={pct(step.mastery)} size={72} stroke={7} tone={step.mastery >= 0.7 ? 'emerald' : step.mastery >= 0.4 ? 'accent' : 'rose'}
-                              label={t('learner.focus.ringLabel', { name: step.name, mastery: pct(step.mastery) })}>
-                    <span className="font-display text-lg font-semibold">{pctText(step.mastery)}</span>
+                <ProgressRing value={untested ? 0 : pct(step.mastery)} size={72} stroke={7} tone={untested ? 'transparent' : step.mastery >= 0.7 ? 'emerald' : step.mastery >= 0.4 ? 'accent' : 'rose'}
+                              label={untested ? t('learner.focus.ringUntested', { name: step.name }) : t('learner.focus.ringLabel', { name: step.name, mastery: pct(step.mastery) })}>
+                    {untested
+                        ? <span className="font-display text-xl font-semibold text-ink-muted" aria-hidden="true">?</span>
+                        : <span className="font-display text-lg font-semibold">{pctText(step.mastery)}</span>}
                 </ProgressRing>
                 <div className="min-w-0 flex-1">
                     <p className={EYEBROW}>{t('learner.focus.eyebrow')} · <span className="font-mono">{top.course.code}</span></p>

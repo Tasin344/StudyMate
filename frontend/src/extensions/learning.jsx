@@ -59,9 +59,10 @@ export const routes = [
 export const nav = [
     { group: 'practise', order: 4, path: '#/groups', icon: 'bi-people', get label() { return t('common.studyGroups'); }, get hint() { return t('nav.hint.groups'); } },
     { group: 'plan', order: 3, path: '#/forecast', icon: 'bi-graph-up-arrow', get label() { return t('forecast.nav'); }, get hint() { return t('nav.hint.forecast'); } },
-    { group: 'practise', order: 2.5, path: '#/mark', icon: 'bi-pen', get label() { return t('marking.nav'); }, get hint() { return t('nav.hint.marking'); } },
+    // Course tools: reached from the course page's tool tiles, not from the menus.
+    { group: 'practise', order: 2.5, within: '#/courses', path: '#/mark', icon: 'bi-pen', get label() { return t('marking.nav'); }, get hint() { return t('nav.hint.marking'); } },
     { group: 'practise', order: 3, path: '#/viva', icon: 'bi-mic', get label() { return t('viva.nav'); }, get hint() { return t('nav.hint.viva'); } },
-    { group: 'learn', order: 5, path: '#/watch', icon: 'bi-play-btn', get label() { return t('watch.nav'); }, get hint() { return t('nav.hint.watch'); } },
+    { group: 'learn', order: 5, within: '#/courses', path: '#/watch', icon: 'bi-play-btn', get label() { return t('watch.nav'); }, get hint() { return t('nav.hint.watch'); } },
 ];
 export const headerItems = [];
 const announceSynced = (n) => ui.toast(t('nav.syncedCountOfflineReviews', { count: n }), 'success');

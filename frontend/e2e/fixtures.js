@@ -8,6 +8,8 @@ export const USERS = {
     student: 'e2e_student', staff: 'e2e_staff', friend: 'e2e_friend',
     // The showcase course twice: one copy is only looked at, the other's demo quiz is taken (contribution.spec.js).
     showcase: 'e2e_showcase', showcaseQuiz: 'e2e_showcase_quiz',
+    // The phone project's copy (the demo quiz can be taken once per seed; projects run in parallel).
+    showcaseQuizMobile: 'e2e_showcase_quiz_m',
 };
 
 /** Stored sessions written by global.setup.js (gitignored). */

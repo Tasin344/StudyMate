@@ -77,6 +77,9 @@ html[lang="bn"] [class*="tracking-"] { letter-spacing: 0; }
 
 /* Light mode overrides */
 .light .glass { background: rgba(255, 255, 255, 0.7); border-color: rgba(0, 0, 0, 0.08); }
+/* Dialogs sit on a dark backdrop: translucent light glass turned grey there and pulled accent text
+   below 4.5:1, so a light dialog is solid white. */
+.light .modal-panel { background: #fff; }
 .light .mesh-bg::before { opacity: 0.15; }
 .light .mesh-bg::after { opacity: 0.1; }
 .light .text-ink { color: #18181b; }
@@ -126,6 +129,10 @@ html[lang="bn"] [class*="tracking-"] { letter-spacing: 0; }
 @media (hover: hover) {
     .hover-reveal { opacity: .45; transition: opacity .15s; }
     .group:hover .hover-reveal, .group:focus-within .hover-reveal, .hover-reveal:focus-within { opacity: 1; }
+    /* Destructive actions in dense lists (the tutor's chat list): hidden until the row is hovered or
+       focused from the keyboard; touch screens (no hover) always show them. */
+    .row-action { opacity: 0; transition: opacity .15s; }
+    .group:hover .row-action, .group:focus-within .row-action, .row-action:focus-visible { opacity: 1; }
 }
 
 /* Progress ring / bars */

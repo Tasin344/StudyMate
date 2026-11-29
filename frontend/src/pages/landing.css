@@ -1,0 +1,8 @@
+/* Landing page product previews (illustrations drawn with the app's own components). */
+.lp-violet-text { color: #a78bfa; fill: #a78bfa; }
+.light .lp-violet-text { color: #6d28d9; fill: #6d28d9; }
+html.projector .lp-violet-text { color: #5b21b6; fill: #5b21b6; }
+.lp-followup { color: #c4b5fd; background: rgba(139, 92, 246, 0.14); border-color: rgba(139, 92, 246, 0.35); }
+.light .lp-followup { color: #5b21b6; }
+.light .lp-stage { background: rgba(0, 0, 0, 0.025); border-color: rgba(0, 0, 0, 0.06); }
+html.projector .lp-stage { background: #ffffff; }

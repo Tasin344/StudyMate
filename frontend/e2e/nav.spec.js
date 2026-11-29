@@ -22,10 +22,13 @@ test.describe('navigation groups (desktop)', () => {
         await expect(tools).toHaveAttribute('aria-expanded', 'true');
         const panel = page.locator('#study-tools');
         const groups = {
-            Learn: ['Courses', 'Tutor', 'Library', 'Knowledge map', 'Watch plan'],
-            Practise: ['Quizzes', 'Flashcards', 'Answer marking', 'Viva practice', 'Study groups', 'Leaderboard'],
-            'Plan & exams': ['Planner', 'Exam prep', 'Exam forecast', 'Analytics'],
+            Learn: ['Courses', 'Tutor', 'Library', 'Knowledge map'],
+            Practise: ['Quizzes', 'Flashcards', 'Viva practice', 'Study groups', 'Leaderboard'],
+            'Plan & exams': ['Planner', 'Exam forecast', 'Analytics'],
         };
+        // Course tools (watch plan, answer marking) live on the course page; study plans in the planner.
+        await expect(panel.getByRole('link')).toHaveCount(12);
+        for (const name of ['Watch plan', 'Answer marking', 'Exam prep']) await expect(panel.getByRole('link', { name: new RegExp(`^${name}`) })).toHaveCount(0);
         for (const [group, pages] of Object.entries(groups)) {
             const list = panel.getByRole('list', { name: group });
             await expect(list.getByRole('link')).toHaveCount(pages.length);
@@ -74,10 +77,10 @@ test.describe('navigation groups (phone)', () => {
         const sheet = await openMoreSheet(page);
         await expect(sheet.getByRole('heading', { level: 2 })).toHaveText(['Learn', 'Practise', 'Plan & exams', 'Account']);
         const learn = sheet.getByRole('region', { name: 'Learn' });
-        await expect(learn.getByRole('link')).toHaveText(['Library', 'Knowledge map', 'Watch plan']);
+        await expect(learn.getByRole('link')).toHaveText(['Library', 'Knowledge map']);
         await expect(sheet.getByRole('link', { name: 'Courses', exact: true })).toHaveCount(0);
-        await sheet.getByRole('region', { name: 'Plan & exams' }).getByRole('link', { name: 'Exam prep' }).click();
-        await expect(page).toHaveURL(/#\/exam-prep$/);
+        await sheet.getByRole('region', { name: 'Plan & exams' }).getByRole('link', { name: 'Exam forecast' }).click();
+        await expect(page).toHaveURL(/#\/forecast/);
         await expect(page.locator('nav.bottom-nav').getByRole('button', { name: 'More' })).toHaveClass(/text-accent/);
     });
 });

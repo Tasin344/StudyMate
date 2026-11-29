@@ -919,7 +919,9 @@
     "toolHint": {
       "quiz": "Five questions from your material",
       "mark": "Photo or typed, marked out of its marks"
-    }
+    },
+    "optionsForTitle": "Options for {title}",
+    "materialOptions": "More actions"
   },
   "dashboard": {
     "goodNight": "Good night",
@@ -960,6 +962,18 @@
     "aboutMinutes": {
       "one": "About {count} min with spaced repetition",
       "other": "About {count} min with spaced repetition"
+    },
+    "moreActions": "More actions",
+    "startAStreakToday": "Start a streak today",
+    "nothingElseThisWeek": "Nothing else is due this week.",
+    "planAheadShort": "Plan ahead or test yourself.",
+    "addACourse": "Add a course",
+    "addACourseHint": "Each course gets its own tutor, quizzes and forecast.",
+    "forecast": {
+      "title": "Exam forecast",
+      "ofMarks": "of {total} marks at risk",
+      "marks": "{value} marks",
+      "open": "Open the forecast"
     }
   },
   "library": {
@@ -1104,7 +1118,12 @@
     "markNotDone": "Mark \"{title}\" not done",
     "cardAria": "{title}, {kind}",
     "personalTask": "personal task",
-    "assignmentLower": "assignment"
+    "assignmentLower": "assignment",
+    "moreToAdd": "More to add",
+    "addTask": "Add task",
+    "emptyTitle": "Your board is empty",
+    "emptyDesc": "Add something you want to get done this week. Move it from To do to Done as you work on it.",
+    "orAddAssignment": "or add an assignment with a due date"
   },
   "profile": {
     "useAPngJpgGif": "Use a PNG, JPG, GIF or WebP image.",
@@ -1266,7 +1285,15 @@
       "readingMath": "Working it out…",
       "doneMath": "Worked out by the AI, not taken from your material - check each step."
     },
-    "newLineHint": "Enter sends - Shift+Enter for a new line"
+    "newLineHint": "Enter sends - Shift+Enter for a new line",
+    "answerSettings": "Answer settings",
+    "answerSettingsHint": "Answer mode, language and strict mode",
+    "strictShort": "Strict",
+    "tryAsking": "Try asking",
+    "courseWelcomeTitle": "Ask your {code} tutor",
+    "suggestExplain": "Explain {concept} simply",
+    "suggestRelate": "How is {a} related to {b}?",
+    "suggestQuiz": "Quiz me on {concept}"
   },
   "calendarSync": {
     "googleRefreshesSubscribedCalendarsEvery": "Google refreshes subscribed calendars every few hours.",
@@ -1298,7 +1325,10 @@
     "apple3": "Set \"Auto-refresh\" to every hour.",
     "outlook1": "In Outlook on the web open the calendar.",
     "outlook2": "Choose \"Add calendar\", then \"Subscribe from web\".",
-    "outlook3": "Paste the link, name it StudyMate and import."
+    "outlook3": "Paste the link, name it StudyMate and import.",
+    "syncTitle": "Sync with your calendar",
+    "cardLine": "See your deadlines and study sessions in Google, Apple or Outlook calendar.",
+    "connect": "Connect a calendar"
   },
   "examPrep": {
     "practiceQuiz": "Practice quiz",
@@ -1507,13 +1537,13 @@
       "mastered": "Mastered",
       "learning": "Learning",
       "weak": "Weak",
-      "unknown": "Not yet seen"
+      "unknown": "Not tested yet"
     },
     "bandHint": {
       "mastered": "70% or more",
       "learning": "40-69%",
       "weak": "below 40%",
-      "unknown": "no answers yet"
+      "unknown": "? = no answers yet"
     },
     "method": {
       "llm": "the AI model",
@@ -1551,7 +1581,9 @@
       "builtBy": "Built by {method}: {count} concepts, {edges} links",
       "helpTitle": "How to read the map",
       "helpSelect": "Select a concept to see its definition, where it comes from in your material, your progress and what it builds on.",
-      "helpMastery": "The percentage is the estimated chance that you have mastered the concept. Mistakes on a concept also lower the estimate for the concepts it builds on."
+      "helpMastery": "The percentage is the estimated chance that you have mastered the concept. Mistakes on a concept also lower the estimate for the concepts it builds on.",
+      "nodeLabelUntested": "Not tested yet: {name}",
+      "looseCaption": "Not linked to other concepts yet"
     },
     "list": {
       "caption": "Concepts with their mastery and prerequisites",
@@ -1578,7 +1610,8 @@
       "needs": "Builds on",
       "neededFor": "Needed for",
       "items": "{questions} questions · {cards} flashcards about this concept",
-      "practise": "Practise this"
+      "practise": "Practise this",
+      "untested": "Answer a quiz question or a flashcard about it to see where you stand."
     },
     "rootCause": {
       "eyebrow": "Why you are getting this wrong",
@@ -1606,7 +1639,9 @@
       "announce": {
         "one": "Mastery updated for {count} concept.",
         "other": "Mastery updated for {count} concepts."
-      }
+      },
+      "untested": "Untested",
+      "newTag": "new"
     },
     "focus": {
       "eyebrow": "Focus next",
@@ -1622,7 +1657,8 @@
         "one": "{count} flashcard about it is due.",
         "other": "{count} flashcards about it are due."
       },
-      "reasonStart": "A good place to start: other concepts build on it."
+      "reasonStart": "A good place to start: other concepts build on it.",
+      "ringUntested": "{name}: not tested yet"
     },
     "repair": {
       "eyebrow": "Repair session",
@@ -2711,27 +2747,54 @@
     },
     "proof": {
       "title": "Measured, not promised",
-      "lead": "Each feature is tested against labelled answers. The numbers below come from the project's evaluation report.",
+      "lead": "We tested each idea on questions with known right answers before showing it to you.",
       "check": {
-        "value": "0.96",
-        "label": "F1 for catching tutor sentences that your material does not back (182 labelled sentences)"
+        "value": "98.5%",
+        "label": "of the tutor's sentences that your material does not back up were flagged.",
+        "caveat": "182 test sentences, with the online check on; the offline check catches fewer."
       },
       "forecast": {
         "value": "0.73",
-        "label": "NDCG@5 for predicting the newest paper's topics from older papers (counting past questions: 0.66)"
+        "label": "out of 1: how well the forecast ranked the topics of a BIO 101 paper it had not seen. Just counting past questions scored 0.66.",
+        "caveat": "4 papers written for the project; on a second, made-up course the result was mixed."
       },
       "bangla": {
-        "value": "0.51 → 0.86",
-        "label": "How well Bangla and Banglish questions find the right English slide (MRR, 52 questions)"
+        "value": "40% → 75%",
+        "label": "of Bangla and Banglish questions found the right part of the English slides first.",
+        "caveat": "52 test questions: without translating, then with the online translation."
       },
-      "note": "Measured on small test sets written for this project. A pilot study with students comes next."
+      "note": "Measured on small test sets written for this project. A pilot study with students comes next.",
+      "how": "How we measured"
     },
     "classes": {
       "title": "One upload for the whole class",
       "body": "Share a course with a code. Classmates study the same slides and past papers, while everyone's quizzes, chats and progress stay private."
     },
     "privacy": "Privacy",
-    "terms": "Terms"
+    "terms": "Terms",
+    "previews": {
+      "map": "Your mistakes traced back to the weak idea underneath them, with a 5-minute repair.",
+      "check": "Every sentence of an answer is checked against your material and marked.",
+      "viva": "An examiner asks, follows up on gaps and marks you on a rubric. Answer by voice or typing.",
+      "vivaTitle": "Rehearse the viva",
+      "nodes": {
+        "chlorophyll": "Chlorophyll",
+        "light": "Light reactions",
+        "calvin": "Calvin cycle",
+        "glucose": "Glucose"
+      },
+      "fixFirst": "Fix first",
+      "tutorQ": "Where does the Calvin cycle happen?",
+      "tutor": {
+        "s1": "It runs in the stroma of the chloroplast.",
+        "s2": "It uses ATP and NADPH from the light reactions.",
+        "s3": "It only happens at night."
+      },
+      "examiner": "Examiner",
+      "you": "You",
+      "vivaQ": "Why does the Calvin cycle need the light reactions?",
+      "vivaA": "It uses the ATP and NADPH they make to fix carbon dioxide."
+    }
   },
   "leaderboard": {
     "nav": "Leaderboard",
@@ -2785,9 +2848,9 @@
     "hiddenRank": "Only you see this rank: you are hidden from leaderboards.",
     "hiddenNote": "Others don't see you on leaderboards. Change it in {settings}.",
     "notRanked": {
-      "week": "No points this week yet. Take a quiz to get on the board.",
-      "month": "No points this month yet. Take a quiz to get on the board.",
-      "all": "No points yet. Take a quiz to get on the board."
+      "week": "No points this week yet. Earn some with {quiz}.",
+      "month": "No points this month yet. Earn some with {quiz}.",
+      "all": "No points yet. Earn some with {quiz}."
     },
     "howTitle": "How points work",
     "howQuiz": "{points} points per correct answer on your first attempt of each quiz. Retakes add nothing.",
@@ -2815,7 +2878,13 @@
     },
     "dashNoRank": "Not on this week's leaderboard yet",
     "dashNoRankHint": "A quiz or a few cards will put you on it.",
-    "aStudent": "A student"
+    "aStudent": "A student",
+    "notRankedYet": "Not ranked yet",
+    "aQuiz": "a quiz",
+    "sparse": {
+      "one": "Only {count} student on this board so far. Every correct answer moves you up.",
+      "other": "Only {count} students on this board so far. Every correct answer moves you up."
+    }
   },
   "freshQuiz": {
     "newQuestions": "New questions",
@@ -2867,5 +2936,35 @@
     "placeholder": "Ask about this page…",
     "couldNotStart": "Couldn't start the tutor for this document.",
     "openReader": "Open in the reader"
+  },
+  "measured": {
+    "eyebrow": "Evaluation",
+    "title": "How we measured",
+    "intro": "The start page puts these results in plain words. Here are the measurements behind them, with the size of each test set. Every number comes from the project's evaluation report.",
+    "check": {
+      "title": "Self-checking tutor: catching sentences your material does not back",
+      "result": "F1 0.964 with the online model as the judge (precision 0.943, recall 0.985); F1 0.707 with the offline judge. Strict mode raised faithfulness from 57.2% to 95.0% (81.2% offline).",
+      "data": "48 answers with 182 labelled sentences."
+    },
+    "bangla": {
+      "title": "Bangla and Banglish questions over English material",
+      "result": "Right passage first (hit@1): 40.4% without translation, 75.0% with the online translation. MRR 0.513 without translation, 0.769 with the offline translation, 0.861 with the online translation (Bangla script 0.179 → 0.691 → 0.872); asking in English: 0.907.",
+      "data": "52 questions (26 in Bangla script, 26 in Banglish)."
+    },
+    "forecast": {
+      "title": "Exam forecast: predicting the newest paper from the older ones",
+      "result": "BIO 101: NDCG@5 0.733 (counting past questions only: 0.658, random: 0.387), better than every baseline at k = 5 and 10. On the synthetic CSE 4207 course the result was mixed: better at k = 3, worse than counting past questions at k = 5. Papers were split into questions exactly (9 of 9).",
+      "data": "4 + 5 past papers written for the project."
+    },
+    "caveatsTitle": "What these numbers do not show",
+    "caveats": {
+      "authors": "The test sets were written by the project team, before the measured runs.",
+      "small": "The material is small and about one subject (the tutor and Bangla tests use 4 documents, 34 chunks). None of it is a classroom sample.",
+      "model": "Results with the online model depend on the model that answered; a different model can give different numbers.",
+      "pilot": "No study with real students has measured learning yet; a pilot study comes next."
+    },
+    "source": "Source: docs/evaluation/README.md in the project's code, with the commands that reproduce every number.",
+    "backLanding": "Back to the start page",
+    "backApp": "Back to StudyMate"
   }
 }

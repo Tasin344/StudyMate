@@ -113,11 +113,13 @@ function Podium({ entries }) {
     );
 }
 
-function Row({ entry, pinned = false }) {
+function Row({ entry, pinned = false, medal = false }) {
     const ranked = entry.rank != null;
+    // Without a podium (a small board) the top three still get their medal colour on the number.
+    const tone = medal && ranked && MEDALS[entry.rank] ? `lb-${MEDALS[entry.rank]} lb-medal-num` : 'text-ink-muted';
     return (
         <div className={`lb-row ${entry.is_me ? 'lb-me' : ''} ${pinned ? 'lb-pinned-row' : ''}`}>
-            <span className="w-9 shrink-0 text-center font-mono text-sm tabular-nums text-ink-muted">
+            <span className={`w-9 shrink-0 text-center font-mono text-sm tabular-nums ${tone}`}>
                 {ranked ? fmtNum(entry.rank) : '–'}
             </span>
             <span className="lb-mini-avatar" aria-hidden="true">{initial(entry.name)}</span>
@@ -135,32 +137,46 @@ function Row({ entry, pinned = false }) {
     );
 }
 
+/** A podium needs three people; a smaller board is a plain list (it should look intentional, not half-built). */
+const PODIUM_MIN = 3;
+
 function Board({ data, title }) {
     const [all, setAll] = useState(false);
     const entries = data.entries;
-    const rest = entries.slice(3);
+    const podium = entries.length >= PODIUM_MIN;
+    const rest = podium ? entries.slice(3) : entries;
     const shown = all ? rest : rest.slice(0, LIST_FIRST);
     const me = data.me;
-    const visible = entries.slice(0, 3).concat(shown).some(e => e.is_me);
-    const pinMe = me && !visible;
+    const visible = (podium ? entries.slice(0, 3) : []).concat(shown).some(e => e.is_me);
+    // The viewer's own row is added below the list only when the list does not show it (outside
+    // the top 50, below "Show all", unranked or hidden).  It floats at the window's bottom only on a
+    // long list, and only inside the list's own box - never over the podium or the panel's header.
+    const addMe = me && !visible;
+    const floatMe = addMe && shown.length >= LIST_FIRST;
     return (
         <section className={`${PANEL} lb-board xl:col-span-2 xl:row-span-2`} aria-labelledby="lb-board-h" data-testid="leaderboard-board">
             <PanelHeader id="lb-board-h" icon="bi-trophy" title={title}
                          count={t('leaderboard.nRanked', { count: data.participants })} />
-            <Podium entries={entries} />
-            {/* The list area is the pinned row's containing block: it floats over the list only, never the podium. */}
-            <div>
+            {podium && <Podium entries={entries} />}
+            {/* The list area is the floating row's containing block: it can cover list rows only, never the podium. */}
+            <div className={podium ? 'mt-6' : 'mt-1'} data-testid="leaderboard-list-area">
                 {rest.length > 0 && (
-                    <ol className="mt-6 space-y-1.5" aria-label={t('leaderboard.rankings')} data-testid="leaderboard-list">
-                        {shown.map((e, i) => <li key={`${e.rank}-${e.name}-${i}`} className="item-in"><Row entry={e} /></li>)}
+                    <ol className="space-y-1.5" aria-label={t('leaderboard.rankings')} data-testid="leaderboard-list">
+                        {shown.map((e, i) => <li key={`${e.rank}-${e.name}-${i}`} className="item-in"><Row entry={e} medal={!podium} /></li>)}
                     </ol>
                 )}
-                {pinMe && me.rank != null && me.rank > 4 + shown.length && <p className="lb-gap mt-3" aria-hidden="true">···</p>}
-                {pinMe && (
-                    // Not on screen (outside the top 50, below "Show all", or hidden): pinned to the window's bottom.
-                    <div className="lb-pinned mt-2" data-testid="leaderboard-me-pinned">
-                        <Row entry={me} pinned />
+                {addMe && me.rank != null && me.rank > (podium ? 4 : 1) + shown.length && <p className="lb-gap mt-3" aria-hidden="true">···</p>}
+                {addMe && (
+                    <div className={`${floatMe ? 'lb-pinned' : ''} mt-2`} data-testid="leaderboard-me-pinned" data-floating={floatMe ? 'true' : 'false'}>
+                        <Row entry={me} pinned={floatMe} />
                     </div>
+                )}
+                {!podium && (
+                    <p className="mt-5 text-sm text-ink-muted flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="leaderboard-sparse">
+                        <i className="bi bi-people text-violet" aria-hidden="true" />
+                        <span>{t('leaderboard.sparse', { count: entries.length })}</span>
+                        <a href="#/quizzes" className="text-accent font-medium hover:underline">{t('leaderboard.takeQuiz')}</a>
+                    </p>
                 )}
             </div>
             {rest.length > LIST_FIRST && (
@@ -187,16 +203,20 @@ function YourRank({ data, period }) {
         <section className={`${PANEL} lb-mine order-first xl:order-none`} aria-labelledby="lb-mine-h" data-testid="leaderboard-me">
             <PanelHeader id="lb-mine-h" icon="bi-person-badge" title={t('leaderboard.yourRank')} />
             <div className="flex items-end justify-between gap-4">
-                <p className="font-display text-6xl font-semibold leading-none tracking-tight text-accent tabular-nums" data-testid="leaderboard-my-rank">
-                    {me.rank != null ? <>#{fmtNum(me.rank)}</> : '–'}
-                </p>
-                <div className="text-right pb-1">
+                {me.rank != null ? (
+                    <p className="font-display text-6xl font-semibold leading-none tracking-tight text-accent tabular-nums" data-testid="leaderboard-my-rank">
+                        #{fmtNum(me.rank)}
+                    </p>
+                ) : (
+                    <p className="font-display text-2xl sm:text-3xl font-semibold leading-tight" data-testid="leaderboard-my-rank">{t('leaderboard.notRankedYet')}</p>
+                )}
+                <div className="text-right pb-1 shrink-0">
                     <p className="font-display text-2xl font-semibold leading-none"><CountUp value={me.points} /></p>
                     <p className="text-xs text-ink-muted mt-1">{t('leaderboard.pointsWord', { count: me.points })}</p>
                 </div>
             </div>
             <p className="text-sm text-ink-muted mt-3">
-                {me.rank == null ? t(`leaderboard.notRanked.${period}`)
+                {me.rank == null ? t(`leaderboard.notRanked.${period}`, { quiz: <a href="#/quizzes" className="text-accent font-medium hover:underline" data-testid="leaderboard-earn">{t('leaderboard.aQuiz')}</a> })
                     : me.hidden ? t('leaderboard.hiddenRank')
                         : t('leaderboard.ofCount', { count: data.participants })}
             </p>

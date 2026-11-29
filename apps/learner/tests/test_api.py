@@ -7,7 +7,7 @@ from unittest import mock
 from django.core.cache import cache
 from rest_framework.test import APIClient
 
-from apps.learner.models import Concept, ConceptMap
+from apps.learner.models import Concept, ConceptMap, ConceptMastery
 from apps.learner.throttles import LearnerRebuildThrottle
 
 from .factories import make_course, make_deck, make_document, make_user
@@ -78,6 +78,30 @@ class DiagnosisApiTests(LearnerFixture):
         stranger = APIClient()
         stranger.force_authenticate(make_user("stranger2"))
         self.assertEqual(stranger.get(f"/api/learner/concepts/{calvin.pk}/").status_code, 404)
+
+    def test_concept_references_say_whether_there_is_any_evidence(self):
+        """The SPA shows "not tested yet" (never the prior's 20%) for a concept without answers."""
+        fresh = self.client.get("/api/learner/diagnosis/", {"course": str(self.course.pk)}).data["next_step"]
+        self.assertIsNotNone(fresh)
+        self.assertEqual((fresh["band"], fresh["evidence"]), ("unknown", 0))
+        self.submit([WRONG, 0, 0, 0, 0])
+        calvin = self.concept("calvin cycle")
+        data = self.client.get(f"/api/learner/concepts/{calvin.pk}/").data
+        self.assertGreater(data["evidence"], 0)
+        self.assertNotEqual(data["band"], "unknown")
+        refs = data["prerequisites"] + data["dependents"]
+        self.assertTrue(refs)
+        rows = {m.concept_id: m for m in ConceptMastery.objects.filter(user=self.user, course=self.course)}
+        for ref in refs:
+            row = rows.get(ref["id"])
+            if row is None or not (row.evidence_count or row.inferred_weight):
+                self.assertEqual((ref["band"], ref["evidence"]), ("unknown", 0), ref["name"])
+            else:
+                self.assertNotEqual(ref["band"], "unknown", ref["name"])
+                self.assertEqual(ref["evidence"], row.evidence_count, ref["name"])
+        step = self.client.get("/api/learner/diagnosis/", {"course": str(self.course.pk)}).data["next_step"]
+        self.assertIn(step["band"], {"weak", "learning", "mastered", "unknown"})
+        self.assertIn("evidence", step)
 
 
 class RepairApiTests(LearnerFixture):

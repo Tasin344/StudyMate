@@ -49,7 +49,7 @@ test.describe('learner model on the concept map', () => {
         await expect(calvin).toContainText('Learning');
         if (!isMobile(testInfo)) await expect(calvin).toContainText(ROOT); // "Builds on" (hidden on phones)
         await expect(table.getByRole('row', { name: /^Chlorophyll/ })).toContainText('Mastered');
-        await expect(table.getByRole('row', { name: /^Limiting factor/ })).toContainText('Not yet seen');
+        await expect(table.getByRole('row', { name: /^Limiting factor/ })).toContainText('Not tested yet');
     });
 
     test('the dashboard says what to fix next', async ({ page }) => {
@@ -61,7 +61,8 @@ test.describe('learner model on the concept map', () => {
 });
 
 test.describe('learner model: the live demo quiz', () => {
-    test.use({ storageState: STATE.showcaseQuiz });
+    // Desktop and phone each take the demo quiz on their own seeded account (it moves mastery once).
+    test.use({ storageState: async ({ isMobile: phone }, use) => use(phone ? STATE.showcaseQuizMobile : STATE.showcaseQuiz) });
 
     test('failing the Calvin-cycle questions moves the map, blames the light reactions and opens a repair session', async ({ page }) => {
         await page.goto('/#/');
@@ -153,6 +154,8 @@ test.describe('self-checking tutor', () => {
 
     test('strict mode is a setting of the chat, and a question outside the material is reported as such', async ({ page }, testInfo) => {
         const { conversation, session } = await openNewChat(page, testInfo);
+        // Strict mode lives in the composer's "Answer settings" popover.
+        await conversation.getByTestId('answer-settings').click();
         const strict = conversation.getByRole('switch', { name: 'Strict mode' });
         await expect(strict).toHaveAttribute('aria-checked', 'false');
         const saved = page.waitForResponse(r => r.url().endsWith(`/api/chats/${session.id}/`) && r.request().method() === 'PATCH');
@@ -162,7 +165,10 @@ test.describe('self-checking tutor', () => {
 
         await page.reload();
         const reopened = await selectChat(page, session.title);
+        await expect(reopened.getByTestId('answer-settings')).toContainText('Strict');
+        await reopened.getByTestId('answer-settings').click();
         await expect(reopened.getByRole('switch', { name: 'Strict mode' })).toHaveAttribute('aria-checked', 'true');
+        await page.keyboard.press('Escape');
 
         await ask(reopened, 'Who discovered penicillin?');
         await expect(reopened.getByText(/not found in your uploaded material/i).last()).toBeVisible({ timeout: 30_000 });

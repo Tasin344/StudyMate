@@ -126,6 +126,8 @@ test.describe('viva entry points', () => {
     test('the dashboard and the course page open the viva setup', async ({ page }) => {
         await page.goto('/#/');
         const { course } = await showcase(page);
+        // The dashboard header keeps one primary action; the viva is in its options menu.
+        await page.getByTestId('dashboard-more').click();
         await page.getByTestId('dashboard-viva').click();
         await expect(page).toHaveURL(/#\/viva$/);
         await expect(page.getByRole('heading', { level: 1, name: 'Viva simulator' })).toBeVisible();

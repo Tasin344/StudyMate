@@ -120,7 +120,7 @@ function LevelMeter({ level }) {
 
 export function VoiceInput({
     value, onChange, disabled = false, language = 'auto', maxSeconds, onTranscript, onStateChange,
-    variant = 'icon',
+    variant = 'icon', className = '',
 }) {
     const [state, setStateValue] = useState('idle');
     const [elapsed, setElapsed] = useState(0);
@@ -404,7 +404,7 @@ export function VoiceInput({
         <>
             {recording && (
                 <span role="timer" aria-label={t('voice.timer', { elapsed: clock(elapsed), max: clock(limit) })}
-                      className="shrink-0 relative inline-flex items-center gap-2 px-2.5 rounded-xl border border-rose/40 bg-rose/10 text-rose text-sm tabular-nums overflow-hidden"
+                      className={'shrink-0 relative inline-flex items-center gap-2 px-2.5 rounded-xl border border-rose/40 bg-rose/10 text-rose text-sm tabular-nums overflow-hidden' + (className ? ' self-stretch' : '')}
                       data-testid="voice-timer">
                     <span aria-hidden="true">{remaining <= 10 ? t('voice.left', { time: clock(remaining) }) : clock(elapsed)}</span>
                     <LevelMeter level={level} />
@@ -414,7 +414,7 @@ export function VoiceInput({
             )}
             <button type="button" onClick={onClick} disabled={busy || (disabled && !active)} aria-pressed={active}
                     aria-label={labelled ? undefined : t('voice.button')} aria-busy={busy || undefined} title={title}
-                    className={(active ? ACTIVE : state === 'error' ? ERROR : IDLE) + (labelled ? ' px-3.5 py-2 text-sm' : ' w-12')}
+                    className={(active ? ACTIVE : state === 'error' ? ERROR : IDLE) + (labelled ? ' px-3.5 py-2 text-sm' : className ? '' : ' w-12') + (className ? ' ' + className : '')}
                     data-testid="voice-input" data-state={state}>
                 {busy ? <span className="spinner" aria-hidden="true" /> : <i className={icon} aria-hidden="true" />}
                 {labelled && <span>{t('voice.label')}</span>}

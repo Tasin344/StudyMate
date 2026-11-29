@@ -9,6 +9,10 @@
 .cm-ring { fill: none; stroke-linecap: round; transition: stroke-dasharray 0.9s cubic-bezier(0.2, 0.8, 0.2, 1), stroke 0.6s ease; }
 .cm-pct { font-weight: 600; fill: currentColor; pointer-events: none; }
 .cm-name { fill: currentColor; cursor: pointer; }
+/* A halo in the panel's colour keeps an arrow that passes behind a name from cutting through it. */
+.cm-svg:not(.cm-compact) .cm-name { paint-order: stroke; stroke: rgba(14, 14, 17, 0.92); stroke-width: 4px; stroke-linejoin: round; }
+.light .cm-svg:not(.cm-compact) .cm-name { stroke: rgba(255, 255, 255, 0.92); }
+html.projector .cm-svg:not(.cm-compact) .cm-name { stroke: #ffffff; }
 .cm-halo { fill: none; stroke: transparent; stroke-width: 3; }
 [role="button"]:focus-visible .cm-halo, .cm-selected .cm-halo { stroke: #f97316; }
 [role="button"]:focus { outline: none; }
@@ -21,6 +25,12 @@
 .cm-weak .cm-ring { stroke: #f43f5e; }
 .cm-unknown .cm-disc { fill: rgba(255, 255, 255, 0.05); stroke: rgba(255, 255, 255, 0.3); stroke-dasharray: 3 3; }
 .cm-unknown .cm-ring { stroke: rgba(255, 255, 255, 0.35); }
+.cm-unknown .cm-track { stroke: rgba(255, 255, 255, 0.12); stroke-dasharray: 2 4; }
+.cm-untested { fill: #a1a1aa; font-weight: 600; }
+
+/* The concepts nothing links to yet: a hairline and a caption above their row. */
+.cm-loose-rule { stroke: rgba(255, 255, 255, 0.1); stroke-dasharray: 2 4; }
+.cm-loose-caption { fill: #a1a1aa; letter-spacing: 0.02em; }
 
 .cm-edge { stroke: rgba(255, 255, 255, 0.25); fill: none; transition: stroke 0.3s ease, opacity 0.3s ease; }
 .cm-edge-hi { stroke: #f97316; }
@@ -31,6 +41,10 @@
 .light .cm-track { stroke: rgba(0, 0, 0, 0.08); }
 .light .cm-unknown .cm-disc { fill: rgba(0, 0, 0, 0.03); stroke: rgba(0, 0, 0, 0.3); }
 .light .cm-unknown .cm-ring { stroke: rgba(0, 0, 0, 0.35); }
+.light .cm-unknown .cm-track { stroke: rgba(0, 0, 0, 0.14); }
+.light .cm-untested, .light .cm-loose-caption { fill: #52525b; }
+.light .cm-loose-rule { stroke: rgba(0, 0, 0, 0.12); }
+html.projector .cm-untested, html.projector .cm-loose-caption { fill: #3f3f46; }
 .light .cm-edge { stroke: rgba(0, 0, 0, 0.25); }
 .light .cm-arrow { fill: rgba(0, 0, 0, 0.45); }
 

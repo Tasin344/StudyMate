@@ -65,7 +65,7 @@ test('a personal task gets a due date, moves to Done with the keyboard and stays
 test('every planner panel has the same surface, padding and header; the board and the lists start level', async ({ page }, testInfo) => {
     await page.goto('/#/planner');
     await expect(page.getByRole('heading', { level: 1, name: 'Your plan' })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 2, name: /^Calendar sync/ })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: /^Sync with your calendar/ })).toBeVisible();
     await expect(page.getByRole('heading', { level: 2, name: /^Today's study/ })).toBeVisible();
     const panels = await page.locator('main .board-col, main section.glass').evaluateAll(nodes => nodes.map(n => {
         const cs = getComputedStyle(n);
@@ -74,20 +74,22 @@ test('every planner panel has the same surface, padding and header; the board an
         return { name: h2 ? h2.textContent : '', padding: cs.padding, radius: cs.borderRadius, background: cs.backgroundColor,
                  font: hs ? `${hs.fontFamily.split(',')[0]} ${hs.fontSize} ${hs.fontWeight}` : '' };
     }));
-    // Board columns (3), Deadlines, Today's study, Notes, Focus timer, Calendar sync.
-    expect(panels.length).toBe(8);
+    // Board columns (3) - or, with nothing on the board, one empty state instead - then Deadlines,
+    // Today's study, Notes, Focus timer, Calendar sync.
+    const empty = await page.getByTestId('planner-empty').count();
+    expect(panels.length).toBe(empty ? 5 : 8);
     for (const key of ['padding', 'radius', 'background']) {
         expect(new Set(panels.map(p => p[key])).size, `${key}: ${JSON.stringify(panels.map(p => [p.name, p[key]]))}`).toBe(1);
     }
     // Column headings are visually hidden on phones (the tabs name them); the others match everywhere.
-    const fonts = panels.filter((p, i) => !isMobile(testInfo) || i >= 3).map(p => p.font);
+    const fonts = panels.filter((p, i) => !isMobile(testInfo) || empty || i >= 3).map(p => p.font);
     expect(new Set(fonts).size, JSON.stringify(fonts)).toBe(1);
     if (!isMobile(testInfo)) {
         const top = async (locator) => (await locator.boundingBox()).y;
-        const board = await top(page.locator('main .board-col').first());
+        const board = await top(page.locator('main .board-col, main [data-testid="planner-empty"]').first());
         const deadlines = await top(page.locator('section[aria-labelledby="deadlines-h"]'));
         expect(Math.abs(board - deadlines)).toBeLessThanOrEqual(1);
-    } else {
+    } else if (!empty) {
         // One column at a time, chosen with tabs that carry the counts.
         const tabs = page.getByRole('tablist', { name: 'Task board' }).getByRole('tab');
         await expect(tabs).toHaveCount(3);
@@ -130,15 +132,24 @@ test.describe('exam prep and calendar sync', () => {
         await expect(page.getByRole('region', { name: 'Schedule' }).getByRole('checkbox').first()).toBeChecked();
     });
 
-    test('the calendar sync card links to an iCalendar feed', async ({ page }) => {
+    test('the calendar sync card opens the steps and links to an iCalendar feed (the link is never shown raw)', async ({ page }) => {
         await page.goto('/#/planner');
-        const card = page.getByRole('region', { name: 'Calendar sync' });
-        const url = card.getByLabel('Calendar subscription link');
-        await expect(url).toHaveValue(/^https?:\/\/.+/);
-        const res = await page.request.get(await url.inputValue());
+        const card = page.getByRole('region', { name: 'Sync with your calendar' });
+        await expect(card.getByRole('button', { name: 'Connect a calendar' })).toBeVisible();
+        const { url } = await api(page, 'GET', 'calendar/feed/');
+        expect(url).toMatch(/^https?:\/\/.+/);
+        await expect(page.locator('main')).not.toContainText(url);
+        const res = await page.request.get(url);
         expect(res.status()).toBe(200);
         expect(res.headers()['content-type']).toContain('text/calendar');
         expect(await res.text()).toContain('BEGIN:VCALENDAR');
-        await expect(card.getByRole('link', { name: 'Open in calendar app' })).toHaveAttribute('href', /^webcal:\/\//);
+        await card.getByRole('button', { name: 'Connect a calendar' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Sync with your calendar' });
+        await expect(dialog.getByRole('link', { name: 'Open in calendar app' })).toHaveAttribute('href', /^webcal:\/\//);
+        await expect(dialog.getByRole('button', { name: 'Copy calendar link' })).toBeVisible();
+        await expect(dialog.getByRole('list')).toContainText(/Google|calendar/i);
+        await expect(dialog).not.toContainText(url);
+        await dialog.getByRole('button', { name: 'Close' }).click();
+        await expect(dialog).toHaveCount(0);
     });
 });

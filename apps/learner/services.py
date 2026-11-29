@@ -125,6 +125,12 @@ class Change:
     answered: int = 0
     correct: float = 0.0
     inferred_weight: float = 0.0
+    #: No answer and no inference before this batch: ``before`` is only the prior.
+    untested: bool = False
+
+
+def _untested(row) -> bool:
+    return row is None or (not row.evidence_count and not row.inferred_weight)
 
 
 def _item(evidence: Evidence) -> bkt.Item:
@@ -159,7 +165,8 @@ def record(user, course, evidence: list[Evidence], *, graph: Graph | None = None
         events = []
         results = tracer.observe_batch([_item(e) for e in evidence])
         for item, result in zip(evidence, results):
-            change = changes.setdefault(item.concept_id, Change(before=result.before, order=len(changes)))
+            change = changes.setdefault(item.concept_id, Change(before=result.before, order=len(changes),
+                                                                untested=_untested(rows.get(item.concept_id))))
             if item.is_direct:
                 change.answered += 1
                 change.correct += item.score
@@ -170,7 +177,8 @@ def record(user, course, evidence: list[Evidence], *, graph: Graph | None = None
             ))
         for result in results:
             for prerequisite, (old, _new, weight) in result.inferred.items():
-                inferred = changes.setdefault(prerequisite, Change(before=old, order=len(changes)))
+                inferred = changes.setdefault(prerequisite, Change(before=old, order=len(changes),
+                                                                   untested=_untested(rows.get(prerequisite))))
                 inferred.inferred_weight += weight
         MasteryEvent.objects.bulk_create(events)
         new_rows, updated = [], []
@@ -258,6 +266,7 @@ def quiz_feedback(attempt) -> dict:
                 "answered": change.answered,
                 "correct": round(change.correct, 2),
                 "inferred": not change.answered,
+                "untested_before": change.untested,
             }
             for concept_id, change in sorted(changes.items(), key=lambda kv: (not kv[1].answered, kv[1].order))
         ]
@@ -365,18 +374,31 @@ def due_cards(user, course) -> dict:
     return {row["concept_id"]: row["n"] for row in rows}
 
 
-def _concept_ref(concept: Concept, probabilities: dict) -> dict:
-    return {
+def _concept_ref(concept: Concept, probabilities: dict, known: dict | None = None) -> dict:
+    """A concept as other payloads mention it.  With ``known`` (see ``_known``) it also says how
+    much evidence there is and its band, so an untested concept is never shown as the prior's 20%."""
+    ref = {
         "id": concept.pk,
         "name": concept.name,
         "mastery": round(probabilities.get(concept.pk, 0.0), 4),
         "source_document": str(concept.source_document_id) if concept.source_document_id else None,
         "source_page": concept.source_page,
     }
+    if known is not None:
+        evidence, inferred = known.get(concept.pk, (0, 0.0))
+        ref["evidence"] = evidence
+        ref["band"] = band(probabilities.get(concept.pk, 0.0), evidence, inferred)
+    return ref
 
 
 def _evidence_counts(user, course) -> dict:
     return dict(ConceptMastery.objects.filter(user=user, course=course).values_list("concept_id", "evidence_count"))
+
+
+def _known(user, course) -> dict:
+    """``{concept id: (answers, inferred weight)}`` for the concepts the student has a mastery row for."""
+    rows = ConceptMastery.objects.filter(user=user, course=course).values_list("concept_id", "evidence_count", "inferred_weight")
+    return {cid: (n, w) for cid, n, w in rows}
 
 
 def _cause_payload(cause: bkt.RootCause, graph: Graph, probabilities: dict, counts: dict, evidence: dict) -> dict:
@@ -416,7 +438,7 @@ def diagnose(user, course, *, limit: int = 3) -> dict:
     if step is not None:
         concept = graph.concepts[step.concept]
         next_step = {
-            **_concept_ref(concept, probabilities),
+            **_concept_ref(concept, probabilities, _known(user, course)),
             "reason": step.reason,
             "gain": step.gain,
             "due_cards": due.get(step.concept, 0),
@@ -785,6 +807,7 @@ def concept_detail(user, concept: Concept) -> dict:
                  .select_related("flashcard__deck").order_by("flashcard__next_review_at")[:50])
     now = timezone.now()
     probability = row.probability if row else params_for(concept.course).p_init
+    known = _known(user, concept.course)
     sources = []
     if concept.source_document_id:
         sources.append({"document": str(concept.source_document_id),
@@ -802,11 +825,11 @@ def concept_detail(user, concept: Concept) -> dict:
         "last_observed_at": row.last_observed_at if row else None,
         "sources": sources,
         "prerequisites": [
-            {**_concept_ref(graph.concepts[p], probabilities), "weight": w}
+            {**_concept_ref(graph.concepts[p], probabilities, known), "weight": w}
             for p, w in sorted(graph.prerequisites.get(concept.pk, ()), key=lambda x: -x[1])
         ],
         "dependents": [
-            {**_concept_ref(graph.concepts[d], probabilities), "weight": w}
+            {**_concept_ref(graph.concepts[d], probabilities, known), "weight": w}
             for d, w in sorted(graph.dependents.get(concept.pk, ()), key=lambda x: -x[1])
         ],
         "questions": [

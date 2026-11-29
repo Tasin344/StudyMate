@@ -36,7 +36,7 @@ function ConceptPanel({ conceptId, onSelect, onClose }) {
             {items.map(c => (
                 <li key={c.id}>
                     <button type="button" onClick={() => onSelect(c.id)} className="px-2.5 py-1 rounded-lg text-xs bg-white/5 border border-white/10 hover:border-accent/40 transition">
-                        {c.name} <span className="text-ink-muted">{pctText(c.mastery)}</span>
+                        {c.name} {c.band !== 'unknown' && <span className="text-ink-muted">{pctText(c.mastery)}</span>}
                     </button>
                 </li>
             ))}
@@ -49,9 +49,9 @@ function ConceptPanel({ conceptId, onSelect, onClose }) {
                     <h2 id="concept-panel-h" className="font-display text-2xl font-semibold break-words">{data.name}</h2>
                     <div className="flex flex-wrap items-center gap-2 mt-1.5">
                         <BandBadge band={data.band} />
-                        <span className="text-sm font-semibold">{t('learner.panel.mastery', { mastery: pct(data.mastery) })}</span>
+                        {data.band !== 'unknown' && <span className="text-sm font-semibold">{t('learner.panel.mastery', { mastery: pct(data.mastery) })}</span>}
                     </div>
-                    <p className="text-xs text-ink-muted mt-1">{data.evidence ? t('learner.panel.basedOn', { count: data.evidence }) : t('learner.panel.noEvidence')}</p>
+                    <p className="text-xs text-ink-muted mt-1">{data.evidence ? t('learner.panel.basedOn', { count: data.evidence }) : data.band === 'unknown' ? t('learner.panel.untested') : t('learner.panel.noEvidence')}</p>
                 </div>
                 <button type="button" onClick={onClose} className={ICON_BTN} aria-label={t('learner.panel.close')}><i className="bi bi-x-lg" /></button>
             </div>
@@ -100,9 +100,10 @@ const OVERVIEW_BANDS = [
 function MapOverview({ nodes, edges, onSelect }) {
     const count = (band) => nodes.filter(n => (n.band || 'unknown') === band).length;
     const builtOn = (id) => edges.filter(e => e.source === id).length;
-    // The weakest concepts first; among equals, the ones most other concepts build on.
-    const start = nodes.filter(n => n.band === 'weak' || n.band === 'unknown')
-        .sort((a, b) => (a.mastery ?? 0) - (b.mastery ?? 0) || builtOn(b.id) - builtOn(a.id))
+    // Weak concepts first (weakest first), then the untested ones most other concepts build on.
+    const untested = (n) => (n.band || 'unknown') === 'unknown';
+    const start = nodes.filter(n => n.band === 'weak' || untested(n))
+        .sort((a, b) => untested(a) - untested(b) || (untested(a) ? 0 : (a.mastery ?? 0) - (b.mastery ?? 0)) || builtOn(b.id) - builtOn(a.id) || (a.order || 0) - (b.order || 0))
         .slice(0, 5);
     return (
         <div className="space-y-5 fade-in">
@@ -136,7 +137,9 @@ function MapOverview({ nodes, edges, onSelect }) {
                                         <span className="block font-medium truncate">{n.name}</span>
                                         {builtOn(n.id) > 0 && <span className="block text-[11px] text-ink-muted">{t('learner.overview.builtOn', { count: builtOn(n.id) })}</span>}
                                     </span>
-                                    <span className="shrink-0 font-mono text-xs text-ink-muted">{pctText(n.mastery)}</span>
+                                    {untested(n)
+                                        ? <span className="shrink-0 text-[11px] text-ink-muted" data-testid="start-untested">{t('learner.band.unknown')}</span>
+                                        : <span className="shrink-0 font-mono text-xs text-rose-soft">{pctText(n.mastery)}</span>}
                                 </button>
                             </li>
                         ))}
@@ -177,7 +180,7 @@ function ConceptTable({ nodes, edges, selectedId, onSelect }) {
                             <th scope="row" className="py-2 pr-3 font-normal text-left">
                                 <button type="button" onClick={() => onSelect(n.id)} aria-pressed={n.id === selectedId} className="text-left hover:text-accent font-medium">{n.name}</button>
                             </th>
-                            <td className="py-2 pr-3 whitespace-nowrap"><span className="font-mono text-xs mr-2">{pctText(n.mastery)}</span><BandBadge band={n.band} /></td>
+                            <td className="py-2 pr-3 whitespace-nowrap">{n.band !== 'unknown' && <span className="font-mono text-xs mr-2">{pctText(n.mastery)}</span>}<BandBadge band={n.band} /></td>
                             <td className="py-2 pr-3 text-ink-muted hidden sm:table-cell">{needs(n.id).join(', ') || '—'}</td>
                             <td className="py-2 text-right text-ink-muted whitespace-nowrap">{n.questions} · {n.flashcards}</td>
                         </tr>

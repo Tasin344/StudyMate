@@ -18,11 +18,12 @@ export function getAnswerLanguage() {
 }
 
 /** The answer language as a segmented control (same look as the answer modes). */
-export function AnswerLanguageSelect({ disabled = false }) {
+export function AnswerLanguageSelect({ disabled = false, onChange = null }) {
     const [value, setValue] = useState(getAnswerLanguage);
     const choose = (next) => {
         setValue(next);
         try { window.localStorage.setItem(STORAGE_KEY, next); } catch (err) { /* private mode: the choice lasts for this page */ }
+        if (onChange) onChange(next);
     };
     const options = [{ code: 'auto', label: t('bilingual.answerAuto') }, ...LANGUAGES];
     const onKey = (e) => {

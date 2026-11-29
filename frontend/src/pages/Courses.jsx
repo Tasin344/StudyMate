@@ -13,6 +13,7 @@ import { t, tEnum } from '../lib/i18n';
 import { DiagnosticCard } from '../learner/Diagnostic';
 import { ClassBadge, ClassShareModal, JoinClassModal, MemberBar } from '../courses/ClassMode';
 import { CourseTools } from '../courses/CourseTools';
+import { cleanSnippet } from '../courses/snippet';
 import { FreshQuizPanel, NewQuestionsButton, freshQuizError, makeFreshQuiz, savedQuizSettings } from '../learning/freshQuiz';
 
 // ─── Courses ───────────────────────────────────────────────────────────────────
@@ -95,6 +96,15 @@ export function CourseCreateModal({ onClose, onCreated, course = null, onSaved, 
 export function DocumentRow({ d, showCourse, onRemove, index = 0 }) {
     const icon = { pdf: 'bi-file-earmark-pdf', docx: 'bi-file-earmark-word', pptx: 'bi-file-earmark-slides', txt: 'bi-file-earmark-text', md: 'bi-markdown' }[d.file_type] || 'bi-file-earmark';
     const meta = [showCourse && d.course_code, d.page_count ? t('courses.countPages', { count: d.page_count }) : null, d.file_type_display || String(d.file_type || '').toUpperCase(), fmtDate(d.created_at)].filter(Boolean).join(' · ');
+    // The summary without the course code / title / heading it often starts with (offline summaries
+    // are the document's first words).
+    const snippet = cleanSnippet(d.summary, { title: d.title, code: d.course_code });
+    const canRemove = onRemove && d.is_mine !== false;
+    // Read stays visible; downloading and removing live in the row's options menu.
+    const options = [
+        d.status === 'ready' && { label: t('common.download'), icon: 'bi-download', href: `/api/documents/${d.id}/download/`, download: true, testId: 'document-download' },
+        canRemove && { label: t('common.remove'), icon: 'bi-trash3', danger: true, onSelect: () => onRemove(d), testId: 'document-remove' },
+    ].filter(Boolean);
     // Phones: title and summary get the full width, the actions a row of their own underneath.
     return (
         <div style={{ '--i': index }} className="glass rounded-2xl p-4 grid grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[auto_minmax(0,1fr)_auto] gap-x-4 gap-y-2 items-start group" data-testid="document-row">
@@ -106,16 +116,18 @@ export function DocumentRow({ d, showCourse, onRemove, index = 0 }) {
                 </div>
                 <p className="text-xs text-ink-muted mt-0.5">{meta}</p>
             </div>
-            {(d.summary || (d.status === 'failed' && d.status_message)) && (
+            {(snippet || (d.status === 'failed' && d.status_message)) && (
                 <div className="col-span-2 sm:col-span-1 sm:col-start-2 min-w-0">
-                    {d.summary && <p className="text-sm text-ink-muted line-clamp-3 sm:line-clamp-2">{d.summary}</p>}
+                    {snippet && <p className="text-sm text-ink-muted line-clamp-3 sm:line-clamp-2" data-testid="document-snippet">{snippet}</p>}
                     {d.status === 'failed' && d.status_message && <p className="text-xs text-rose mt-1">{d.status_message}</p>}
                 </div>
             )}
             <div className="col-span-2 sm:col-span-1 sm:col-start-3 sm:row-start-1 flex items-center justify-end gap-1 shrink-0 -mb-1 sm:mb-0">
-                {d.status === 'ready' && <a href={`#/read/${d.id}`} className={btn('subtle', 'sm')}><i className="bi bi-book" />{t('common.read')}</a>}
-                {d.status === 'ready' && <a href={`/api/documents/${d.id}/download/`} aria-label={t('courses.downloadTitle', { title: d.title })} title={t('common.download')} className={ICON_BTN}><i className="bi bi-download" /></a>}
-                {onRemove && d.is_mine !== false && <button onClick={() => onRemove(d)} aria-label={t('courses.removeTitle', { title: d.title })} className={ICON_BTN_DANGER}><i className="bi bi-trash3" /></button>}
+                {d.status === 'ready' && <a href={`#/read/${d.id}`} className={btn('subtle', 'sm')}><i className="bi bi-book" aria-hidden="true" />{t('common.read')}</a>}
+                {options.length > 0 && (
+                    <MenuButton label={t('courses.optionsForTitle', { title: d.title })} title={t('courses.materialOptions')} icon="bi-three-dots-vertical"
+                                iconOnly items={options} testId="document-options" triggerClassName={ICON_BTN + ' !w-9 !h-9'} />
+                )}
             </div>
         </div>
     );
@@ -437,10 +449,10 @@ export function CourseDetailPage({ courseId }) {
                                 </div>
                             </>
                         ))}
-                        {tab === 'tutor' && <CourseTutor courseId={courseId} courseCode={course.code} className="h-[70vh] min-h-[420px]" />}
+                        {tab === 'tutor' && <CourseTutor courseId={courseId} courseCode={course.code} fillClassName="h-[70vh] min-h-[420px]" />}
                     </div>
                 </div>
-                {isWide && <CourseTutor courseId={courseId} courseCode={course.code} className="sticky top-24 h-[calc(100vh-8rem)] min-h-[480px]" />}
+                {isWide && <CourseTutor courseId={courseId} courseCode={course.code} className="sticky top-24" fillClassName="h-[calc(100vh-8rem)] min-h-[480px]" />}
             </div>
 
             {modal === 'upload' && <DocumentUploadModal courses={[course]} onClose={() => setModal(null)} onUploaded={handleAdded} />}
@@ -458,9 +470,13 @@ export function CourseDetailPage({ courseId }) {
 export function CoursesPage() {
     const [courses, setCourses] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [showCreate, setShowCreate] = useState(false);
+    // #/courses?new=1 (the dashboard's "New course" / "Add a course") opens the new-course dialog.
+    const [showCreate, setShowCreate] = useState(() => /[?&]new=1\b/.test(window.location.hash));
     const [showJoin, setShowJoin] = useState(false);
 
+    useEffect(() => {
+        if (/[?&]new=1\b/.test(window.location.hash)) window.history.replaceState(null, '', '#/courses');
+    }, []);
     useEffect(() => {
         let alive = true;
         getAll('/courses/').then(d => { if (alive) { setCourses(d); setLoading(false); } }).catch(() => { if (alive) setLoading(false); });

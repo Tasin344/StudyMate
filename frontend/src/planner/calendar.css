@@ -1,0 +1,5 @@
+/* The calendar dialog's accent text: in light mode the dialog's glass sits over the dimmed
+   backdrop (a grey surface), where the usual #c2410c falls under 4.5:1 - one shade darker. */
+.cal-accent { color: #fb923c; }
+.light .cal-accent { color: #7c2d12; }
+html.projector .cal-accent { color: #7c2d12; }

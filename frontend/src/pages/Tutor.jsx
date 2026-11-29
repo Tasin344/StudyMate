@@ -1,13 +1,14 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { EmptyState, FALLBACK_PREFIX, FIELD, H1, ICON_BTN, ICON_BTN_DANGER, LABEL, LoadingSkeleton, Modal, btn, fmtDate, ui } from '../components/ui';
+import React, { useState, useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { EmptyState, FALLBACK_PREFIX, FIELD, ICON_BTN, ICON_BTN_DANGER, LABEL, LoadingSkeleton, Modal, PANEL_LINK, btn, fmtDate, ui } from '../components/ui';
 import { API, getAll } from '../lib/api';
 import { useMediaQuery } from '../lib/hooks';
 import { QuotaExceededCard, QuotaHint, questionBlock, useAiQuota } from '../components/AiLimits';
 import { fmtNum, t } from '../lib/i18n';
 import { mathTextOutsideCode } from '../lib/mathText.js';
-import { ModelBadge, StrictToggle, VerificationPanel } from '../tutor/Verification';
+import { ModelBadge, VerificationPanel } from '../tutor/Verification';
+import { AnswerSettings } from '../tutor/AnswerSettings';
 import { GlossaryMarkdown } from '../bilingual/glossary';
-import { AnswerLanguageSelect, HintDepthNote, RetrievalQueryLine, getAnswerLanguage } from '../bilingual/tutor';
+import { HintDepthNote, RetrievalQueryLine, getAnswerLanguage } from '../bilingual/tutor';
 import { VoiceInputButton } from '../bilingual/VoiceInput';
 import { VideoCards, VideoSuggestButton } from '../videos/Videos';
 import { SearchWebButton, WebAnswerBadge, WebSearchLine, WebSources } from '../web/WebAnswer';
@@ -18,6 +19,10 @@ const ANSWER_MODES = [
     { id: 'hint', get label() { return t('tutor.hint'); }, icon: 'bi-lightbulb', get hint() { return t('tutor.hintsAndGuidingQuestionsInstead'); } },
     { id: 'detailed', get label() { return t('tutor.detailed'); }, icon: 'bi-journal-text', get hint() { return t('tutor.thoroughStepByStepAnswers'); } },
 ];
+
+// The composer's mic and send buttons: the question box's one-line height (16px text x 1.5 + 2 x 0.75rem
+// padding + border = 50px), in rem so projector mode's larger text scales all three together.
+const COMPOSER_BTN = 'h-[3.125rem] w-[3.125rem] shrink-0';
 
 // ─── AI tutor (shared by the Tutor page and the course tutor panel) ────────────
 // onEvent receives the other events: {retrieval_query} first for a Bangla/Banglish
@@ -228,8 +233,12 @@ export function ChatMessage({ m, streaming, checking, courseId, question = '', o
 // question, `askRef.current` becomes ask(question) for its quick actions, `onOpenCitation(id, page)`
 // may turn the reader's page instead of following a citation link (return true), and
 // `onBusyChange(busy)` reports whether a question can be sent now.
+// welcomeTitle: the empty thread's heading; onViewChange(view): 'loading' | 'empty' | 'chat' (the course
+// tutor sizes itself to its welcome while the chat is empty).
 export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuestion'), suggestions = [], className = '',
-                             reading = null, askRef = null, onOpenCitation = null, onBusyChange = null }) {
+                             reading = null, askRef = null, onOpenCitation = null, onBusyChange = null,
+                             welcomeTitle = '', onViewChange = null }) {
+    const sugId = useId();
     const [messages, setMessages] = useState([]);
     const [question, setQuestion] = useState('');
     const [asking, setAsking] = useState(false);
@@ -381,6 +390,8 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
     if (askRef) askRef.current = ask;
     const busy = asking || loading || !sessionId || !!limit;
     useEffect(() => { if (onBusyChange) onBusyChange(busy); }, [busy]);
+    const view = loading ? 'loading' : messages.length ? 'chat' : 'empty';
+    useEffect(() => { if (onViewChange) onViewChange(view); }, [view]);
 
     return (
         <div className={'flex flex-col min-h-0 ' + className}>
@@ -388,16 +399,25 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
                 {loading ? (
                     <div className="space-y-3 animate-pulse"><div className="h-10 w-2/3 rounded-2xl bg-white/5" /><div className="h-16 w-4/5 rounded-2xl bg-white/5 ml-auto" /></div>
                 ) : messages.length === 0 ? (
-                    <div className="h-full min-h-[240px] flex flex-col items-center justify-center text-center py-6">
-                        <span className="w-12 h-12 rounded-2xl bg-violet/15 text-violet flex items-center justify-center mb-3"><i className="bi bi-stars text-xl" /></span>
-                        <p className="font-medium mb-1">{t('tutor.askAboutYourMaterial')}</p>
-                        <p className="text-ink-muted text-sm mb-4 max-w-xs">{t('tutor.answersComeOnlyFromThis')}</p>
+                    <div className="flex flex-col items-center text-center py-4" data-testid="tutor-welcome">
+                        <span className="w-12 h-12 rounded-2xl bg-violet/15 text-violet flex items-center justify-center mb-3" aria-hidden="true"><i className="bi bi-stars text-xl" /></span>
+                        <p className="font-display text-lg font-semibold mb-1">{welcomeTitle || t('tutor.askAboutYourMaterial')}</p>
+                        <p className="text-ink-muted text-sm max-w-sm">{t('tutor.answersComeOnlyFromThis')}</p>
                         {suggestions.length > 0 && (
-                            <div className="flex flex-wrap justify-center gap-2">
-                                {suggestions.map(s => (
-                                    <button key={s} onClick={() => ask(s)} disabled={!sessionId || !!limit}
-                                            className="px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs hover:border-violet/40 hover:text-violet transition">{s}</button>
-                                ))}
+                            <div className="w-full max-w-md mt-4 text-left">
+                                <p className="text-[11px] font-semibold text-ink-muted uppercase tracking-widest mb-2" id={sugId}>{t('tutor.tryAsking')}</p>
+                                <ul className="space-y-1.5" aria-labelledby={sugId} data-testid="tutor-suggestions">
+                                    {suggestions.map(s => (
+                                        <li key={s}>
+                                            <button type="button" onClick={() => ask(s)} disabled={!sessionId || !!limit}
+                                                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-sm text-left hover:border-violet/40 hover:text-violet transition-colors group disabled:opacity-50">
+                                                <i className="bi bi-chat-left-text text-violet shrink-0" aria-hidden="true" />
+                                                <span className="flex-1 min-w-0">{s}</span>
+                                                <i className="bi bi-arrow-up-right text-xs text-ink-muted group-hover:text-violet shrink-0" aria-hidden="true" />
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
                             </div>
                         )}
                     </div>
@@ -405,59 +425,67 @@ export function ChatThread({ session, courseId, placeholder = t('tutor.askAQuest
                                                     question={i > 0 && messages[i - 1].role === 'user' ? messages[i - 1].content : ''}
                                                     onSearchWeb={(q) => ask(q, { web: true })} busy={asking || !!limit} onOpenCitation={onOpenCitation} />)}
             </div>
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                <div role="radiogroup" aria-label={t('tutor.answerMode')} className="inline-flex p-0.5 rounded-xl bg-white/5 border border-white/10">
-                    {ANSWER_MODES.map(mode => {
-                        const on = style === mode.id;
-                        return (
-                            <button key={mode.id} type="button" role="radio" aria-checked={on} title={mode.hint}
-                                    onClick={() => changeStyle(mode.id)} disabled={!sessionId}
-                                    className={on
-                                        ? 'px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1 bg-violet/20 text-violet transition'
-                                        : 'px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1 text-ink-muted hover:text-ink transition'}>
-                                <i className={'bi ' + mode.icon} aria-hidden="true" />{mode.label}
-                            </button>
-                        );
-                    })}
-                </div>
-                <StrictToggle on={strict} onChange={changeStrict} disabled={!sessionId} />
-                <AnswerLanguageSelect disabled={!sessionId} />
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                    <ModelBadge />
-                    {!limit && <QuotaHint quota={quota} />}
-                </div>
-            </div>
             {limit ? (
                 <div className="mt-3"><QuotaExceededCard info={limit} /></div>
             ) : (
-                <form onSubmit={e => { e.preventDefault(); ask(); }} className="mt-3 flex items-end gap-2">
+                <form onSubmit={e => { e.preventDefault(); ask(); }} className="mt-4 flex items-end gap-2" data-testid="composer">
                     {/* A text area, so pasted code keeps its lines (a one-line input joined them):
-                        Enter sends, Shift+Enter starts a new line, an IME composition is left alone. */}
+                        Enter sends, Shift+Enter starts a new line, an IME composition is left alone.
+                        Mic and send share its one-line height (rem, so projector mode scales them together). */}
                     <textarea ref={questionRef} rows={1} value={question} onChange={e => setQuestion(e.target.value)}
                               onKeyDown={e => {
                                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(); }
                               }}
                               placeholder={placeholder} aria-label={t('tutor.yourQuestion')} title={t('tutor.newLineHint')}
-                              className={FIELD + ' resize-none max-h-40 overflow-y-auto leading-normal'} disabled={!sessionId} />
-                    <VoiceInputButton value={question} onChange={setQuestion} disabled={!sessionId || asking}
+                              className={FIELD + ' resize-none max-h-40 overflow-y-auto leading-normal min-h-[3.125rem]'} disabled={!sessionId} />
+                    <VoiceInputButton value={question} onChange={setQuestion} disabled={!sessionId || asking} className={COMPOSER_BTN}
                                       onTranscript={() => questionRef.current && questionRef.current.focus()} />
-                    <button type="submit" disabled={asking || !question.trim() || !sessionId} aria-label={t('tutor.sendQuestion')} className={btn('primary') + ' px-4'}>
-                        {asking ? <span className="spinner" aria-hidden="true" /> : <i className="bi bi-arrow-up" />}
+                    <button type="submit" disabled={asking || !question.trim() || !sessionId} aria-label={t('tutor.sendQuestion')}
+                            className={btn('primary') + ' ' + COMPOSER_BTN + ' !px-0'}>
+                        {asking ? <span className="spinner" aria-hidden="true" /> : <i className="bi bi-arrow-up text-base" aria-hidden="true" />}
                     </button>
                 </form>
             )}
+            {/* One quiet row under the box: the answer settings (opening upward) and what is left today. */}
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 min-h-[1.75rem]">
+                <AnswerSettings modes={ANSWER_MODES} style={style} onStyle={changeStyle} strict={strict} onStrict={changeStrict} disabled={!sessionId} />
+                <div className="flex flex-wrap items-center gap-2">
+                    <ModelBadge />
+                    {!limit && <QuotaHint quota={quota} />}
+                </div>
+            </div>
         </div>
     );
 }
 
-export function CourseTutor({ courseId, courseCode, className = '' }) {
+// Suggested first questions from the course's concept map: the weakest important concept first, then
+// a link between two concepts and a quiz; generic ones when the map is empty or not built yet.
+function courseSuggestions(nodes) {
+    const rank = { weak: 0, learning: 1, mastered: 2 };
+    const named = (nodes || []).filter(n => n && n.name && String(n.name).length <= 48);
+    const sorted = [...named].sort((a, b) => ((rank[a.band] ?? 1) - (rank[b.band] ?? 1)) || ((b.importance || 0) - (a.importance || 0)));
+    const [first, second, third] = sorted;
+    if (!first) {
+        return [t('tutor.summarizeTheKeyIdeas'), t('tutor.whatShouldIStudyFirst'), t('tutor.explainTheHardestConceptSimply'), t('tutor.quizMeOnTheMain')];
+    }
+    return [
+        t('tutor.suggestExplain', { concept: first.name }),
+        second ? t('tutor.suggestRelate', { a: second.name, b: first.name }) : t('tutor.summarizeTheKeyIdeas'),
+        t('tutor.suggestQuiz', { concept: (third || second || first).name }),
+        t('tutor.whatShouldIStudyFirst'),
+    ];
+}
+
+// className: position (e.g. sticky); fillClassName: the height once the chat has messages - an empty
+// chat is only as tall as its welcome, so the course page shows no large empty box.
+export function CourseTutor({ courseId, courseCode, className = '', fillClassName = '' }) {
     const [session, setSession] = useState(null);
     const [failed, setFailed] = useState(false);
+    const [view, setView] = useState('loading');
+    const [suggestions, setSuggestions] = useState(null);
     useEffect(() => {
         let alive = true;
-        setSession(null); setFailed(false);
+        setSession(null); setFailed(false); setView('loading'); setSuggestions(null);
         getAll('/chats/').then(async (list) => {
             // The course's own chat - not a document's chat from the reader's tutor panel.
             let s = list.find(x => x.course === courseId && !x.document);
@@ -466,24 +494,67 @@ export function CourseTutor({ courseId, courseCode, className = '' }) {
         }).catch(() => { if (alive) setFailed(true); });
         return () => { alive = false; };
     }, [courseId]);
+    useEffect(() => {
+        if (view !== 'empty' || suggestions) return undefined;
+        let alive = true;
+        API.get(`/learner/map/?course=${encodeURIComponent(courseId)}`)
+            .then(d => { if (alive) setSuggestions(courseSuggestions(d && d.nodes)); })
+            .catch(() => { if (alive) setSuggestions(courseSuggestions([])); });
+        return () => { alive = false; };
+    }, [view, courseId, suggestions]);
 
+    const fill = view === 'chat';
     return (
-        <section className={'glass rounded-3xl p-5 flex flex-col ' + className} aria-label={t('tutor.courseTutor')}>
+        <section className={'glass rounded-3xl p-5 flex flex-col ' + className + (fill ? ' ' + fillClassName : '')} aria-label={t('tutor.courseTutor')}
+                 data-testid="course-tutor" data-view={view}>
             <div className="flex items-center justify-between mb-4">
                 <h2 className="font-display text-lg font-semibold flex items-center gap-2">
-                    <span className="w-8 h-8 rounded-xl bg-violet/15 text-violet flex items-center justify-center"><i className="bi bi-stars" /></span>{t('tutor.courseTutor')}
+                    <span className="w-8 h-8 rounded-xl bg-violet/15 text-violet flex items-center justify-center" aria-hidden="true"><i className="bi bi-stars" /></span>{t('tutor.courseTutor')}
                 </h2>
-                <a href="#/chat" className="text-xs text-ink-muted hover:text-ink">{t('tutor.allChats')} <i className="bi bi-arrow-up-right" /></a>
+                <a href="#/chat" className={PANEL_LINK}>{t('tutor.allChats')} <i className="bi bi-arrow-up-right" aria-hidden="true" /></a>
             </div>
             {failed ? (
                 <p className="text-sm text-ink-muted">{t('tutor.couldnTStartTheTutor')}</p>
             ) : (
-                <ChatThread session={session || { pending: true }} courseId={courseId} className="flex-1"
+                <>
+                {/* While the chat loads (a few seconds on a cold server): message shapes, not an empty box. */}
+                {view === 'loading' && (
+                    <div className="space-y-3 mb-4 animate-pulse" aria-busy="true" aria-label={t('common.loading')} data-testid="course-tutor-loading">
+                        <div className="ml-auto h-9 w-2/3 rounded-2xl bg-white/5" />
+                        <div className="h-24 w-11/12 rounded-2xl bg-violet/10" />
+                        <div className="ml-auto h-9 w-1/2 rounded-2xl bg-white/5" />
+                    </div>
+                )}
+                <ChatThread session={session || { pending: true }} courseId={courseId} className={fill ? 'flex-1' : ''} onViewChange={setView}
                             placeholder={(courseCode ? t('tutor.askAboutCoursecode', { courseCode }) : t('tutor.askAboutThisCourse'))}
-                            suggestions={[t('tutor.summarizeTheKeyIdeas'), t('tutor.whatShouldIStudyFirst'), t('tutor.explainTheHardestConceptSimply')]} />
+                            welcomeTitle={courseCode ? t('tutor.courseWelcomeTitle', { code: courseCode }) : ''}
+                            suggestions={view === 'empty' ? (suggestions || []) : []} />
+                </>
             )}
         </section>
     );
+}
+
+// The height that ends the element `gap` px above the bottom of the screen - above the phone's fixed
+// bottom bar (.bottom-nav) when it is shown - so the tutor's question box is in view without scrolling.
+function useFitToViewport(ref, deps, { gap = 16, min = 360 } = {}) {
+    const [height, setHeight] = useState(null);
+    useLayoutEffect(() => {
+        const el = ref.current;
+        if (!el) return undefined;
+        const measure = () => {
+            const top = el.getBoundingClientRect().top + window.scrollY;
+            const bar = document.querySelector('.bottom-nav');
+            const barH = bar && getComputedStyle(bar).display !== 'none' ? bar.getBoundingClientRect().height : 0;
+            setHeight(Math.max(min, Math.floor(window.innerHeight - top - barH - gap)));
+        };
+        measure();
+        // Web fonts can change the header's height after the first measurement.
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (ref.current) measure(); });
+        window.addEventListener('resize', measure);
+        return () => window.removeEventListener('resize', measure);
+    }, deps);
+    return height;
 }
 
 export function ChatPage() {
@@ -497,6 +568,8 @@ export function ChatPage() {
     const [newTitle, setNewTitle] = useState('');
     const [query, setQuery] = useState('');
     const [creating, setCreating] = useState(false);
+    const threadRef = useRef(null);
+    const fitHeight = useFitToViewport(threadRef, [loading, isWide, !!active, courses.length]);
 
     useEffect(() => {
         let alive = true;
@@ -539,14 +612,15 @@ export function ChatPage() {
     const showThread = isWide || !!active;
 
     return (
-        <div className="space-y-6">
-            <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-                <div>
-                    <p className="text-violet font-mono text-xs uppercase tracking-widest mb-2">{t('tutor.aiTutor')}</p>
-                    <h1 className={H1}>{t('tutor.askAnything')}</h1>
-                    <p className="text-ink-muted mt-2">{t('tutor.answersAreGroundedInYour')}</p>
+        <div className="space-y-4">
+            {/* A compact header: the conversation gets the height (its box fills the screen above the
+                phone's bottom bar, so the question box is always in view). */}
+            <header className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                    <p className="text-violet font-mono text-[11px] uppercase tracking-widest">{t('tutor.aiTutor')}</p>
+                    <h1 className="font-display text-2xl md:text-3xl font-semibold tracking-tight leading-tight truncate">{t('tutor.askAnything')}</h1>
                 </div>
-                <button onClick={() => setShowNew(true)} disabled={courses.length === 0} className={btn('ai')}><i className="bi bi-plus-lg" />{t('tutor.newChat')}</button>
+                <button onClick={() => setShowNew(true)} disabled={courses.length === 0} className={btn('ai') + ' shrink-0'}><i className="bi bi-plus-lg" aria-hidden="true" />{t('tutor.newChat')}</button>
             </header>
 
             {courses.length === 0 ? (
@@ -555,13 +629,14 @@ export function ChatPage() {
             ) : (
                 <div className="grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)] gap-6 items-start">
                     {showList && (
-                        <aside className="glass rounded-3xl p-3 lg:sticky lg:top-24" aria-label={t('tutor.chats')}>
+                        <aside className="glass rounded-3xl p-3 lg:sticky lg:top-24 flex flex-col" aria-label={t('tutor.chats')}
+                               style={isWide && fitHeight ? { maxHeight: fitHeight } : undefined}>
                             <div className="relative mb-2">
-                                <i className="bi bi-search absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted text-sm" />
+                                <i className="bi bi-search absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted text-sm" aria-hidden="true" />
                                 <input value={query} onChange={e => setQuery(e.target.value)} placeholder={t('tutor.searchChats')} aria-label={t('tutor.searchChats')}
                                        className="w-full pl-9 pr-3 py-2 rounded-xl bg-white/5 border border-white/5 text-sm focus:border-accent focus:outline-none" />
                             </div>
-                            <ul className="space-y-1 max-h-[60vh] overflow-y-auto">
+                            <ul className="space-y-1 lg:flex-1 lg:min-h-0 overflow-y-auto" data-testid="chat-list">
                                 {shown.length === 0 && <li className="text-sm text-ink-muted px-3 py-4">{t('tutor.noChatsYet')}</li>}
                                 {shown.map(s => {
                                     const on = active && active.id === s.id;
@@ -571,7 +646,9 @@ export function ChatPage() {
                                                 <p className={`text-sm font-medium truncate ${on ? 'text-violet' : ''}`}>{s.title}</p>
                                                 <p className="text-xs text-ink-muted truncate">{[s.course_code, t('tutor.countMessages', { count: s.message_count || 0 }), fmtDate(s.updated_at)].filter(Boolean).join(' · ')}</p>
                                             </button>
-                                            <button onClick={() => removeSession(s)} aria-label={t('tutor.deleteChatTitle', { title: s.title })} className={ICON_BTN_DANGER + ' hover-reveal mr-1'}><i className="bi bi-trash3" /></button>
+                                            {/* Shown on hover or keyboard focus (always on touch screens). */}
+                                            <button onClick={() => removeSession(s)} aria-label={t('tutor.deleteChatTitle', { title: s.title })} title={t('common.delete')}
+                                                    className={ICON_BTN_DANGER + ' row-action mr-1'} data-testid="chat-delete"><i className="bi bi-trash3" aria-hidden="true" /></button>
                                         </li>
                                     );
                                 })}
@@ -579,11 +656,12 @@ export function ChatPage() {
                         </aside>
                     )}
                     {showThread && (
-                        <section className="glass rounded-3xl p-5 flex flex-col h-[calc(100vh-15rem)] min-h-[460px]" aria-label={t('tutor.conversation')}>
+                        <section ref={threadRef} className="glass rounded-3xl p-4 md:p-5 flex flex-col" aria-label={t('tutor.conversation')} data-testid="chat-conversation"
+                                 style={{ height: fitHeight || undefined, minHeight: fitHeight ? undefined : 460 }}>
                             {active ? (
                                 <>
-                                    <div className="flex items-center gap-3 pb-4 mb-4 border-b border-white/5">
-                                        {!isWide && <button onClick={() => setActive(null)} aria-label={t('tutor.backToChats')} className={ICON_BTN}><i className="bi bi-arrow-left" /></button>}
+                                    <div className="flex items-center gap-3 pb-3 mb-3 border-b border-white/5">
+                                        {!isWide && <button onClick={() => setActive(null)} aria-label={t('tutor.backToChats')} className={ICON_BTN}><i className="bi bi-arrow-left" aria-hidden="true" /></button>}
                                         <div className="min-w-0 flex-1">
                                             <p className="font-medium truncate">{active.title}</p>
                                             <p className="text-xs text-ink-muted">{active.course_code}</p>

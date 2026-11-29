@@ -11,6 +11,7 @@ from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.chat.models import ChatSession
@@ -37,6 +38,43 @@ class SeedShowcaseTests(TestCase):
 
     def mastery(self, key):
         return ConceptMastery.objects.get(user=self.user, concept__course=self.course, concept__key=key).probability
+
+    # -- demo extras (apps/learner/showcase/extras.py) ------------------------------------
+    def test_the_planner_has_a_real_week(self):
+        from apps.planner.models import Assignment, Deadline
+
+        deadlines = Deadline.objects.filter(user=self.user, course=self.course)
+        self.assertEqual(deadlines.count(), 2)
+        self.assertTrue(all(d.due_at > timezone.now() for d in deadlines))
+        statuses = set(Assignment.objects.filter(user=self.user, course=self.course).values_list("status", flat=True))
+        self.assertEqual(statuses, {"todo", "in_progress", "graded"})
+
+    def test_demo_classmates_fill_the_course_leaderboard_without_passwords(self):
+        from apps.learner.showcase.extras import MATE_PREFIX, MATES
+        from apps.quizzes.leaderboard import leaderboard_for, normalise_code
+
+        mates = get_user_model().objects.filter(username__startswith=MATE_PREFIX)
+        self.assertEqual(mates.count(), len(MATES))
+        self.assertFalse(any(m.has_usable_password() for m in mates))
+        self.assertFalse(any(m.is_staff for m in mates))
+        # Their own BIO 101 (never members of the showcase course: their answers would refit its model).
+        self.assertFalse(self.course.memberships.filter(user__in=mates).exists())
+        self.assertEqual(Course.objects.filter(owner__in=mates, code=self.course.code).count(), len(MATES))
+        self.assertFalse(QuizAttempt.objects.filter(user__in=mates, course=self.course).exists())
+        result = leaderboard_for(self.user, scope="course", period="week", course=normalise_code(self.course.code))
+        names = [row["name"] for row in result["entries"]]
+        self.assertTrue({"Farzana", "Tanvir", "Sadia", "Imran", "Mehjabin"} <= set(names), names)
+        # The showcase student is on this week's board too (the weekly check, plus any history this week).
+        self.assertGreaterEqual(result["me"]["points"], 60)
+        self.assertIsNotNone(result["me"]["rank"])
+
+    def test_extras_are_idempotent(self):
+        from apps.learner.showcase.extras import ensure_extras
+
+        before = QuizAttempt.objects.count()
+        self.assertEqual(ensure_extras(self.user, self.course, log=lambda *_: None),
+                         {"planner": 0, "classmates": 5, "this_week": False})
+        self.assertEqual(QuizAttempt.objects.count(), before)
 
     def test_material_is_processed_and_mapped(self):
         documents = Document.objects.filter(course=self.course)

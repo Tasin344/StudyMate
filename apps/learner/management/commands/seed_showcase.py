@@ -49,6 +49,8 @@ class Command(BaseCommand):
         parser.add_argument("--use-model", action="store_true",
                             help="Process with the configured AI provider instead of the local one (spends quota).")
         parser.add_argument("--username", default=SHOWCASE_USERNAME, help="Account to seed (default: showcase).")
+        parser.add_argument("--no-extras", action="store_true",
+                            help="Skip the demo planner items and the classmates on the leaderboard.")
 
     def handle(self, *args, **options):
         if not (settings.DEBUG or os.environ.get("SHOWCASE_ALLOW") == "1"):
@@ -61,6 +63,10 @@ class Command(BaseCommand):
         not_ready = [title for title, state in result.documents.items() if state != "ready"]
         if not_ready:
             raise CommandError(f"Some documents were not processed: {', '.join(not_ready)}.")
+        if not options["no_extras"]:
+            from apps.learner.showcase.extras import ensure_extras
+
+            ensure_extras(user, result.course, log=self.stdout.write)
         self.stdout.write(self.style.SUCCESS(
             f"{COURSE_CODE} - {COURSE_TITLE} for '{user.username}': {len(result.documents)} documents, "
             f"{result.concepts} concepts, {result.edges} prerequisite edges, history {result.history}."

@@ -86,6 +86,7 @@
 @media (min-width: 1024px) { .lb-pinned { bottom: 1rem; } }
 .lb-pinned-row { background: rgb(33, 22, 15); box-shadow: inset 3px 0 0 #f97316, 0 18px 40px -18px rgba(0, 0, 0, 0.8); }
 .light .lb-pinned-row { background: #fff4ec; box-shadow: inset 3px 0 0 #f97316, 0 18px 40px -22px rgba(0, 0, 0, 0.35); }
+.lb-medal-num { color: var(--medal-text); font-weight: 700; }
 .lb-gap { text-align: center; color: #71717a; letter-spacing: 0.3em; line-height: 1; margin-bottom: 0.35rem; }
 
 /* Course chips scroll sideways on phones instead of wrapping into a wall. */

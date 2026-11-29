@@ -237,7 +237,7 @@ export function Modal({ title, onClose, children, width = 'max-w-md' }) {
     return (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm fade-in"
              onClick={onClose} role="dialog" aria-modal="true" aria-label={title}>
-            <div className={`modal-in glass rounded-t-3xl sm:rounded-3xl p-6 sm:p-8 w-full ${width} max-h-[90vh] overflow-y-auto`} onClick={e => e.stopPropagation()}>
+            <div className={`modal-in glass modal-panel rounded-t-3xl sm:rounded-3xl p-6 sm:p-8 w-full ${width} max-h-[90vh] overflow-y-auto`} onClick={e => e.stopPropagation()}>
                 <div className="flex items-center justify-between gap-4 mb-6">
                     <h2 className="font-display text-2xl font-semibold">{title}</h2>
                     <button onClick={onClose} aria-label={t('ui.close')} className={ICON_BTN}><i className="bi bi-x-lg" /></button>
@@ -400,8 +400,10 @@ export function Tabs({ tabs, value, onChange, label = t('ui.sections'), stretch 
 }
 
 /** A button that opens a menu of actions. ``iconOnly``: the label becomes the accessible name.
- *  Items: {label, icon, hint?, onSelect, testId?, danger?}. Arrow keys move, Escape closes and returns focus. */
-export function MenuButton({ label, icon, items, kind = 'ghost', align = 'right', iconOnly = false, testId }) {
+ *  Items: {label, icon, hint?, onSelect | href (+ download?), testId?, danger?}. Arrow keys move, Escape closes
+ *  and returns focus. ``triggerClassName`` replaces the button look (e.g. ICON_BTN for a quiet per-row menu);
+ *  ``title`` is the trigger's tooltip when the accessible label is long. */
+export function MenuButton({ label, icon, items, kind = 'ghost', align = 'right', iconOnly = false, testId, triggerClassName, title }) {
     const [open, setOpen] = useState(false);
     const ref = useRef(null);
     const triggerRef = useRef(null);
@@ -429,20 +431,30 @@ export function MenuButton({ label, icon, items, kind = 'ghost', align = 'right'
     return (
         <div className="relative" ref={ref}>
             <button ref={triggerRef} type="button" onClick={() => setOpen(o => !o)} aria-haspopup="menu" aria-expanded={open}
-                    aria-label={iconOnly ? label : undefined} title={iconOnly ? label : undefined} data-testid={testId}
-                    className={btn(kind) + (iconOnly ? ' !px-3' : '')}>
+                    aria-label={iconOnly ? label : undefined} title={iconOnly ? (title || label) : undefined} data-testid={testId}
+                    className={triggerClassName || (btn(kind) + (iconOnly ? ' !px-3' : ''))}>
                 <i className={`bi ${icon}`} aria-hidden="true" />{!iconOnly && label}
                 {!iconOnly && <i className={`bi bi-chevron-down text-xs transition ${open ? 'rotate-180' : ''}`} aria-hidden="true" />}
             </button>
             {open && (
                 <div role="menu" aria-label={label} className={`zoom-in absolute ${align === 'right' ? 'right-0 origin-top-right' : 'left-0 origin-top-left'} mt-2 w-64 max-w-[calc(100vw-2rem)] menu-surface rounded-2xl p-1.5 z-40 shadow-2xl`}>
-                    {items.map(it => (
-                        <button key={it.label} type="button" role="menuitem" data-testid={it.testId} onClick={() => { close(false); it.onSelect(); }}
-                                className={`w-full flex items-start gap-3 px-3 py-2.5 rounded-xl text-sm text-left hover:bg-white/10 focus-visible:bg-white/10 transition ${it.danger ? 'text-rose' : ''}`}>
-                            <i className={`bi ${it.icon} ${it.danger ? '' : 'text-ink-muted'} mt-0.5`} aria-hidden="true" />
-                            <span className="flex-1"><span className="block font-medium">{it.label}</span>{it.hint && <span className="block text-xs text-ink-muted">{it.hint}</span>}</span>
-                        </button>
-                    ))}
+                    {items.map(it => {
+                        const cls = `w-full flex items-start gap-3 px-3 py-2.5 rounded-xl text-sm text-left hover:bg-white/10 focus-visible:bg-white/10 transition ${it.danger ? 'text-rose' : ''}`;
+                        const body = (
+                            <>
+                                <i className={`bi ${it.icon} ${it.danger ? '' : 'text-ink-muted'} mt-0.5`} aria-hidden="true" />
+                                <span className="flex-1"><span className="block font-medium">{it.label}</span>{it.hint && <span className="block text-xs text-ink-muted">{it.hint}</span>}</span>
+                            </>
+                        );
+                        // Navigation and downloads stay real links (open in a new tab, save as...).
+                        return it.href ? (
+                            <a key={it.label} href={it.href} download={it.download} role="menuitem" data-testid={it.testId}
+                               onClick={() => { close(false); if (it.onSelect) it.onSelect(); }} className={cls}>{body}</a>
+                        ) : (
+                            <button key={it.label} type="button" role="menuitem" data-testid={it.testId} onClick={() => { close(false); it.onSelect(); }}
+                                    className={cls}>{body}</button>
+                        );
+                    })}
                 </div>
             )}
         </div>

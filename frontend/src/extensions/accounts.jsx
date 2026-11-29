@@ -8,6 +8,7 @@
 //   init():      optional, called once before the first render
 import React from 'react';
 import { PrivacyPage, TermsPage } from '../account/Legal';
+import { HowWeMeasuredPage } from '../pages/HowWeMeasured';
 import { ForgotPasswordPage, ResetPasswordPage } from '../account/PasswordReset';
 import { SettingsPage } from '../account/Settings';
 import { VerifyEmailBanner, VerifyEmailPage } from '../account/VerifyEmail';
@@ -19,6 +20,8 @@ export const routes = [
     { path: 'verify', public: true, render: ({ seg, user, setUser }) => <VerifyEmailPage key={seg.join('/')} seg={seg} user={user} setUser={setUser} /> },
     { path: 'privacy', public: true, render: ({ user }) => <PrivacyPage user={user} /> },
     { path: 'terms', public: true, render: ({ user }) => <TermsPage user={user} /> },
+    // The technical numbers behind the landing page's "Measured, not promised" (linked from it).
+    { path: 'how-we-measured', public: true, render: ({ user }) => <HowWeMeasuredPage user={user} /> },
     { path: 'settings', render: ({ user, setUser }) => <SettingsPage user={user} setUser={setUser} /> },
 ];
 export const nav = [{ path: '#/settings', icon: 'bi-gear', get label() { return t('common.settings'); } }];

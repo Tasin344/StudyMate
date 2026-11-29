@@ -14,6 +14,9 @@
 // one they belong to the account. `staffOnly` entries are only shown to staff, `studentOnly`
 // ones only to students; entries with a `flag` only while that flag is on (setNavFlag, e.g.
 // 'studies' from research/arm.js).
+// Entries with `within` (a daily destination's path) are pages reached from inside that page -
+// course tools from the course page's tool tiles, study plans from the planner: they stay out of
+// the menus (a short Study tools panel), and the page they live in shows as current while open.
 import { useEffect, useState } from 'react';
 import { t } from '../lib/i18n';
 
@@ -103,12 +106,20 @@ const CORE = [
 /** Items of a group sort by `order` (then as listed); account items keep their order. */
 export function navFor(user, extensionNav, on = {}) {
     const staff = !!(user && user.is_staff);
-    const items = DAILY.slice(1).concat(CORE, extensionNav)
+    const all = DAILY.slice(1).concat(CORE, extensionNav)
         .filter(n => (!n.staffOnly || staff) && (!n.studentOnly || !staff) && (!n.flag || on[n.flag]))
         .map((n, i) => ({ n, i })).sort((a, b) => ((a.n.order ?? 99) - (b.n.order ?? 99)) || (a.i - b.i)).map(x => x.n);
+    const items = all.filter(n => !n.within);
     const known = new Set(GROUPS.map(g => g.key));
     return {
         groups: GROUPS.map(g => ({ ...g, items: items.filter(n => n.group === g.key) })).filter(g => g.items.length),
         account: items.filter(n => !known.has(n.group)),
+        within: all.filter(n => n.within),
     };
+}
+
+/** The daily destination a page lives in (e.g. '#/courses' on #/watch/<id>), or null. */
+export function parentOf(route, within) {
+    const hit = (within || []).find(n => isCurrent(route, n));
+    return hit ? hit.within : null;
 }

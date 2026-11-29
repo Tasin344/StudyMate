@@ -20,7 +20,7 @@ and quiz generation have material from the first test on.
 Photosynthesis": slide PDFs, notes, a Bangla handout, the concept map and a
 ten-day study history; :mod:`apps.learner.showcase.seed`), rebuilt on every
 run so ``e2e/contribution.spec.js`` always starts from the same history.
-``e2e_showcase_quiz`` gets a second copy: the journeys take its demo quiz,
+``e2e_showcase_quiz`` (desktop) and ``e2e_showcase_quiz_m`` (phone) get copies: the journeys take their demo quiz,
 which moves its mastery, so the map they check on ``e2e_showcase`` stays put.
 
 Running the command again is safe: accounts are updated in place, the
@@ -53,6 +53,8 @@ ACCOUNTS = {
     "e2e_friend": ("Frida Friend", False),
     "e2e_showcase": ("Shapla Showcase", False),
     "e2e_showcase_quiz": ("Quinn Quiz", False),
+    # The phone project's own copy: the demo quiz moves mastery once, so desktop and phone each need one.
+    "e2e_showcase_quiz_m": ("Mona Quiz", False),
 }
 
 COURSE_CODE = "E2E101"
@@ -126,6 +128,7 @@ class Command(BaseCommand):
             self._ensure_material(users["e2e_student"])
             self._ensure_showcase(users["e2e_showcase"])
             self._ensure_showcase(users["e2e_showcase_quiz"])
+            self._ensure_showcase(users["e2e_showcase_quiz_m"])
         self.stdout.write(self.style.SUCCESS(
             f"End-to-end accounts ready: {', '.join(ACCOUNTS)} (password from E2E_PASSWORD)."
         ))

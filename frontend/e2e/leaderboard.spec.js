@@ -117,7 +117,7 @@ test.describe('leaderboard', () => {
         const empty = page.getByTestId('leaderboard-empty');
         await expect(empty).toContainText('No points yet this week');
         await expect(empty.getByRole('link', { name: /Take a quiz/ })).toHaveAttribute('href', '#/quizzes');
-        await expect(page.getByTestId('leaderboard-my-rank')).toHaveText('–');
+        await expect(page.getByTestId('leaderboard-my-rank')).toHaveText('Not ranked yet');
         await expect(page.getByTestId('leaderboard-board')).toHaveCount(0);
     });
 });

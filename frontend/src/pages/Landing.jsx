@@ -5,16 +5,9 @@ import React, { useEffect, useState } from 'react';
 import { LanguageToggle } from '../components/LanguageSwitcher';
 import { Logo, btn } from '../components/ui';
 import { fmtNum, t } from '../lib/i18n';
-
-const FEATURES = [
-    { key: 'risk', icon: 'bi-graph-up-arrow', tone: 'accent' },
-    { key: 'cause', icon: 'bi-diagram-3', tone: 'accent' },
-    { key: 'check', icon: 'bi-patch-check', tone: 'violet' },
-    { key: 'bangla', icon: 'bi-translate', tone: 'violet' },
-    { key: 'mark', icon: 'bi-pencil-square', tone: 'accent' },
-    { key: 'offline', icon: 'bi-wifi-off', tone: 'emerald' },
-];
-const TONE = { accent: 'bg-accent/10 text-accent', violet: 'bg-violet/15 text-violet', emerald: 'bg-emerald/10 text-emerald' };
+import '../learner/learner.css';
+import '../tutor/verify.css';
+import './landing.css';
 
 const RISK_CLS = { high: 'bg-rose/15 text-rose-soft', medium: 'bg-amber-400/15 text-amber-300', low: 'bg-emerald/15 text-emerald' };
 const MASTERY_BAR = (p) => (p >= 0.8 ? 'bg-emerald' : p >= 0.4 ? 'bg-accent' : 'bg-rose');
@@ -123,6 +116,99 @@ export function ExampleCard({ caption }) {
     );
 }
 
+// ─── Product previews: small drawings of the real screens, in the app's own styles ───────────
+// Illustrations only (aria-hidden): the heading and line under each say what it shows.
+
+/** A mini concept map: the weak prerequisite behind the missed concept, marked as the root cause. */
+function MapPreview() {
+    const nodes = [
+        { id: 'chl', x: 52, y: 44, band: 'mastered', name: t('landing.previews.nodes.chlorophyll') },
+        { id: 'lig', x: 140, y: 112, band: 'weak', name: t('landing.previews.nodes.light'), cause: true },
+        { id: 'cal', x: 232, y: 44, band: 'learning', name: t('landing.previews.nodes.calvin') },
+        { id: 'glu', x: 232, y: 150, band: 'unknown', name: t('landing.previews.nodes.glucose') },
+    ];
+    const at = Object.fromEntries(nodes.map(n => [n.id, n]));
+    const edges = [['chl', 'lig'], ['lig', 'cal'], ['lig', 'glu']];
+    const r = 17;
+    return (
+        <svg viewBox="0 0 284 196" className="w-full h-full cm-svg pointer-events-none text-ink" aria-hidden="true" focusable="false">
+            <defs>
+                <marker id="lp-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" className="cm-arrow" /></marker>
+                <marker id="lp-arrow-hi" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8b5cf6" /></marker>
+            </defs>
+            {edges.map(([s, d]) => {
+                const a = at[s], b = at[d];
+                const len = Math.hypot(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / len, uy = (b.y - a.y) / len, g = r + 6;
+                const hi = a.cause;
+                return <line key={s + d} x1={a.x + ux * g} y1={a.y + uy * g} x2={b.x - ux * g} y2={b.y - uy * g} className="cm-edge"
+                             style={hi ? { stroke: '#8b5cf6' } : undefined} strokeWidth={hi ? 2.2 : 1.6} markerEnd={`url(#${hi ? 'lp-arrow-hi' : 'lp-arrow'})`} />;
+            })}
+            {nodes.map(n => (
+                <g key={n.id} transform={`translate(${n.x} ${n.y})`} className={`cm-${n.band}`}>
+                    {n.cause && <circle r={r + 9} fill="none" stroke="#8b5cf6" strokeWidth="2" strokeDasharray="4 3" />}
+                    <circle r={r + 3} className="cm-track" strokeWidth="2.5" />
+                    <circle r={r} className="cm-disc" />
+                    {n.band === 'unknown' && <text className="cm-untested" textAnchor="middle" dy="0.35em" fontSize="12">?</text>}
+                    <text className="cm-name" textAnchor="middle" y={r + 17} fontSize="11.5">{n.name}</text>
+                </g>
+            ))}
+            <g transform="translate(140 62)">
+                <rect x="-38" y="-11" width="76" height="20" rx="10" fill="rgba(139, 92, 246, 0.18)" stroke="rgba(139, 92, 246, 0.45)" />
+                <text textAnchor="middle" dy="0.32em" fontSize="10.5" fontWeight="600" className="lp-violet-text">{t('landing.previews.fixFirst')}</text>
+            </g>
+        </svg>
+    );
+}
+
+/** A tutor answer whose sentences carry the sentence-check chips. */
+function TutorPreview() {
+    const rows = [
+        ['s1', 'sc-supported', 'bi-check-circle-fill', t('selfCheck.supported')],
+        ['s2', 'sc-partial', 'bi-circle-half', t('selfCheck.partial')],
+        ['s3', 'sc-flagged', 'bi-question-octagon-fill', t('selfCheck.unsupported')],
+    ];
+    return (
+        <div className="space-y-2.5 text-[13px] leading-snug" aria-hidden="true">
+            <p className="text-xs text-ink-muted flex items-center gap-1.5"><i className="bi bi-person-circle" />{t('landing.previews.tutorQ')}</p>
+            <div className="rounded-2xl bg-violet/10 border border-violet/20 p-3 space-y-2">
+                {rows.map(([k, cls, icon, label]) => (
+                    <p key={k} className="flex flex-wrap items-start gap-x-2 gap-y-1">
+                        <span>{t(`landing.previews.tutor.${k}`)}</span>
+                        <span className={`sc-chip ${cls}`}><i className={`bi ${icon}`} />{label}</span>
+                    </p>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+/** A viva turn: the examiner's question, the student's answer and the rubric it is marked on. */
+function VivaPreview() {
+    return (
+        <div className="space-y-2.5 text-[13px] leading-snug" aria-hidden="true">
+            <div className="rounded-2xl bg-violet/10 border border-violet/20 p-3">
+                <p className="text-[10px] font-mono uppercase tracking-widest lp-violet-text">{t('landing.previews.examiner')}</p>
+                <p className="mt-1">{t('landing.previews.vivaQ')}</p>
+            </div>
+            <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 ml-6">
+                <p className="text-[10px] font-mono uppercase tracking-widest text-ink-muted"><i className="bi bi-mic-fill mr-1" />{t('landing.previews.you')}</p>
+                <p className="mt-1">{t('landing.previews.vivaA')}</p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+                <span className="sc-chip sc-supported"><i className="bi bi-check-circle-fill" />{t('viva.card.rubric.accuracy')}</span>
+                <span className="sc-chip sc-partial"><i className="bi bi-circle-half" />{t('viva.card.rubric.completeness')}</span>
+                <span className="sc-chip lp-followup"><i className="bi bi-arrow-return-right" />{t('viva.room.followUp')}</span>
+            </div>
+        </div>
+    );
+}
+
+const PREVIEWS = [
+    { key: 'map', title: () => t('landing.features.cause.title'), Body: MapPreview },
+    { key: 'check', title: () => t('landing.features.check.title'), Body: TutorPreview },
+    { key: 'viva', title: () => t('landing.previews.vivaTitle'), Body: VivaPreview },
+];
+
 export function LandingPage() {
     return (
         <div className="min-h-screen relative overflow-hidden">
@@ -163,12 +249,12 @@ export function LandingPage() {
                 <section className="max-w-6xl mx-auto px-5 sm:px-8 py-16" aria-labelledby="landing-features-h">
                     <p className="font-mono text-xs uppercase tracking-[0.2em] text-accent">{t('landing.features.eyebrow')}</p>
                     <h2 id="landing-features-h" className="font-display text-4xl sm:text-5xl font-semibold tracking-tight mt-3 max-w-3xl">{t('landing.features.title')}</h2>
-                    <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-10">
-                        {FEATURES.map(f => (
-                            <li key={f.key} className="glass rounded-3xl p-6">
-                                <span className={`w-11 h-11 rounded-2xl flex items-center justify-center ${TONE[f.tone]}`}><i className={`bi ${f.icon} text-xl`} aria-hidden="true" /></span>
-                                <h3 className="font-display text-xl font-semibold mt-5">{t(`landing.features.${f.key}.title`)}</h3>
-                                <p className="text-sm text-ink-muted mt-2 leading-relaxed">{t(`landing.features.${f.key}.body`)}</p>
+                    <ul className="grid md:grid-cols-3 gap-4 mt-10" data-testid="landing-previews">
+                        {PREVIEWS.map(({ key, title, Body }) => (
+                            <li key={key} className="glass rounded-3xl p-5 flex flex-col" data-testid={`landing-preview-${key}`}>
+                                <div className="rounded-2xl bg-black/20 lp-stage border border-white/5 p-4 h-[17rem] flex flex-col justify-center overflow-hidden"><Body /></div>
+                                <h3 className="font-display text-xl font-semibold mt-5">{title()}</h3>
+                                <p className="text-sm text-ink-muted mt-1.5 leading-relaxed">{t(`landing.previews.${key}`)}</p>
                             </li>
                         ))}
                     </ul>
@@ -191,15 +277,19 @@ export function LandingPage() {
                     <div className="glass rounded-[2rem] p-6 sm:p-10">
                         <h2 id="landing-proof-h" className="font-display text-4xl font-semibold tracking-tight">{t('landing.proof.title')}</h2>
                         <p className="text-ink-muted mt-2 max-w-2xl">{t('landing.proof.lead')}</p>
-                        <dl className="grid md:grid-cols-3 gap-6 mt-8">
-                            {['check', 'forecast', 'bangla'].map(k => (
+                        <dl className="grid md:grid-cols-3 gap-6 mt-8" data-testid="landing-proof">
+                            {['check', 'bangla', 'forecast'].map(k => (
                                 <div key={k} className="border-l-2 border-accent/40 pl-5 flex flex-col">
-                                    <dt className="text-sm text-ink-muted leading-relaxed">{t(`landing.proof.${k}.label`)}</dt>
+                                    <dt className="text-sm leading-relaxed">{t(`landing.proof.${k}.label`)}</dt>
                                     <dd className="font-display text-4xl font-semibold mt-2 order-first">{t(`landing.proof.${k}.value`)}</dd>
+                                    <dd className="text-xs text-ink-muted mt-2">{t(`landing.proof.${k}.caveat`)}</dd>
                                 </div>
                             ))}
                         </dl>
-                        <p className="text-xs text-ink-muted mt-8">{t('landing.proof.note')}</p>
+                        <p className="text-xs text-ink-muted mt-8 flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <span>{t('landing.proof.note')}</span>
+                            <a href="#/how-we-measured" className="text-accent font-medium hover:underline inline-flex items-center gap-1">{t('landing.proof.how')}<i className="bi bi-arrow-right" aria-hidden="true" /></a>
+                        </p>
                     </div>
                 </section>
 

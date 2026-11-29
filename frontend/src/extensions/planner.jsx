@@ -14,7 +14,8 @@ export const routes = [
     { path: 'exam-prep', render: ({ seg }) => <ExamPrepPage key={seg[1] || 'list'} planId={seg[1]} /> },
 ];
 export const nav = [
-    { group: 'plan', order: 2, path: '#/exam-prep', icon: 'bi-mortarboard', get label() { return t('common.examPrep'); }, get hint() { return t('nav.hint.examPrep'); } },
+    // Study plans live in the planner (its "Today's study" card), not in the menus.
+    { group: 'plan', order: 2, within: '#/planner', path: '#/exam-prep', icon: 'bi-mortarboard', get label() { return t('common.examPrep'); }, get hint() { return t('nav.hint.examPrep'); } },
 ];
 export const headerItems = [];
 export const globals = [];

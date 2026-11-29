@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { DueChip, EYEBROW, FIELD, H1, ICON_BTN, ICON_BTN_DANGER, KIND_ICON, LABEL, LoadingSkeleton, Modal, PANEL, PanelHeader, ProgressRing, Tabs, btn, fmtDate, ui } from '../components/ui';
+import { DueChip, EYEBROW, FIELD, H1, ICON_BTN, ICON_BTN_DANGER, KIND_ICON, LABEL, LoadingSkeleton, MenuButton, Modal, PANEL, PanelHeader, ProgressRing, Tabs, btn, fmtDate, ui } from '../components/ui';
 import { useMediaQuery } from '../lib/hooks';
 import { API, getAll } from '../lib/api';
 import { CalendarSyncCard } from '../planner/CalendarSync';
@@ -258,6 +258,7 @@ export function PlannerPage() {
     const editingTask = modal && modal.task ? tasks.find(t => t.id === modal.task) : null;
 
     const deadlinesOpen = deadlines.filter(d => !d.completed).length;
+    const boardEmpty = items.length === 0;
     const tabFor = (id) => `board-tab-${id}`;
     const columnId = (id) => `board-col-${id}`;
     return (
@@ -268,10 +269,14 @@ export function PlannerPage() {
                     <h1 className={H1}>{t('planner.yourPlan')}</h1>
                     <p className="text-ink-muted mt-2">{t('planner.openTasks', { count: openCount })} · {t('planner.upcomingDeadlines', { count: deadlinesOpen })}</p>
                 </div>
-                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-                    <button onClick={() => setModal('deadline')} className={btn('ghost')}><i className="bi bi-calendar-plus" aria-hidden="true" />{t('common.deadline')}</button>
-                    <a href="#/notes/new" className={btn('ghost')}><i className="bi bi-journal-plus" aria-hidden="true" />{t('planner.note')}</a>
-                    <button onClick={() => setModal('assignment')} className={btn('primary') + ' col-span-2'}><i className="bi bi-plus-lg" aria-hidden="true" />{t('common.assignment')}</button>
+                {/* One primary action; the other additions sit in an icon-only options menu. */}
+                <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => setModal('assignment')} className={btn('primary') + ' flex-1 sm:flex-none'}><i className="bi bi-plus-lg" aria-hidden="true" />{t('common.assignment')}</button>
+                    <MenuButton label={t('planner.moreToAdd')} icon="bi-three-dots" iconOnly testId="planner-more"
+                                items={[
+                                    { icon: 'bi-calendar-plus', label: t('planner.addDeadline'), onSelect: () => setModal('deadline') },
+                                    { icon: 'bi-journal-plus', label: t('common.newNote'), href: '#/notes/new' },
+                                ]} />
                 </div>
             </header>
 
@@ -279,6 +284,20 @@ export function PlannerPage() {
             <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
                 <section aria-label={t('planner.taskBoard')} aria-describedby="board-help" className="xl:col-start-1 xl:row-start-1">
                     <p id="board-help" className="sr-only">{t('planner.dragCardsBetweenColumnsOr')}</p>
+                    {boardEmpty ? (
+                        // Nothing to plan yet: one friendly start instead of three empty columns.
+                        <div className={`${PANEL} min-h-[260px] flex flex-col items-center justify-center text-center px-6 py-10`} data-testid="planner-empty">
+                            <span className="w-14 h-14 rounded-2xl bg-accent/10 text-accent flex items-center justify-center" aria-hidden="true"><i className="bi bi-kanban text-2xl" /></span>
+                            <h2 className="font-display text-2xl font-semibold mt-4">{t('planner.emptyTitle')}</h2>
+                            <p className="text-sm text-ink-muted mt-2 max-w-md">{t('planner.emptyDesc')}</p>
+                            <form onSubmit={addTask} className="mt-6 w-full max-w-md flex flex-col sm:flex-row gap-2">
+                                <input value={newTask} onChange={e => setNewTask(e.target.value)} placeholder={t('planner.addAPersonalTask')} maxLength={200}
+                                       aria-label={t('planner.addAPersonalTask2')} className={FIELD + ' py-2.5 text-sm'} />
+                                <button type="submit" className={btn('primary') + ' shrink-0'}><i className="bi bi-plus-lg" aria-hidden="true" />{t('planner.addTask')}</button>
+                            </form>
+                            <button type="button" onClick={() => setModal('assignment')} className="mt-4 text-sm font-medium text-accent hover:underline">{t('planner.orAddAssignment')}</button>
+                        </div>
+                    ) : <>
                     {tabbed && (
                         <div className="mb-3">
                             <Tabs stretch label={t('planner.taskBoard')} value={boardTab} onChange={setBoardTab}
@@ -345,6 +364,7 @@ export function PlannerPage() {
                         );
                     })}
                     </div>
+                    </>}
                 </section>
 
                 <aside className="space-y-6 xl:col-start-2 xl:row-start-1 xl:row-span-2">
@@ -399,9 +419,9 @@ export function PlannerPage() {
                 </aside>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch xl:col-start-1 xl:row-start-2">
-                    <section className={PANEL + ' flex flex-col'} aria-labelledby="focus-h">
+                    <section className={PANEL} aria-labelledby="focus-h">
                         <PanelHeader id="focus-h" icon="bi-stopwatch" title={t('planner.focusTimer')} />
-                        <div className="flex-1 flex items-center justify-center"><PomodoroTimer /></div>
+                        <PomodoroTimer />
                     </section>
                     <CalendarSyncCard />
                 </div>
@@ -484,9 +504,17 @@ export function PomodoroTimer() {
     const switchMode = (m) => { setRunning(false); setMode(m); setSecs(MODES[m].minutes * 60); };
     const fmt = (s) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 
+    // Compact: the ring beside its controls (the card is a tool, not a page).
     return (
-        <div className="flex flex-col items-center">
-            <div className="inline-flex p-1 rounded-xl bg-white/5 mb-5" role="group" aria-label={t('planner.timerMode')}>
+        <div className="flex items-center gap-5">
+            <ProgressRing value={(1 - secs / total) * 100} size={112} stroke={8} tone={MODES[mode].tone} label={t('planner.valueRemaining', { value: fmt(secs) })}>
+                <div className="text-center">
+                    <div className="font-display text-2xl font-semibold tabular-nums">{fmt(secs)}</div>
+                    <div className="text-[10px] uppercase tracking-widest text-ink-muted mt-0.5">{running ? MODES[mode].label : t('planner.paused')}</div>
+                </div>
+            </ProgressRing>
+            <div className="flex-1 min-w-0 flex flex-col items-start gap-3">
+            <div className="inline-flex p-1 rounded-xl bg-white/5" role="group" aria-label={t('planner.timerMode')}>
                 {Object.entries(MODES).map(([key, m]) => (
                     <button key={key} onClick={() => switchMode(key)} aria-pressed={mode === key}
                             className={`px-3 py-1 rounded-lg text-xs font-medium transition ${mode === key ? 'bg-accent/15 text-accent' : 'text-ink-muted hover:text-ink'}`}>
@@ -494,17 +522,12 @@ export function PomodoroTimer() {
                     </button>
                 ))}
             </div>
-            <ProgressRing value={(1 - secs / total) * 100} size={156} stroke={10} tone={MODES[mode].tone} label={t('planner.valueRemaining', { value: fmt(secs) })}>
-                <div className="text-center">
-                    <div className="font-display text-4xl font-semibold tabular-nums">{fmt(secs)}</div>
-                    <div className="text-[11px] uppercase tracking-widest text-ink-muted mt-1">{running ? MODES[mode].label : t('planner.paused')}</div>
-                </div>
-            </ProgressRing>
-            <div className="flex gap-2 mt-5">
-                <button onClick={() => setRunning(r => !r)} className={btn('primary')}>
-                    <i className={`bi ${running ? 'bi-pause-fill' : 'bi-play-fill'}`} />{running ? t('planner.pause') : t('common.start')}
+            <div className="flex gap-2">
+                <button type="button" onClick={() => setRunning(r => !r)} className={btn('ghost', 'sm')}>
+                    <i className={`bi ${running ? 'bi-pause-fill' : 'bi-play-fill'}`} aria-hidden="true" />{running ? t('planner.pause') : t('common.start')}
                 </button>
-                <button onClick={() => { setRunning(false); setSecs(total); }} className={btn('ghost')}><i className="bi bi-arrow-counterclockwise" />{t('planner.reset')}</button>
+                <button type="button" onClick={() => { setRunning(false); setSecs(total); }} className={btn('subtle', 'sm')} aria-label={t('planner.reset')} title={t('planner.reset')}><i className="bi bi-arrow-counterclockwise" aria-hidden="true" /></button>
+            </div>
             </div>
         </div>
     );

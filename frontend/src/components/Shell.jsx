@@ -1,7 +1,7 @@
 import { extensionHeaderItems, extensionNav } from '../extensions';
 import React, { useState, useEffect, useRef } from 'react';
 import { LanguageMenuItems, LanguageToggle } from './LanguageSwitcher';
-import { ADMIN_SECTIONS, DAILY, isCurrent, navFor, useNavBadges, useNavFlags } from './navigation';
+import { ADMIN_SECTIONS, DAILY, isCurrent, navFor, parentOf, useNavBadges, useNavFlags } from './navigation';
 import { Avatar, BTN_BASE, BTN_SIZES, Logo, btn } from './ui';
 import { install, useHashRoute } from '../lib/hooks';
 import { applyProjector, useProjector } from '../lib/projector';
@@ -81,7 +81,9 @@ export function Shell({ user, onLogout, children }) {
     const badges = useNavBadges();
     // Staff run the platform: the admin console's sections replace the study app's destinations.
     const staff = !!(user && user.is_staff);
-    const { groups: studyGroups, account } = navFor(user, extensionNav, navFlags);
+    const { groups: studyGroups, account, within } = navFor(user, extensionNav, navFlags);
+    // A page reached from inside a daily destination (a course tool, a study plan) lights that destination up.
+    const parent = staff ? null : parentOf(route, within);
     const groups = staff ? [] : studyGroups;
     const primary = staff ? ADMIN_SECTIONS : DAILY;
     const bar = staff ? ADMIN_SECTIONS.filter(s => s.bar) : DAILY;
@@ -91,7 +93,7 @@ export function Shell({ user, onLogout, children }) {
         ? [{ key: 'admin', icon: 'bi-shield-lock', label: t('nav.adminConsole'), items: ADMIN_SECTIONS.filter(s => !s.bar) }]
         : groups.map(g => ({ ...g, items: g.items.filter(n => !barPaths.includes(n.path)) })).filter(g => g.items.length);
     const toolsActive = groups.some(g => g.items.some(n => isActive(route, n.path))) && !DAILY.some(n => isActive(route, n.path));
-    const moreActive = !bar.some(n => isCurrent(route, n))
+    const moreActive = !parent && !bar.some(n => isCurrent(route, n))
         && (toolsActive || sheetGroups.some(g => g.items.some(n => isCurrent(route, n))) || account.some(n => isActive(route, n.path)));
     const pageKey = route.split('?')[0];
 
@@ -108,9 +110,10 @@ export function Shell({ user, onLogout, children }) {
                     </a>
                     <nav aria-label={staff ? t('nav.adminConsole') : t('shell.primary')} className="hidden lg:flex items-center gap-1 relative">
                         {primary.map(n => {
-                            const active = isCurrent(route, n);
+                            const exact = isCurrent(route, n);
+                            const active = exact || n.path === parent;
                             return (
-                                <a key={n.path} href={n.path} aria-current={active ? 'page' : undefined} title={n.label}
+                                <a key={n.path} href={n.path} aria-current={exact ? 'page' : active ? 'true' : undefined} title={n.label}
                                    className={`relative px-3 py-2 rounded-lg text-sm font-medium transition inline-flex items-center gap-1.5 ${active ? 'text-accent bg-accent/10' : 'text-ink-muted hover:text-ink hover:bg-white/5'}`}>
                                     <i className={`bi ${n.icon}`} aria-hidden="true" /><span className="hidden xl:inline">{n.label}</span>
                                     {staff && <NavBadge count={badges[n.id]} className="absolute -top-1 -right-1 xl:static" />}
@@ -200,9 +203,10 @@ export function Shell({ user, onLogout, children }) {
             <nav aria-label={staff ? t('nav.adminConsole') : t('shell.primary')} className="bottom-nav fixed bottom-0 inset-x-0 z-50 glass border-t border-white/5 lg:hidden pb-[env(safe-area-inset-bottom)]">
                 <div className="grid grid-cols-5">
                     {bar.map(n => {
-                        const active = isCurrent(route, n);
+                        const exact = isCurrent(route, n);
+                        const active = exact || n.path === parent;
                         return (
-                            <a key={n.path} href={n.path} aria-current={active ? 'page' : undefined}
+                            <a key={n.path} href={n.path} aria-current={exact ? 'page' : active ? 'true' : undefined}
                                className={`relative flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium transition ${active ? 'text-accent' : 'text-ink-muted'}`}>
                                 {active && <span className="absolute top-0 h-0.5 w-8 rounded-full bg-accent" />}
                                 <i className={`bi ${n.icon} text-lg leading-none`} aria-hidden="true" />{n.short || n.label}
