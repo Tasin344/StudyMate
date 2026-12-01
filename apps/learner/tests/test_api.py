@@ -114,6 +114,33 @@ class RepairApiTests(LearnerFixture):
         self.assertNotIn("correct_index", response.data["quiz"]["questions"][0])
         self.assertEqual(response.data["reader"]["page"], 2)
 
+    def test_opening_the_repair_again_reuses_its_quiz_until_it_is_taken(self):
+        # Two tabs, a double click or a page mounted twice must not pile up identical repair quizzes.
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from apps.quizzes.models import Quiz, QuizAttempt
+
+        self.submit([WRONG, WRONG, WRONG, WRONG, 0])
+        light = Concept.objects.get(course=self.course, key="light reaction")
+        first = self.client.post("/api/learner/repair/", {"concept": light.pk}, format="json")
+        again = self.client.post("/api/learner/repair/", {"concept": light.pk}, format="json")
+        self.assertEqual((first.status_code, again.status_code), (201, 201))
+        self.assertEqual(again.data["quiz"]["id"], first.data["quiz"]["id"])
+        self.assertEqual(again.data["generated"], 0)
+        repairs = Quiz.objects.filter(user=self.user, title__contains="Repair:")
+        self.assertEqual(repairs.count(), 1)
+
+        QuizAttempt.objects.create(quiz=repairs.get(), user=self.user, course=self.course)  # taken: the next repair is fresh
+        taken = self.client.post("/api/learner/repair/", {"concept": light.pk}, format="json")
+        self.assertNotEqual(taken.data["quiz"]["id"], first.data["quiz"]["id"])
+
+        Quiz.objects.filter(pk=taken.data["quiz"]["id"]).update(created_at=timezone.now() - timedelta(hours=2))
+        stale = self.client.post("/api/learner/repair/", {"concept": light.pk}, format="json")  # old and untaken: fresh too
+        self.assertNotIn(stale.data["quiz"]["id"], {first.data["quiz"]["id"], taken.data["quiz"]["id"]})
+        self.assertEqual(Quiz.objects.filter(user=self.user, title__contains="Repair:").count(), 3)
+
     def test_repair_of_someone_elses_concept_is_404(self):
         other = make_course(make_user("stranger3"), code="Y 1")
         concept = Concept.objects.create(course=other, name="Secret")

@@ -24,7 +24,8 @@ only on those accounts. Commit under test: `d542c8b` plus the fixes listed in se
 | Older server pages | 37 pages x 3 roles | 0 server errors |
 | Speed | 15 main API calls on the showcase account | all under 100 ms (median) |
 
-Defects found: **4** (1 high, 3 low) - all fixed in this pass. Observations (no change needed or
+Defects found: **5** (1 high, 1 medium, 3 low) - all fixed. D5 was found after the pass, while capturing
+the user manual's screenshots. Observations (no change needed or
 outside the code): 4, in section 5.
 
 ## 2. Findings
@@ -36,6 +37,7 @@ outside the code): 4, in section 5.
 | D1 | High (CI) | Security gate | bandit's blocking high-severity rule failed on 3 uses of SHA-1 (cache keys and an avatar URL version, `verification_eval.py`, `serializers.py`, `leaderboard.py`): the CI security job would be red. | `hashlib.sha1(..., usedforsecurity=False)`; the gate passes. |
 | D2 | Low | API | `GET /api/learner/forecast/`, `/learner/answers/`, `/learner/answers/questions/` without `?course=` answered 404 "That course does not exist." - their siblings answer 400 "Choose a course.". | Same 400 `course_required`; `apps/api/tests_course_param.py`. |
 | D3 | Low | Accessibility | The "Page not found" page had no top-level heading (its title was an `h3`). | `EmptyState` takes a heading level; not-found uses `h1`; e2e `nav.spec.js` "unknown addresses". |
+| D5 | Medium | Navigation | Every page mounted twice per navigation: App and the Shell each kept their own copy of the address, updated by separate `hashchange` listeners that React rendered one after the other, and the Shell's container key changed one render late. Every page fetched its data twice, and the 5-minute repair page (which creates its quiz when it opens) made two identical quizzes. | App passes `route` to the Shell (one route state). The repair endpoint also reuses an untaken repair quiz from the last 30 minutes, with a row lock so two requests at once make one quiz (checked live: two simultaneous requests, one quiz). Tests: e2e `navigation-once.spec.js`, `RepairApiTests.test_opening_the_repair_again_reuses_its_quiz_until_it_is_taken`. |
 | D4 | Low | Test reliability | The leaderboard light-theme contrast check failed once under full-suite load (axe measured during the 0.25 s theme fade) and passed 12/12 alone. | e2e `settled()` waits for finite CSS transitions before every axe scan in the design specs. |
 
 ### 2.2 Checked and accepted
@@ -57,6 +59,7 @@ outside the code): 4, in section 5.
 - Playwright (`npx playwright test --workers=2`, e2e server on :8020, local AI): before the fixes
   365 passed / 1 flaky (D4); **after the fixes 368 passed, 0 failed, 0 flaky** (11.1 min; 53 skipped
   by design - tests written for desktop only or phone only). New: the not-found heading test (D3).
+  After D5: Django **2007 OK**, Playwright **372 passed, 0 failed** (53 skipped by design).
 
 ## 4. Live checks (real server, real AI)
 

@@ -21,6 +21,7 @@ from __future__ import annotations
 import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
+from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
@@ -57,6 +58,8 @@ FIT_MAX_OBSERVATIONS = 2000
 REPAIR_CARDS = 8
 #: Fewer linked questions than this and a repair session tries to generate more.
 REPAIR_MIN_QUESTIONS = 3
+# A repair quiz opened again within this window and not taken yet is reused (the page caches it as long).
+REPAIR_REUSE_WINDOW = timedelta(minutes=30)
 
 
 # ---------------------------------------------------------------------------
@@ -650,42 +653,67 @@ def _copy(question) -> dict:
             "source_document_id": question.source_document_id, "source_page": question.source_page}
 
 
+def _create_repair_quiz(Quiz, Question, user, concept: Concept, title: str, items: list[dict]):
+    """The repair quiz with its questions linked to ``concept`` (inside the caller's transaction)."""
+    quiz = Quiz.objects.create(
+        user=user, course=concept.course, title=title,
+        description=f"A short repair session on {concept.name}."[:500],
+        difficulty=Quiz.Difficulty.MEDIUM, source=Quiz.Source.WEAK_TOPICS, topic_tags=[concept.name[:100]],
+    )
+    copies = Question.objects.bulk_create([
+        Question(quiz=quiz, order=order, points=1.0, **{**item, "topic": item["topic"] or concept.name[:100]})
+        for order, item in enumerate(items)
+    ])
+    QuestionConcept.objects.bulk_create(
+        [QuestionConcept(question=q, concept=concept, weight=1.0, method=LinkMethod.TOPIC) for q in copies],
+        ignore_conflicts=True,
+    )
+    documents = {item["source_document_id"] for item in items if item["source_document_id"]}
+    if documents:
+        quiz.source_documents.set(documents)
+    return quiz
+
+
 def create_repair_session(user, concept: Concept, *, questions: int | None = None) -> dict:
     """A five-minute repair session on ``concept``: a short quiz, its flashcards and the reader page.
 
     ``questions``: how many quiz questions (default ``LEARNER_REPAIR_QUESTIONS``).
     """
+    from django.contrib.auth import get_user_model
+
     from apps.quizzes.models import Flashcard, Question, Quiz
 
     course = concept.course
-    link_items(course, only_unlinked=True)
-    limit = max(1, int(questions or settings.LEARNER_REPAIR_QUESTIONS))
-    items = [_copy(q) for q in _repair_questions(user, concept, limit)]
-    generated = 0
-    if len(items) < min(REPAIR_MIN_QUESTIONS, limit):
-        extra = _generate_questions(user, concept, limit - len(items))
-        generated = len(extra)
-        items += extra
+    title = f"{course.code} · Repair: {concept.name}"[:255]
 
-    quiz = None
+    def recent_untaken():
+        # Opening the repair again (another tab, a double click) reuses its quiz until it is taken.
+        return (Quiz.objects.filter(user=user, course=course, source=Quiz.Source.WEAK_TOPICS, title=title,
+                                    created_at__gte=timezone.now() - REPAIR_REUSE_WINDOW, attempts__isnull=True)
+                .order_by("-created_at").first())
+
+    quiz = recent_untaken()
+    generated = 0
+    items = []
+    if quiz is None:
+        link_items(course, only_unlinked=True)
+        limit = max(1, int(questions or settings.LEARNER_REPAIR_QUESTIONS))
+        items = [_copy(q) for q in _repair_questions(user, concept, limit)]
+        if len(items) < min(REPAIR_MIN_QUESTIONS, limit):
+            extra = _generate_questions(user, concept, limit - len(items))
+            generated = len(extra)
+            items += extra
+
     if items:
         with transaction.atomic():
-            quiz = Quiz.objects.create(
-                user=user, course=course, title=f"{course.code} · Repair: {concept.name}"[:255],
-                description=f"A short repair session on {concept.name}."[:500],
-                difficulty=Quiz.Difficulty.MEDIUM, source=Quiz.Source.WEAK_TOPICS, topic_tags=[concept.name[:100]],
-            )
-            copies = Question.objects.bulk_create([
-                Question(quiz=quiz, order=order, points=1.0, **{**item, "topic": item["topic"] or concept.name[:100]})
-                for order, item in enumerate(items)
-            ])
-            QuestionConcept.objects.bulk_create(
-                [QuestionConcept(question=q, concept=concept, weight=1.0, method=LinkMethod.TOPIC) for q in copies],
-                ignore_conflicts=True,
-            )
-            documents = {item["source_document_id"] for item in items if item["source_document_id"]}
-            if documents:
-                quiz.source_documents.set(documents)
+            # One repair quiz at a time per student: two requests at once queue on this row lock, and
+            # the second finds the first one's quiz instead of creating an identical one.
+            get_user_model().objects.select_for_update().filter(pk=user.pk).exists()
+            quiz = recent_untaken()
+            if quiz is not None:
+                generated = 0
+            else:
+                quiz = _create_repair_quiz(Quiz, Question, user, concept, title, items)
 
     now = timezone.now()
     cards = list(

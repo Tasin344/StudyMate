@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { LanguageMenuItems, LanguageToggle } from './LanguageSwitcher';
 import { ADMIN_SECTIONS, DAILY, isCurrent, navFor, parentOf, useNavBadges, useNavFlags } from './navigation';
 import { Avatar, BTN_BASE, BTN_SIZES, Logo, btn } from './ui';
-import { install, useHashRoute } from '../lib/hooks';
+import { install } from '../lib/hooks';
 import { applyProjector, useProjector } from '../lib/projector';
 import { t } from '../lib/i18n';
 
@@ -20,8 +20,10 @@ function NavBadge({ count, className = '' }) {
     );
 }
 
-export function Shell({ user, onLogout, children }) {
-    const { route } = useHashRoute();
+// `route` comes from App: one copy of the address for the page and the frame. With its own
+// hashchange listener the Shell re-rendered separately after App, its container key (pageKey)
+// changed one render later and every page mounted twice (double fetches, two repair quizzes).
+export function Shell({ user, onLogout, route, children }) {
     const [dark, setDark] = useState(() => localStorage.getItem('sm_theme') !== 'light');
     const [menuOpen, setMenuOpen] = useState(false);
     const [moreOpen, setMoreOpen] = useState(false);

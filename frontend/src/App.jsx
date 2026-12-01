@@ -116,7 +116,7 @@ export function App() {
 
     return (
         <>
-            <Shell user={user} onLogout={logout}>
+            <Shell user={user} onLogout={logout} route={route}>
                 <ErrorBoundary key={r}>{page}</ErrorBoundary>
             </Shell>
             <InstallBanner
