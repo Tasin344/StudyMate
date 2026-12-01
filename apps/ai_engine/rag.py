@@ -384,7 +384,12 @@ class RAGService:
           passages ARE that page, in reading order (its neighbours when it has no text);
         * anything else: the open document is searched first and its passages on the open
           page and the pages next to it come first; when the document has nothing on the
-          question, the whole course is searched as usual.
+          question, the whole course is searched, with the open page's passages in front;
+        * when nothing matches the question's words anywhere (an English question about a
+          Bangla page, "what is the position vector of D?" on a maths paper): the open page
+          itself. The student is looking at it - the model reads it and answers, or says the
+          page does not cover it (then the web). Seen live: 9 of 16 such questions about a
+          Bangla paper never reached the model and were answered from the web.
         """
         started = time.perf_counter()
         text = normalize_text(question or "").strip()
@@ -417,6 +422,23 @@ class RAGService:
         # Nothing in the open document: the whole course, with the question understood once.
         whole = self.search(question, user_id=user_id, course_id=course_id, top_k=top_k,
                             translate=translate, understanding=scoped.understanding or understanding)
+        if whole.intent == SMALLTALK:
+            return whole
+        page = self._page_chunks(reading, [int(reading.page)], user_id=user_id, course_id=course_id)
+        if whole.chunks and whole.is_confident:
+            # Found elsewhere in the course: the open page still comes first, so the model sees both.
+            known = {c.chunk_id for c in page}
+            chunks = page + [c for c in whole.chunks if c.chunk_id not in known]
+            return replace(whole, chunks=chunks, reading=reading)
+        if page:
+            focus = tuple(sorted({int(c.page_number or 0) for c in page}))
+            logger.info("RAG reading user=%s course=%s document=%s pages=%s chunks=%d (open page: no match)",
+                        user_id, course_id, reading.document_id, ",".join(map(str, focus)), len(page))
+            return SearchResult(
+                chunks=page, threshold=self.threshold, intent=OVERVIEW, pages=list(focus),
+                reading=replace(reading, focus=focus), understanding=whole.understanding,
+                latency_ms=int((time.perf_counter() - started) * 1000),
+            )
         return replace(whole, reading=reading)
 
     @staticmethod

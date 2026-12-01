@@ -2424,7 +2424,8 @@
     "finding": "Finding videos that match your notes…",
     "couldNotLoad": "Couldn't load videos.",
     "addUnreachable": "Couldn't reach YouTube just now - try again in a moment.",
-    "addNoCaptions": "This video has no captions, so there is no transcript to add - try another one."
+    "addNoCaptions": "This video has no captions, so there is no transcript to add - try another one.",
+    "pageTopics": "Topics on this page"
   },
   "web": {
     "searching": "Searching the web for {query}…",
@@ -2935,7 +2936,9 @@
     "selectionAsk": "Explain this part of the page: \"{text}\"",
     "placeholder": "Ask about this page…",
     "couldNotStart": "Couldn't start the tutor for this document.",
-    "openReader": "Open in the reader"
+    "openReader": "Open in the reader",
+    "videos": "Videos for this page",
+    "videosAsk": "Suggest videos for this page."
   },
   "measured": {
     "eyebrow": "Evaluation",

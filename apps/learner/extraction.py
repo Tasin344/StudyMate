@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 import math
 import re
+import unicodedata
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
@@ -1003,6 +1004,70 @@ class BuildResult:
     linked: dict = field(default_factory=dict)
 
 
+# -- names read from a garbled Bangla text layer ----------------------------------------------
+#: Bangla signs that a broken text layer drops or puts out of place (vowel signs, hasanta,
+#: chandrabindu/anusvara/visarga, nukta, joiners): "লগািরদম" for "লগারিদম", "ভক্টর" for "ভেক্টর".
+_BN_SIGNS_RE = re.compile("[\u0981-\u0983\u09BC\u09BE-\u09CD\u09D7\u200C\u200D]")
+_BENGALI_RE = re.compile("[\u0980-\u09FF]")
+
+
+def _bangla_skeleton(name: str) -> str:
+    return re.sub(r"[\s_.\-]+", "", _BN_SIGNS_RE.sub("", unicodedata.normalize("NFC", name or ""))).casefold()
+
+
+def same_bangla_word(a: str, b: str) -> bool:
+    """Are two Bangla names the same word read twice, once from a garbled text layer?
+
+    The same letters without their signs ("লগািরদম" ~ "লগারিদম", "ডােমন" ~ "ডোমেন"), or the
+    garbled one missing a conjunct ("অব ান ভক্টর" ~ "অবস্থান ভেক্টর": its letters in order and
+    at least three quarters of them). Names without Bangla are never matched here.
+    """
+    if not (_BENGALI_RE.search(a or "") and _BENGALI_RE.search(b or "")):
+        return False
+    first, second = _bangla_skeleton(a), _bangla_skeleton(b)
+    if not first or not second:
+        return False
+    if first == second:
+        return True
+    short, long = sorted((first, second), key=len)
+    if len(short) < 3 or len(short) / len(long) < 0.75:
+        return False
+    letters = iter(long)
+    return all(ch in letters for ch in short)
+
+
+def _has_word(text: str, phrase: str) -> bool:
+    """Does ``phrase`` occur in ``text`` as whole words ("বহুপদ" is not a word of "বহুপদী রাশি")?"""
+    if not text or not phrase:
+        return False
+    return bool(re.search(rf"(?<![\w\u0980-\u09FF]){re.escape(phrase)}(?![\w\u0980-\u09FF])", text))
+
+
+def _text_twin(name: str, course_text: str) -> str:
+    """The phrase of the course's text a garbled name is a reading of ("রঞ্জ" -> "রেঞ্জ"), or ""."""
+    size = len(name.split())
+    words = re.findall(r"[\u0980-\u09FF]+", course_text or "")
+    found = {" ".join(words[i:i + size]) for i in range(len(words) - size + 1)
+             if _bangla_skeleton(" ".join(words[i:i + size])) == _bangla_skeleton(name)}
+    found.discard(name)
+    return found.pop() if len(found) == 1 else ""
+
+
+def _garbled_twin(concept, saved: list, course_text: str):
+    """The re-read concept a practised, now-stale concept is a garbled reading of (or None).
+
+    Only when its name no longer occurs in the course's text (the broken layer is gone) and
+    exactly one kept concept matches - an exact letter match wins over a missing conjunct.
+    """
+    name = unicodedata.normalize("NFC", concept.name or "")
+    if not _BENGALI_RE.search(name) or _has_word(course_text, name):
+        return None
+    candidates = [s for s in saved if s.pk != concept.pk and same_bangla_word(name, s.name)]
+    exact = [s for s in candidates if _bangla_skeleton(s.name) == _bangla_skeleton(name)]
+    pool = exact or candidates
+    return pool[0] if len(pool) == 1 else None
+
+
 @dataclass
 class _Merged:
     key: str
@@ -1101,7 +1166,8 @@ def build_concept_map(course, *, refresh: bool = False) -> BuildResult:
 
     edges = _course_edges(ranked, keys, alias_of, llm_edges, [s for _, s in all_sentences], first_seen)
     method = Method.LLM if any(e.method == Method.LLM for e in extractions) else Method.HEURISTIC
-    result = _save(course, ranked, edges, method if ranked else "")
+    course_text = unicodedata.normalize("NFC", "\n".join(s.text for _, s in all_sentences))
+    result = _save(course, ranked, edges, method if ranked else "", course_text=course_text)
     result.documents = len(documents)
     return result
 
@@ -1146,7 +1212,7 @@ def _course_edges(ranked, keys, alias_of, llm_edges, sentences, first_seen):
     return {pair: (kept[pair], candidates[pair][1], candidates[pair][2]) for pair in kept}
 
 
-def _save(course, ranked, edges, method) -> BuildResult:
+def _save(course, ranked, edges, method, *, course_text: str = "") -> BuildResult:
     with transaction.atomic():
         state, _ = ConceptMap.objects.select_for_update().get_or_create(course=course)
         existing = list(Concept.objects.filter(course=course))
@@ -1189,6 +1255,27 @@ def _save(course, ranked, edges, method) -> BuildResult:
         stale = [c for c in existing if c.pk not in used]
         practised = set(MasteryEvent.objects.filter(concept_id__in=[c.pk for c in stale]).values_list(
             "concept_id", flat=True))
+        # A name read from a garbled Bangla text layer ("লগািরদম") whose document was re-read: its
+        # history moves to the corrected concept ("লগারিদম") and the garbled name goes.
+        replay_users: set = set()
+        kept = list(saved.values())
+        for concept in stale:
+            twin = _garbled_twin(concept, kept, course_text) if concept.pk in practised else None
+            if twin is None:
+                if concept.pk in practised and _BENGALI_RE.search(concept.name or "") \
+                        and not _has_word(course_text, unicodedata.normalize("NFC", concept.name)):
+                    # No re-read concept: take the word from the text, keep the concept and its history.
+                    word = _text_twin(unicodedata.normalize("NFC", concept.name), course_text)
+                    if word and normalize_key(word) not in by_key and normalize_key(word) not in saved:
+                        logger.info("Concept map of %s: %r read again as %r", course.pk, concept.name, word)
+                        concept.name, concept.key = word[:150], normalize_key(word)[:150]
+                        concept.save(update_fields=["name", "key", "updated_at"])
+                continue
+            events = MasteryEvent.objects.filter(concept=concept)
+            replay_users |= set(events.values_list("user_id", flat=True))
+            events.update(concept=twin)
+            practised.discard(concept.pk)
+            logger.info("Concept map of %s: history of %r moved to %r", course.pk, concept.name, twin.name)
         # Concepts a student practised stay (their history is kept), unless today's rules
         # say the name is not a concept at all ("content", "student s" from an older extractor).
         Concept.objects.filter(pk__in=[
@@ -1208,4 +1295,11 @@ def _save(course, ranked, edges, method) -> BuildResult:
         state.built_at = timezone.now()
         state.save()
     linked = link_items(course)
+    if replay_users:
+        from django.contrib.auth import get_user_model
+
+        from .services import replay
+
+        for user in get_user_model().objects.filter(pk__in=replay_users):
+            replay(user, course)  # the moved answers count for the corrected concept
     return BuildResult(concepts=state.concept_count, edges=len(edges), method=method, linked=linked)

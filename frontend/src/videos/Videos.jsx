@@ -23,12 +23,18 @@ export function fmtDuration(seconds) {
 /** Views as "1.2M" / "১২ লাখ" style compact numbers. */
 const fmtViews = (n) => new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 }).format(Number(n) || 0);
 
-export function videosUrl({ courseId, q, concept, language, shown }) {
+// reading = {document, page}: asked from the reader - the open page names the topic (the server
+// lists the page's `topics`; a request that only points at the page searches the first one).
+export function videosUrl({ courseId, q, concept, language, shown, reading }) {
     const params = new URLSearchParams({ course: courseId });
     if (shown) params.set('shown', String(shown));
     if (q) params.set('q', String(q).slice(0, 300));
     if (concept) params.set('concept', concept);
     if (language) params.set('language', language);
+    if (reading && reading.document) {
+        params.set('document', reading.document);
+        params.set('page', String(reading.page || 1));
+    }
     return `/learner/videos/?${params.toString()}`;
 }
 
@@ -156,13 +162,55 @@ export function SearchLinkCard({ payload }) {
     );
 }
 
-/** The cards of a suggestion payload ({source, videos, search_url, ...}). */
-export function VideoCards({ payload, courseId, className = '' }) {
-    if (!payload) return null;
-    const videos = payload.videos || [];
-    if (payload.source !== 'youtube' || !videos.length) return <div className={className}><SearchLinkCard payload={payload} /></div>;
+/**
+ * "Topics on this page": the page's other topics (payload.topics, from the reader) as chips; picking
+ * one loads its videos in place. A page often covers several topics (a question paper: polynomials,
+ * logarithms, vectors) and the first one is only a guess.
+ */
+function PageTopics({ payload, current, onPick, busy }) {
+    const topics = (payload && payload.topics) || [];
+    if (topics.length < 2) return null;
     return (
-        <div className={className}>
+        <div className="mb-2" data-testid="video-page-topics">
+            <p className="text-[11px] text-ink-muted mb-1">{t('videos.pageTopics')}</p>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('videos.pageTopics')}>
+                {topics.map(topic => (
+                    <button key={topic} type="button" onClick={() => onPick(topic)} disabled={busy} aria-pressed={topic === current}
+                            lang={/[\u0980-\u09ff]/.test(topic) ? 'bn' : undefined}
+                            className={`px-2.5 py-1 rounded-full text-[11px] border transition-colors disabled:opacity-60 ${topic === current
+                                ? 'bg-violet/15 border-violet/40 text-violet' : 'bg-white/5 border-white/10 text-ink-muted hover:text-ink hover:border-white/20'}`}>
+                        {topic}
+                    </button>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+/** The cards of a suggestion payload ({source, videos, search_url, topics?, ...}); `reading` lets the page's topic chips reload it. */
+export function VideoCards({ payload: initial, courseId, className = '', reading = null }) {
+    const [payload, setPayload] = useState(initial);
+    const [busy, setBusy] = useState(false);
+    const mounted = useRef(true);
+    useEffect(() => () => { mounted.current = false; }, []);
+    useEffect(() => { setPayload(initial); }, [initial]);
+    if (!payload) return null;
+    const pick = async (topic) => {
+        if (!reading || !courseId || topic === payload.topic) return;
+        setBusy(true);
+        try {
+            const data = await API.get(videosUrl({ courseId, q: topic, reading }));
+            if (mounted.current) setPayload({ ...data, topics: (data.topics && data.topics.length) ? data.topics : payload.topics });
+        } catch { /* keep the current list */ } finally {
+            if (mounted.current) setBusy(false);
+        }
+    };
+    const chips = reading ? <PageTopics payload={payload} current={payload.topic} onPick={pick} busy={busy} /> : null;
+    const videos = payload.videos || [];
+    if (payload.source !== 'youtube' || !videos.length) return <div className={className}>{chips}<SearchLinkCard payload={payload} /></div>;
+    return (
+        <div className={className} aria-busy={busy || undefined}>
+            {chips}
             <ul className="space-y-2" aria-label={t('videos.listLabel', { topic: payload.topic || '' })} data-testid="video-cards">
                 {videos.map(v => <VideoCard key={v.id} video={v} courseId={courseId} />)}
             </ul>
@@ -178,7 +226,7 @@ export function VideoCards({ payload, courseId, className = '' }) {
  * "Videos on this" under a tutor answer (q = the question) and "Watch a video"
  * for a concept (concept = its id).
  */
-export function VideoSuggestButton({ courseId, q, concept, language, label, icon = 'bi-youtube', buttonClass, testId }) {
+export function VideoSuggestButton({ courseId, q, concept, language, label, icon = 'bi-youtube', buttonClass, testId, reading = null }) {
     const [open, setOpen] = useState(false);
     const [payload, setPayload] = useState(null);
     const [state, setState] = useState('idle'); // idle | loading | error
@@ -188,7 +236,7 @@ export function VideoSuggestButton({ courseId, q, concept, language, label, icon
     const load = async () => {
         setState('loading');
         try {
-            const data = await API.get(videosUrl({ courseId, q, concept, language }));
+            const data = await API.get(videosUrl({ courseId, q, concept, language, reading }));
             if (mounted.current) { setPayload(data); setState('idle'); }
         } catch (err) {
             if (mounted.current) setState('error');
@@ -217,7 +265,7 @@ export function VideoSuggestButton({ courseId, q, concept, language, label, icon
                             <button type="button" onClick={load} className="underline underline-offset-2">{t('common.tryAgain')}</button>
                         </p>
                     )}
-                    {state === 'idle' && payload && <VideoCards payload={payload} courseId={courseId} />}
+                    {state === 'idle' && payload && <VideoCards payload={payload} courseId={courseId} reading={reading} />}
                 </div>
             )}
         </div>

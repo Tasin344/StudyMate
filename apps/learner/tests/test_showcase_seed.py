@@ -26,6 +26,14 @@ from apps.quizzes.models import Quiz, QuizAttempt
 
 
 @override_settings(AI_PROVIDER="local", OPENROUTER_API_KEY="", GEMINI_API_KEY="")
+
+def history(attempts):
+    """The seeded history, without this week's check (ensure_this_week): that one is only taken when
+    the history - dated days back - falls before this Monday, so the total depends on the weekday."""
+    from apps.learner.showcase.extras import WEEKLY_CHECK
+
+    return attempts.exclude(quiz__title=WEEKLY_CHECK[0])
+
 class SeedShowcaseTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -91,7 +99,7 @@ class SeedShowcaseTests(TestCase):
         return ", ".join(f"{m.concept.key}={m.probability:.2f}" for m in rows.order_by("probability"))
 
     def test_history_points_at_the_light_reactions(self):
-        self.assertEqual(QuizAttempt.objects.filter(user=self.user, course=self.course).count(), 3)
+        self.assertEqual(history(QuizAttempt.objects.filter(user=self.user, course=self.course)).count(), 3)
         self.assertEqual(ChatSession.objects.filter(user=self.user, course=self.course).count(), 4)
         self.assertLess(self.mastery("light dependent reaction"), 0.38, self.state())
         self.assertGreaterEqual(self.mastery("chlorophyll"), 0.7, self.state())
@@ -145,7 +153,7 @@ class SeedShowcaseTests(TestCase):
             call_command("seed_showcase", stdout=out)
         self.assertIn("history kept", out.getvalue())
         self.assertEqual(Course.objects.filter(owner=self.user, code="BIO 101").get().pk, self.course.pk)
-        self.assertEqual(QuizAttempt.objects.filter(user=self.user).count(), 3)
+        self.assertEqual(history(QuizAttempt.objects.filter(user=self.user)).count(), 3)
 
     def vectors(self, documents):
         store = VectorStore()
@@ -179,7 +187,7 @@ class SeedShowcaseTests(TestCase):
                 call_command("seed_showcase", "--reset", stdout=StringIO())
             course = Course.objects.get(owner=self.user, code="BIO 101")
             self.assertNotEqual(course.pk, self.course.pk)
-            self.assertEqual(QuizAttempt.objects.filter(user=self.user).count(), 3)
+            self.assertEqual(history(QuizAttempt.objects.filter(user=self.user)).count(), 3)
             self.assertEqual({stored for stored, _ in self.vectors(old).values()}, {0})
             counts = self.vectors(Document.objects.filter(course=course))
             self.assertTrue(all(stored == chunks > 0 for stored, chunks in counts.values()), counts)

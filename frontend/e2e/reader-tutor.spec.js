@@ -135,6 +135,51 @@ test.describe('Read with the tutor', () => {
         await expect(panel.getByRole('link', { name: `Open ${doc.title} at page 2` })).toBeVisible();
     });
 
+    test('videos follow the open page: the Videos button, "Videos on this" and the page\'s topic chips', async ({ page }, testInfo) => {
+        // Reported: videos under "Summarise this page" were about the course title, not the page.
+        test.skip(isMobile(testInfo), 'one layout is enough for the request contract');
+        await page.route('https://i.ytimg.com/**', route => route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.alloc(0) }));
+        await page.goto(`/#/read/${doc.id}?page=2`);
+        const panel = page.getByRole('complementary', { name: 'Read with the tutor' });
+        await expect(panel).toBeVisible();
+
+        // The quick action asks the chat for this page's videos (the real server: a YouTube search link on e2e).
+        let response = asked(page);
+        await panel.getByRole('button', { name: 'Videos for this page' }).click();
+        expect(JSON.parse((await response).request().postData())).toMatchObject({
+            question: 'Suggest videos for this page.', document: doc.id, page: 2 });
+        const card = panel.getByTestId('video-search-link').or(panel.getByTestId('video-cards'));
+        await expect(card.first()).toBeVisible({ timeout: 30_000 });
+        await expect(panel.getByTestId('video-search-link').first()).not.toContainText('Suggest videos');
+
+        // "Videos on this" under an answer sends the open page; the topic chips switch the list in place.
+        response = asked(page);
+        await panel.getByRole('button', { name: 'Summarise this page' }).click();
+        await response;
+        const requests = [];
+        await page.route('**/api/learner/videos/**', async (route) => {
+            const url = new URL(route.request().url());
+            requests.push(Object.fromEntries(url.searchParams));
+            const topic = url.searchParams.get('q') === 'Translation' ? 'Translation' : 'Ribosomes';
+            await route.fulfill({ json: {
+                query: topic, topic, language: 'en', source: 'youtube', topics: ['Ribosomes', 'Translation', 'Transfer RNA'],
+                search_url: `https://www.youtube.com/results?search_query=${topic}`,
+                videos: [{ id: topic === 'Translation' ? 'ttttttttttt' : 'rrrrrrrrrrr', title: `${topic} in five minutes`, channel: 'Bio',
+                           duration_seconds: 300, views: 10, thumbnail: 'https://i.ytimg.com/vi/x/mqdefault.jpg',
+                           url: 'https://www.youtube.com/watch?v=x', match: 50, why: [], from: null }],
+            } });
+        });
+        await panel.getByTestId('videos-on-this').last().click();
+        await expect(panel.getByText('Ribosomes in five minutes')).toBeVisible();
+        expect(requests[0]).toMatchObject({ document: doc.id, page: '2', q: 'Summarise this page.' });
+        const chips = panel.getByTestId('video-page-topics');
+        await expect(chips.getByRole('button', { name: 'Ribosomes' })).toHaveAttribute('aria-pressed', 'true');
+        await chips.getByRole('button', { name: 'Translation' }).click();
+        await expect(panel.getByText('Translation in five minutes')).toBeVisible();
+        await expect(chips.getByRole('button', { name: 'Translation' })).toHaveAttribute('aria-pressed', 'true');
+        expect(requests[1]).toMatchObject({ document: doc.id, page: '2', q: 'Translation' });
+    });
+
     test('phone: a floating button opens the tutor sheet; Escape closes it and a citation uncovers the page', async ({ page }, testInfo) => {
         test.skip(!isMobile(testInfo), 'the sheet is the phone layout');
         await page.goto(`/#/read/${doc.id}?page=2`);

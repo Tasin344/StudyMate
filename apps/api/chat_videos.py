@@ -23,9 +23,10 @@ from django.http import StreamingHttpResponse
 from rest_framework import status
 from rest_framework.response import Response
 
-from apps.ai_engine.intents import VIDEOS, classify_intent, mentions_bangla, video_topic
+from apps.ai_engine.intents import VIDEOS, classify_intent, mentions_bangla, video_complaint, video_topic
 from apps.chat.models import Message
-from apps.learner.videos import SEARCH_LINK, build_query, course_subject, search_url, suggest_videos
+from apps.learner.videos import (SEARCH_LINK, build_query, course_subject, document_topic, page_topics, search_url,
+                                 suggest_videos)
 
 from .serializers import MessageSerializer
 
@@ -47,9 +48,14 @@ def _language(question: str, language: str) -> str:
     return "bn" if mentions_bangla(question) else ("bn" if language == "bn" else "en")
 
 
-def _request_text(session, question: str, current: Message | None) -> str:
-    """The request, or - for "suggest me some videos" - the question asked before it."""
-    if video_topic(question):
+def _request_text(session, question: str, current: Message | None, reading=None) -> str:
+    """The request, or - for "suggest me some videos" / "videos are wrong" - the question asked before it.
+
+    In the reader a request without a topic of its own is about the open page (suggest_videos).
+    """
+    if reading is not None:
+        return question
+    if video_topic(question) and not video_complaint(question):
         return question
     previous = (Message.objects.filter(session=session, role=Message.Role.USER)
                 .exclude(pk=getattr(current, "pk", None)).order_by("-created_at").first())
@@ -66,7 +72,19 @@ def _fallback(course, q: str, language: str) -> dict:
             "search_url": search_url(query)}
 
 
-def _suggestions(request, view, course, q: str, language: str) -> dict:
+def _page_args(reading) -> dict:
+    """Read with the tutor: the open page's topics for :func:`suggest_videos` (nothing without it)."""
+    if reading is None:
+        return {}
+    from apps.documents.models import Document
+
+    document = Document.objects.filter(pk=reading.document_id).first()
+    if document is None:
+        return {}
+    return {"page_topics": page_topics(document, int(reading.page)), "page_title": document_topic(document)}
+
+
+def _suggestions(request, view, course, q: str, language: str, reading=None) -> dict:
     """The video list (a search link over the hourly limit or on any failure)."""
     from .views_videos import VideoSuggestionThrottle
 
@@ -75,13 +93,23 @@ def _suggestions(request, view, course, q: str, language: str) -> dict:
     except Exception:  # noqa: BLE001 - a broken cache must not block the reply
         allowed = True
     try:
-        return suggest_videos(request.user, course, q=q, language=language, allow_api=allowed)
+        return suggest_videos(request.user, course, q=q, language=language, allow_api=allowed, **_page_args(reading))
     except Exception:  # noqa: BLE001
         logger.exception("Video suggestions failed in the chat")
         return _fallback(course, q, language)
 
 
-def reply_text(payload: dict, language: str) -> str:
+def reply_text(payload: dict, language: str, *, complaint: bool = False) -> str:
+    """The sentence above the cards; after "videos are wrong" it starts with an apology."""
+    text = _reply_text(payload, language)
+    if not complaint:
+        return text
+    if language == "bn":
+        return f"দুঃখিত। {text}"
+    return f"Sorry about that. {text}"
+
+
+def _reply_text(payload: dict, language: str) -> str:
     topic = (payload.get("topic") or "").strip() or ("এই বিষয়" if language == "bn" else "this topic")
     found = payload.get("source") != SEARCH_LINK and payload.get("videos")
     matched = found and any(v.get("why") for v in payload.get("videos") or [])
@@ -99,7 +127,8 @@ def reply_text(payload: dict, language: str) -> str:
 
 
 def _store_reply(view, session, question: str, payload: dict, text: str, *, language: str, style: str,
-                 started: float) -> Message:
+                 started: float, extra: dict | None = None) -> Message:
+    extra = extra or {}
     with transaction.atomic():
         message = Message.objects.create(
             session=session,
@@ -110,7 +139,7 @@ def _store_reply(view, session, question: str, payload: dict, text: str, *, lang
             answer_style=style,
             language=language,
             latency_ms=int((time.perf_counter() - started) * 1000),
-            metadata={"intent": VIDEOS, "videos": payload},
+            metadata={"intent": VIDEOS, "videos": payload, **extra},
         )
         session.title = session.title if session.title != "New chat" else view._make_title(question)
         session.save(update_fields=["title", "updated_at"])
@@ -122,16 +151,17 @@ def _user_message(session, question: str, language: str) -> Message:
         return Message.objects.create(session=session, role=Message.Role.USER, content=question, language=language)
 
 
-def answer(view, request, session, course, question: str, language: str, style: str) -> Response:
+def answer(view, request, session, course, question: str, language: str, style: str, reading=None) -> Response:
     """The non-streamed turn (``POST /api/chats/<id>/ask/``)."""
     started = time.perf_counter()
     language = _language(question, language)
     user_message = _user_message(session, question, language)
-    payload = _suggestions(request, view, course, _request_text(session, question, user_message), language)
-    text = reply_text(payload, language)
+    payload = _suggestions(request, view, course, _request_text(session, question, user_message, reading), language,
+                           reading)
+    text = reply_text(payload, language, complaint=video_complaint(question))
     try:
         message = _store_reply(view, session, question, payload, text, language=language, style=style,
-                               started=started)
+                               started=started, extra={"reading": reading.metadata()} if reading else None)
     except Exception:  # noqa: BLE001
         logger.exception("Storing the video reply failed")
         user_message.delete()
@@ -152,20 +182,25 @@ def _sse(payload: dict) -> str:
     return f"data: {json.dumps(payload, cls=DjangoJSONEncoder, ensure_ascii=False)}\n\n"
 
 
-def answer_stream(view, request, session, course, question: str, language: str, style: str):
-    """The streamed turn: reply tokens, ``{"videos": ...}``, then ``done``."""
+def answer_stream(view, request, session, course, question: str, language: str, style: str, reading=None):
+    """The streamed turn: reply tokens, ``{"videos": ...}``, then ``done``.
+
+    ``reading``: asked from the reader - a request without a topic of its own ("videos for this
+    page", "videos are wrong") is about the open page's topics.
+    """
     started = time.perf_counter()
     language = _language(question, language)
     user_message = _user_message(session, question, language)
 
     def stream():
         try:
-            payload = _suggestions(request, view, course, _request_text(session, question, user_message), language)
-            text = reply_text(payload, language)
+            payload = _suggestions(request, view, course, _request_text(session, question, user_message, reading),
+                                   language, reading)
+            text = reply_text(payload, language, complaint=video_complaint(question))
             for token in re.findall(r"\S+\s*", text):
                 yield _sse({"token": token, "delta": token})
             message = _store_reply(view, session, question, payload, text, language=language, style=style,
-                                   started=started)
+                                   started=started, extra={"reading": reading.metadata()} if reading else None)
             yield _sse({"videos": payload})
             yield _sse({
                 "done": True,

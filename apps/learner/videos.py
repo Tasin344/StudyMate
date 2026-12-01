@@ -586,49 +586,120 @@ def warm(course, topics: list[str], language: str = "auto") -> None:
                 pass
 
 
+def page_topics(document, page: int, limit: int = 6) -> list[str]:
+    """The course concepts on one page of ``document``, in the order the page mentions them.
+
+    Read with the tutor: "Videos on this" under "Summarise this page" searched YouTube for the
+    button's words plus the course title ("Summarise this page Pattern recognition") while the
+    page was a Bangla maths paper. The page's own concepts name its topic; a page that mentions
+    none falls back to the concepts the map first found on it.
+    """
+    from apps.documents.models import DocumentPage
+
+    from .extraction import MentionFinder
+    from .models import Concept
+
+    concepts = list(Concept.objects.filter(course_id=document.course_id).order_by("order", "id"))
+    if not concepts:
+        return []
+    by_key = {c.key: c for c in concepts}
+    text = (DocumentPage.objects.filter(document=document, page_number=page)
+            .values_list("text", flat=True).first() or "")
+    names: list[str] = []
+    if text.strip():
+        finder = MentionFinder({c.key: [c.key, *[a for a in (c.aliases or []) if isinstance(a, str)]]
+                                for c in concepts})
+        for key, _, _ in finder.find(text):
+            name = by_key[key].name
+            if name not in names:
+                names.append(name)
+    if not names:
+        names = [c.name for c in concepts if c.source_document_id == document.id and c.source_page == page]
+    return names[:limit]
+
+
+def document_topic(document) -> str:
+    """A document's title as a search topic ("Math_Model_Question_50marks.pdf" -> "Math Model Question")."""
+    title = (getattr(document, "title", "") or getattr(document, "original_filename", "") or "").strip()
+    title = re.sub(r"\.(?:pdf|pptx?|docx?|txt|md|png|jpe?g|webp)$", "", title, flags=re.I)
+    words = [w for w in re.split(r"[\s_]+", title.replace(" - ", " ")) if w and not any(ch.isdigit() for ch in w)]
+    return " ".join(words) or title
+
+
 def suggest_videos(user, course, *, q: str = "", concept=None, language: str = "auto",
-                   allow_api: bool = True, shown: int | None = None) -> dict:
+                   allow_api: bool = True, shown: int | None = None, page_topics: list[str] | None = None,
+                   page_title: str = "") -> dict:
     """Video suggestions for a request or a concept of ``course``; never raises.
 
     Returns ``{query, topic, language, source, videos, search_url}`` where
     ``source`` is ``youtube`` (ranked videos) or ``search_link`` (just the
     "Search on YouTube" link: no key, switched off, over quota, offline, ...).
+
+    ``page_topics`` (read with the tutor: :func:`page_topics` of the open page, ``page_title``
+    its document's :func:`document_topic`): a request that only points at the page ("Summarise
+    this page", "videos for this page", "videos are wrong") searches the page's first topic, in
+    the page's language; the course title is left out - it says nothing about one page (a maths
+    paper in a "Pattern recognition" course). The payload also lists ``topics`` to switch to.
     """
+    from apps.ai_engine.reading import page_request_topic
+
     request_text = q or ""
+    reading = page_topics is not None
     topic = (getattr(concept, "name", "") or "").strip() if concept is not None else ""
-    if not topic:
+    own = ""
+    if not topic and reading:
+        own = video_topic(request_text) if page_request_topic(request_text) else ""
+        topic = own or (page_topics[0] if page_topics else (page_title or "").strip())
+    elif not topic:
         topic = video_topic(request_text)
-    subject = course_subject(course)
+    subject = "" if reading else course_subject(course)
     if not topic:
-        topic = subject or (getattr(course, "title", "") or "").strip() or "study"
+        topic = course_subject(course) or (getattr(course, "title", "") or "").strip() or "study"
     topic = topic[:120]
-    language = resolve_language(request_text or topic, language)
+    if reading and not own and script_of(topic) == "bengali":
+        language = "bn"  # the page's topic in Bangla: Bangla videos, whatever the chat's language
+    else:
+        language = resolve_language((own or request_text) if not reading or own else topic, language)
     query = build_query(topic, subject, language)
     result = {"query": query, "topic": topic, "language": language, "source": SEARCH_LINK, "videos": [],
               "search_url": search_url(query)}
+    if reading:
+        result["topics"] = list(page_topics or [])
     if not allow_api:
         return result
-    try:
-        candidates = fetch_candidates(query, language)
-    except YouTubeUnavailable as exc:
-        logger.info("Video suggestions as a search link (%s)", exc)
-        return result
-    except Exception:  # noqa: BLE001 - a search link, never an error
-        logger.exception("Video suggestions failed")
-        return result
-    try:
-        passages = notes_for(user, course, topic)
-        if concept is not None and getattr(concept, "description", ""):
-            source = getattr(concept, "source_document", None)
-            passages = [{"text": f"{concept.name}. {concept.description}",
-                         "document": getattr(source, "title", "") if source else "",
-                         "page": str(concept.source_page or "") if source else ""}] + passages
-        shown = int(shown or getattr(settings, "VIDEO_SUGGESTIONS_SHOWN", 4))
-        videos = rank(candidates, passages, topic=topic, language=language, shown=shown,
-                      course_df=course_df(user, course) if passages else None)
-    except Exception:  # noqa: BLE001
-        logger.exception("Ranking the video suggestions failed")
-        return result
-    if videos:
-        result.update(source=YOUTUBE, videos=videos)
+    # A topic read off the page is only a guess at what the student wants: when YouTube has
+    # nothing for it (seen live: the single Bangla word "বহুপদী"), the page's next topics.
+    attempts = [topic]
+    if reading and not own and concept is None:
+        attempts += [t for t in (page_topics or []) if t != topic][:2]
+    for attempt in attempts:
+        attempt_language = "bn" if script_of(attempt) == "bengali" and not own else language
+        attempt_query = query if attempt == topic else build_query(attempt[:120], subject, attempt_language)
+        try:
+            candidates = fetch_candidates(attempt_query, attempt_language)
+        except YouTubeUnavailable as exc:
+            logger.info("Video suggestions as a search link (%s)", exc)
+            return result
+        except Exception:  # noqa: BLE001 - a search link, never an error
+            logger.exception("Video suggestions failed")
+            return result
+        if not candidates:
+            continue
+        try:
+            passages = notes_for(user, course, attempt)
+            if concept is not None and getattr(concept, "description", ""):
+                source = getattr(concept, "source_document", None)
+                passages = [{"text": f"{concept.name}. {concept.description}",
+                             "document": getattr(source, "title", "") if source else "",
+                             "page": str(concept.source_page or "") if source else ""}] + passages
+            shown = int(shown or getattr(settings, "VIDEO_SUGGESTIONS_SHOWN", 4))
+            videos = rank(candidates, passages, topic=attempt, language=attempt_language, shown=shown,
+                          course_df=course_df(user, course) if passages else None)
+        except Exception:  # noqa: BLE001
+            logger.exception("Ranking the video suggestions failed")
+            return result
+        if videos:
+            result.update(query=attempt_query, topic=attempt[:120], language=attempt_language,
+                          search_url=search_url(attempt_query), source=YOUTUBE, videos=videos)
+            return result
     return result

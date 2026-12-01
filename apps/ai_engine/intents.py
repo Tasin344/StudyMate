@@ -241,6 +241,29 @@ def video_topic(text: str) -> str:
     return " ".join(tokens).strip(_EDGE_PUNCT + " ")
 
 
+# "videos are wrong", "you r suggesting wrong videos", "ভিডিওগুলো ভুল": a complaint about the videos
+# the tutor suggested. Seen live: it was searched on the web and answered with YouTube playback
+# tips. It is a request for better videos (the open page's, or the last question's topic).
+_COMPLAINT_WORDS = (r"(?:wrong|incorrect|irrelevant|unrelated|not\s+related|not\s+relevant|useless|off[-\s]?topic"
+                    r"|not\s+about|nothing\s+to\s+do|vul|bhul|thik\s+na|mile\s+na|milche\s+na)")
+#: Only after the videos (\"the videos are bad\"): \"show me different videos on X\" is a request.
+_COMPLAINT_AFTER = rf"(?:{_COMPLAINT_WORDS}|different|bad|not\s+good|not\s+helpful)"
+_VIDEO_COMPLAINT_RE = re.compile(
+    rf"\b(?:videos?|vodeos?|vids?)(?:\s+(?:gula|gulo|guli))?\s+(?:(?:you|u)\s+(?:gave|suggested|showed|sent)\s+)?"
+    rf"(?:(?:are|r|is|were|was|seem|look|all|so|totally|completely|have|has)\s+){{0,3}}{_COMPLAINT_AFTER}\b"
+    rf"|\b{_COMPLAINT_WORDS}\s+(?:youtube\s+)?(?:videos?|vodeos?|vids?)\b"
+    rf"|\b(?:suggest\w*|recommend\w*|giving|gave|showing|showed|sending|sent)\s+(?:me\s+)?(?:the\s+)?"
+    rf"{_COMPLAINT_WORDS}\s+(?:videos?|vodeos?)\b"
+    r"|\b(?:videos?|vodeos?)\s+(?:should|must|need\s+to)\s+be\s+(?:about|on|related|based)\b"
+    r"|ভিডিও\S*(?:\s+\S+){0,5}?\s+(?:ভুল|মিলছে\s+না|মেলে\s+না|মিলে\s+না|সম্পর্ক\s+নেই|অপ্রাসঙ্গিক|সম্পর্কিত\s+না)"
+)
+
+
+def video_complaint(text: str) -> bool:
+    """Is the message a complaint about the suggested videos (\"videos are wrong\")?"""
+    return bool(_VIDEO_COMPLAINT_RE.search(_normalise(text)))
+
+
 def is_video_request(text: str) -> bool:
     text = _normalise(text)
     youtube = bool(_YOUTUBE_RE.search(text)) and bool(_VIDEO_WORD_RE.search(text) or _SUGGEST_RE.search(text))
@@ -476,6 +499,8 @@ def classify_intent(question: str) -> Intent:
         return Intent(SMALLTALK, flavour=flavour)
     if len(text) <= 60 and _SMALLTALK_RE.match(text):
         return Intent(SMALLTALK, flavour=_flavour(text))
+    if video_complaint(text):
+        return Intent(VIDEOS, topic=[])  # no topic of its own: the open page's or the last question's
     if is_video_request(text):
         return Intent(VIDEOS, topic=video_topic(question).split())
     if solve_request(text):

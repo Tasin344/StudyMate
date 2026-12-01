@@ -64,7 +64,12 @@ class ConceptMapView(CourseQueryMixin, APIView):
         if error:
             return error
         state = ConceptMap.objects.filter(course=course).first()
-        if (state is None or state.built_at is None) and course.documents.filter(status="ready").exists():
+        if state is not None and state.built_at is not None and state.status != ConceptMap.Status.BUILDING \
+                and course.documents.filter(status="ready", processed_at__gt=state.built_at).exists():
+            # A map older than its material (a document re-read after it was built - seen live: the
+            # concepts kept names from a garbled Bangla text layer that had since been re-read).
+            queue_concept_map(course.pk)
+        elif (state is None or state.built_at is None) and course.documents.filter(status="ready").exists():
             # Material uploaded before the learner model existed: build its map now (or again,
             # when an earlier build was interrupted, e.g. by a server restart).
             stalled = state is not None and state.updated_at < timezone.now() - BUILD_STALLED_AFTER

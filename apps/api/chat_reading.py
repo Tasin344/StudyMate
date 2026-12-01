@@ -17,7 +17,7 @@ from django.core.exceptions import ValidationError
 from rest_framework import status
 from rest_framework.response import Response
 
-from apps.ai_engine.reading import PAGE_TEXT_LIMIT, ReadingContext, refers_to_this_page
+from apps.ai_engine.reading import PAGE_TEXT_LIMIT, ReadingContext, looks_like_question_paper, refers_to_this_page
 from apps.courses.access import readable
 
 
@@ -72,6 +72,7 @@ def context_for(user, session, data) -> tuple[ReadingContext | None, Response | 
         page_text=text[: PAGE_TEXT_LIMIT * 2],  # the prompt builder caps it again after sanitising
         page_label="Slide" if document.file_type == Document.FileType.PPTX else "Page",
         page_count=count,
+        paper=looks_like_question_paper(f"{document.title or ''} {document.original_filename or ''}", text),
     ), None
 
 

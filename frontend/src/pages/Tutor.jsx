@@ -184,7 +184,7 @@ export function ChatMessage({ m, streaming, checking, courseId, question = '', o
                 {!text && streaming && <TypingDots />}
                 {text && streaming && <p className="whitespace-pre-wrap">{mathTextOutsideCode(text)}<span className="stream-caret" aria-hidden="true" /></p>}
                 {text && !streaming && <div lang={answerLang}><GlossaryMarkdown text={text} courseId={courseId} /></div>}
-                {videos && <VideoCards payload={videos} courseId={courseId} className="mt-3" />}
+                {videos && <VideoCards payload={videos} courseId={courseId} className="mt-3" reading={(m.metadata && m.metadata.reading) || null} />}
                 {webAnswer && !streaming && <WebSources results={m.web_results} text={text} />}
                 {offerWeb && (
                     <div className="mt-3"><SearchWebButton onClick={() => onSearchWeb(question)} disabled={busy} /></div>
@@ -221,7 +221,9 @@ export function ChatMessage({ m, streaming, checking, courseId, question = '', o
                 )}
                 {offerVideos && (
                     <div className="mt-2">
-                        <VideoSuggestButton courseId={courseId} q={question} language={m.language === 'bn' ? 'bn' : 'en'} testId="videos-on-this" />
+                        {/* From the reader the answer carries {document, page}: the videos follow the page's topic. */}
+                        <VideoSuggestButton courseId={courseId} q={question} language={m.language === 'bn' ? 'bn' : 'en'} testId="videos-on-this"
+                                            reading={(m.metadata && m.metadata.reading) || null} />
                     </div>
                 )}
             </div>

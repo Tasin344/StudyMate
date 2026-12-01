@@ -66,7 +66,11 @@ class VideoSuggestionsView(APIView):
         if len(q) > MAX_QUERY:
             return _error("too_long", "That is too long - name the topic in a few words.",
                           status.HTTP_400_BAD_REQUEST)
-        if not q and concept is None:
+        # Read with the tutor: the document and page open in the reader - the page names the topic.
+        page_args, refused = _page_args(request.user, course, params)
+        if refused is not None:
+            return refused
+        if not q and concept is None and not page_args:
             return _error("missing_topic", "Say what the videos should be about.", status.HTTP_400_BAD_REQUEST)
         language = (params.get("language") or "auto").strip().lower()
         if language not in ("en", "bn", "auto"):
@@ -77,4 +81,29 @@ class VideoSuggestionsView(APIView):
             shown = min(MAX_SHOWN, max(1, int(params.get("shown") or 0))) if params.get("shown") else None
         except (TypeError, ValueError):
             return _error("invalid_shown", f"shown must be a number from 1 to {MAX_SHOWN}.", status.HTTP_400_BAD_REQUEST)
-        return Response(suggest_videos(request.user, course, q=q, concept=concept, language=language, shown=shown))
+        return Response(suggest_videos(request.user, course, q=q, concept=concept, language=language, shown=shown,
+                                       **page_args))
+
+
+def _page_args(user, course, params) -> tuple[dict, Response | None]:
+    """``({page_topics, page_title}, None)`` for a readable ``document`` + ``page`` of ``course``."""
+    raw = (params.get("document") or "").strip()
+    if not raw:
+        return {}, None
+    from apps.learner.videos import document_topic, page_topics
+
+    from .chat_reading import _page_count, _readable_document
+
+    document = _readable_document(user, raw)
+    if document is None:
+        return {}, _error("document_not_found", "That document does not exist.", status.HTTP_404_NOT_FOUND)
+    if document.course_id != course.id:
+        return {}, _error("document_mismatch", "That document is not in this course.", status.HTTP_400_BAD_REQUEST)
+    try:
+        page = int(params.get("page") or 1)
+    except (TypeError, ValueError):
+        page = 0
+    count = _page_count(document)
+    if not 1 <= page <= count:
+        return {}, _error("invalid_page", f"This document has {count} pages.", status.HTTP_400_BAD_REQUEST)
+    return {"page_topics": page_topics(document, page), "page_title": document_topic(document)}, None

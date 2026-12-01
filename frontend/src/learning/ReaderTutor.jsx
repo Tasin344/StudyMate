@@ -38,6 +38,8 @@ const QUICK = [
     { id: 'summarise', icon: 'bi-card-text' },
     { id: 'keyTerms', icon: 'bi-bookmark-star' },
     { id: 'quiz', icon: 'bi-patch-question' },
+    // Videos on the page's own topics (the server reads them off the page: apps/learner/videos.page_topics).
+    { id: 'videos', icon: 'bi-youtube' },
 ];
 
 function useReadingChat(docId) {

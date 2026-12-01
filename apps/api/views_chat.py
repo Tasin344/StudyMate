@@ -268,10 +268,12 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
             return chat_code.answer(self, request, session, course, question, language, style, work)
         if not talk and chat_videos.is_video_request(question):
             # "youtube video on LDA": video cards, no model - not one of the day's AI questions.
-            return chat_videos.answer(self, request, session, course, question, language, style)
+            # In the reader: the open page's topics ("videos for this page", "videos are wrong").
+            return chat_videos.answer(self, request, session, course, question, language, style, reading=reading)
         if not talk and chat_solve.is_solve_request(question):
-            # "solve the questions of the attached PDF": the model reads the paper itself.
-            return chat_solve.answer(self, request, session, course, question, language, style)
+            # "solve the questions of the attached PDF": the model reads the paper itself (in the
+            # reader: the open one).
+            return chat_solve.answer(self, request, session, course, question, language, style, reading=reading)
 
         # The quota is checked before anything is stored or any model runs.
         if not talk:
@@ -283,8 +285,13 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                   if not talk and not chat_reading.about_open_page(reading, question) else None)
         if follow is not None and follow.after_solution:
             # "explain the second step again": back to the paper and the worked solution.
-            return chat_solve.answer(self, request, session, course, question, language, style, follow_up=follow)
+            return chat_solve.answer(self, request, session, course, question, language, style, follow_up=follow,
+                                     reading=reading)
         asked = follow.standalone if follow is not None else question
+        if not talk and chat_solve.reader_solves(reading, asked):
+            # A question about a paper open in the reader: the model reads its open pages (chat_solve.py).
+            return chat_solve.answer(self, request, session, course, question, language, style, reading=reading,
+                                     standalone=asked)
 
         # Persist the student's question in a short transaction so the DB
         # lock is released before the (slow) model call below.
@@ -532,11 +539,14 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
             # the model's answer, done - never the web (chat_code.py).
             return chat_code.answer_stream(self, request, session, course, question, language, style, work)
         if not talk and chat_videos.is_video_request(question):
-            # Reply tokens, a {"videos": ...} event, then done - before any model call.
-            return chat_videos.answer_stream(self, request, session, course, question, language, style)
+            # Reply tokens, a {"videos": ...} event, then done - before any model call. In the reader:
+            # the open page's topics ("videos for this page", "videos are wrong").
+            return chat_videos.answer_stream(self, request, session, course, question, language, style,
+                                             reading=reading)
         if not talk and chat_solve.is_solve_request(question):
             # "solve the questions of the attached PDF": {"solving"}, the worked answer, done - never the web.
-            return chat_solve.answer_stream(self, request, session, course, question, language, style)
+            return chat_solve.answer_stream(self, request, session, course, question, language, style,
+                                            reading=reading)
 
         # Checked here, before streaming starts, so the client gets a plain
         # 429 response rather than an error event mid-stream.
@@ -554,8 +564,14 @@ class ChatSessionViewSet(QuotaGuardMixin, viewsets.ModelViewSet):
                 follow = chat_context.resolve(session, question, client=service.client)
         if follow is not None and follow.after_solution:
             # "explain the second step again": back to the paper and the worked solution.
-            return chat_solve.answer_stream(self, request, session, course, question, language, style, follow_up=follow)
+            return chat_solve.answer_stream(self, request, session, course, question, language, style,
+                                            follow_up=follow, reading=reading)
         asked = follow.standalone if follow is not None else question
+        if not talk and chat_solve.reader_solves(reading, asked):
+            # A question about a paper open in the reader ("what is the position vector of D?", "৩ নং
+            # প্রশ্নের উত্তর কী?"): the model reads the open pages and works it out (chat_solve.py).
+            return chat_solve.answer_stream(self, request, session, course, question, language, style,
+                                            reading=reading, standalone=asked)
 
         with transaction.atomic():
             user_message = Message.objects.create(
