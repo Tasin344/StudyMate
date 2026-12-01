@@ -120,7 +120,7 @@ class LlmRun:
 
 
 def _claim_key(source: str, text: str) -> str:
-    return hashlib.sha1(f"{source}\n{text.strip()}".encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha1(f"{source}\n{text.strip()}".encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
 
 
 def load_verdict_cache(path) -> dict[str, dict]:

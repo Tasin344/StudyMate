@@ -3,12 +3,13 @@
 // list, the concept map fitting its frame (list first on phones), calm disabled buttons, no
 // model names for students, and the install banner only for returning visitors.
 import AxeBuilder from '@axe-core/playwright';
-import { STATE, api, expect, isMobile, openMoreSheet, showcaseCourse, test } from './fixtures.js';
+import { STATE, api, expect, isMobile, openMoreSheet, showcaseCourse, test, settled } from './fixtures.js';
 
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 async function serious(page, selector) {
     let builder = new AxeBuilder({ page }).withTags(WCAG);
     if (selector) builder = builder.include(selector);
+    await settled(page);
     const scan = await builder.analyze();
     return scan.violations.filter(v => ['serious', 'critical'].includes(v.impact)).map(v => `${v.id}: ${v.nodes.length}`);
 }

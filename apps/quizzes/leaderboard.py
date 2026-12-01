@@ -282,7 +282,7 @@ def invalidate() -> None:
 
 def _cache_key(scope: str, key: str | None, period: str, since: datetime | None) -> str:
     version = cache.get(_VERSION_KEY, 0)
-    course = hashlib.sha1((key or "").encode("utf-8")).hexdigest()[:16]
+    course = hashlib.sha1((key or "").encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
     return f"leaderboard:{version}:{scope}:{course}:{period}:{since.isoformat() if since else 'all'}"
 
 

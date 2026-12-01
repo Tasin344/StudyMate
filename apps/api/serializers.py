@@ -59,7 +59,7 @@ class UserSerializer(serializers.ModelSerializer):
             return None
         import hashlib
 
-        version = hashlib.sha1(obj.avatar.name.encode("utf-8")).hexdigest()[:10]
+        version = hashlib.sha1(obj.avatar.name.encode("utf-8"), usedforsecurity=False).hexdigest()[:10]
         return f"/api/auth/avatar/{obj.pk}/?v={version}"
 
     def get_timezone(self, obj) -> str:

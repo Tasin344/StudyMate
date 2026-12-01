@@ -4,12 +4,13 @@
 // the landing page speaks in student words (the technical numbers live on #/how-we-measured); the
 // Study tools panel stays short.  Dark and light theme, laptop and phone.
 import AxeBuilder from '@axe-core/playwright';
-import { STATE, api, expect, isMobile, showcaseCourse, test, useTheme } from './fixtures.js';
+import { STATE, api, expect, isMobile, showcaseCourse, test, useTheme, settled } from './fixtures.js';
 
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 async function serious(page, selector) {
     let builder = new AxeBuilder({ page }).withTags(WCAG);
     if (selector) builder = builder.include(selector);
+    await settled(page);
     const scan = await builder.analyze();
     return scan.violations.filter(v => ['serious', 'critical'].includes(v.impact))
         .map(v => `${v.id}: ${v.nodes.length} (${v.nodes.slice(0, 3).map(n => `${n.target.join(' ')} ${(n.any[0] && n.any[0].message || '').replace('Element has insufficient color contrast of ', '').slice(0, 120)}`).join(' | ')})`);

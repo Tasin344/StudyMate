@@ -5,12 +5,13 @@
 // the title (row actions in a menu), and the dashboard (one primary action, balanced columns, a kind
 // streak, course badges from the code's letters).
 import AxeBuilder from '@axe-core/playwright';
-import { STATE, api, createCourse, expect, isMobile, seededCourse, showcaseCourse, test, unique } from './fixtures.js';
+import { STATE, api, createCourse, expect, isMobile, seededCourse, showcaseCourse, test, unique, settled } from './fixtures.js';
 
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 async function serious(page, selector) {
     let builder = new AxeBuilder({ page }).withTags(WCAG);
     if (selector) builder = builder.include(selector);
+    await settled(page);
     const scan = await builder.analyze();
     return scan.violations.filter(v => ['serious', 'critical'].includes(v.impact)).map(v => `${v.id}: ${v.nodes.length}`);
 }

@@ -121,7 +121,8 @@ class ForecastApiTests(TestCase):
         self.assertIn(data["concepts"][0]["band"], ("high", "medium", "low"))
         self.assertGreater(data["at_risk_marks"], 0)
         self.assertEqual(self.client.get(f"{FORECAST}?course={self.other_course.pk}").status_code, 404)
-        self.assertEqual(self.client.get(FORECAST).status_code, 404)
+        # No course chosen: "Choose a course." (400), like the concept map and the diagnosis.
+        self.assertEqual(self.client.get(FORECAST).status_code, 400)
 
     def test_practice(self):
         self.upload()

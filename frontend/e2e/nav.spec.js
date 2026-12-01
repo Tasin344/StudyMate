@@ -84,3 +84,14 @@ test.describe('navigation groups (phone)', () => {
         await expect(page.locator('nav.bottom-nav').getByRole('button', { name: 'More' })).toHaveClass(/text-accent/);
     });
 });
+
+test.describe('unknown addresses', () => {
+    test('a page that does not exist says so under one top-level heading, with a way back', async ({ page }) => {
+        // SQA sweep: the not-found page had no h1 (its title was an h3), so screen readers found no page heading.
+        await page.goto('/#/no-such-page');
+        await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
+        await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+        await page.getByRole('link', { name: 'Go to dashboard' }).click();
+        await expect(page).toHaveURL(/#\/$/);
+    });
+});

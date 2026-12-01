@@ -511,13 +511,15 @@ export function LoadingSkeleton() {
     );
 }
 
-export function EmptyState({ icon, title, desc, action }) {
+// `as`: the heading level - "h1" when the empty state is the whole page (e.g. not found), so the
+// page still has its one top-level heading for screen readers.
+export function EmptyState({ icon, title, desc, action, as: Heading = 'h3' }) {
     return (
         <div className="glass rounded-3xl text-center py-14 px-6 flex flex-col items-center">
-            <span className="w-14 h-14 rounded-2xl bg-white/5 text-ink-muted flex items-center justify-center mb-4">
+            <span className="w-14 h-14 rounded-2xl bg-white/5 text-ink-muted flex items-center justify-center mb-4" aria-hidden="true">
                 <i className={`bi ${icon} text-2xl`} />
             </span>
-            <h3 className="font-display text-2xl font-semibold mb-2">{title}</h3>
+            <Heading className="font-display text-2xl font-semibold mb-2">{title}</Heading>
             {desc && <p className="text-ink-muted max-w-md">{desc}</p>}
             {action && <div className="mt-6 flex flex-wrap gap-3 justify-center">{action}</div>}
         </div>
@@ -525,7 +527,7 @@ export function EmptyState({ icon, title, desc, action }) {
 }
 
 export function NotFoundPage() {
-    return <EmptyState icon="bi-signpost-split" title={t('ui.pageNotFound')} desc={t('ui.thatLinkDoesnTLead')} action={<a href="#/" className={btn('primary')}>{t('common.goToDashboard')}</a>} />;
+    return <EmptyState as="h1" icon="bi-signpost-split" title={t('ui.pageNotFound')} desc={t('ui.thatLinkDoesnTLead')} action={<a href="#/" className={btn('primary')}>{t('common.goToDashboard')}</a>} />;
 }
 
 export function FilterChips({ options, value, onChange }) {

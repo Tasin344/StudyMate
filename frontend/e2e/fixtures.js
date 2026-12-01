@@ -211,3 +211,18 @@ export async function openMoreSheet(page) {
     await expect(sheet).toBeVisible();
     return sheet;
 }
+
+/**
+ * Wait for running CSS transitions/animations that end (a theme switch fades colours for 0.25 s):
+ * axe measured white text on a half-faded light background once under full-suite load (1.03:1,
+ * leaderboard in light theme) while the same check passed 12 of 12 alone. Endless animations
+ * (spinners, background drift) are not waited for; 3 s at most.
+ */
+export async function settled(page) {
+    await page.evaluate(() => Promise.race([
+        Promise.all(document.getAnimations()
+            .filter(a => { const t = a.effect && a.effect.getTiming(); return t && t.iterations !== Infinity; })
+            .map(a => a.finished.catch(() => null))),
+        new Promise(resolve => setTimeout(resolve, 3000)),
+    ]));
+}

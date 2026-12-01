@@ -208,6 +208,8 @@ class ForecastView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        if not request.query_params.get("course"):
+            return _error("course_required", "Choose a course.", status.HTTP_400_BAD_REQUEST)
         course = _own_course(request.user, request.query_params.get("course"))
         if course is None:
             return _error("not_found", "That course does not exist.", status.HTTP_404_NOT_FOUND)
