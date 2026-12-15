@@ -113,28 +113,44 @@ if not exist "%APP_DIR%\.env" (
 REM 5b. Create database and user with correct authentication plugin
 echo Creating database and user...
 
-REM Find mysql.exe in common MariaDB locations
+REM Find mysql.exe dynamically - try PATH first, then common locations, then recursive search
 SET "MYSQL_CMD="
-IF EXIST "C:\Program Files\MariaDB\bin\mysql.exe" SET "MYSQL_CMD=C:\Program Files\MariaDB\bin\mysql.exe"
-IF EXIST "C:\Program Files\MariaDB 11.5\bin\mysql.exe" SET "MYSQL_CMD=C:\Program Files\MariaDB 11.5\bin\mysql.exe"
-IF EXIST "C:\Program Files\MariaDB 11.4\bin\mysql.exe" SET "MYSQL_CMD=C:\Program Files\MariaDB 11.4\bin\mysql.exe"
-IF EXIST "C:\Program Files\MariaDB 11.3\bin\mysql.exe" SET "MYSQL_CMD=C:\Program Files\MariaDB 11.3\bin\mysql.exe"
-IF EXIST "C:\Program Files\MariaDB 11.2\bin\mysql.exe" SET "MYSQL_CMD=C:\Program Files\MariaDB 11.2\bin\mysql.exe"
-IF EXIST "C:\Program Files\MariaDB 11.1\bin\mysql.exe" SET "MYSQL_CMD=C:\Program Files\MariaDB 11.1\bin\mysql.exe"
-IF EXIST "C:\Program Files\MariaDB 10.11\bin\mysql.exe" SET "MYSQL_CMD=C:\Program Files\MariaDB 10.11\bin\mysql.exe"
-IF EXIST "C:\Program Files\MariaDB 10.10\bin\mysql.exe" SET "MYSQL_CMD=C:\Program Files\MariaDB 10.10\bin\mysql.exe"
-
-REM Also check Program Files (x86)
-IF NOT DEFINED MYSQL_CMD IF EXIST "C:\Program Files (x86)\MariaDB\bin\mysql.exe" SET "MYSQL_CMD=C:\Program Files (x86)\MariaDB\bin\mysql.exe"
-IF NOT DEFINED MYSQL_CMD IF EXIST "C:\Program Files (x86)\MariaDB 11.5\bin\mysql.exe" SET "MYSQL_CMD=C:\Program Files (x86)\MariaDB 11.5\bin\mysql.exe"
+where.exe mysql >nul 2>&1 && SET "MYSQL_CMD=mysql"
 
 IF NOT DEFINED MYSQL_CMD (
-    echo mysql.exe not found in standard locations. Please add MariaDB bin to PATH or install MariaDB client tools.
-    echo Tried: C:\Program Files\MariaDB*\bin\mysql.exe
+    REM Search common MariaDB install locations
+    FOR %%D IN (
+        "C:\Program Files\MariaDB"
+        "C:\Program Files\MariaDB 11.5"
+        "C:\Program Files\MariaDB 11.4"
+        "C:\Program Files\MariaDB 11.3"
+        "C:\Program Files\MariaDB 11.2"
+        "C:\Program Files\MariaDB 11.1"
+        "C:\Program Files\MariaDB 10.11"
+        "C:\Program Files\MariaDB 10.10"
+        "C:\Program Files (x86)\MariaDB"
+        "C:\Program Files (x86)\MariaDB 11.5"
+    ) DO (
+        IF EXIST "%%D\bin\mysql.exe" SET "MYSQL_CMD=%%D\bin\mysql.exe"
+    )
+)
+
+IF NOT DEFINED MYSQL_CMD (
+    REM Fallback: search recursively in Program Files (may be slower but thorough)
+    FOR /F "delims=" %%F IN ('dir /b /s "C:\Program Files\MariaDB*\bin\mysql.exe" "C:\Program Files (x86)\MariaDB*\bin\mysql.exe" 2^>nul') DO (
+        SET "MYSQL_CMD=%%F"
+    )
+)
+
+IF NOT DEFINED MYSQL_CMD (
+    echo mysql.exe not found. Please add MariaDB bin to PATH or install MariaDB client tools.
+    echo Searched: PATH, C:\Program Files\MariaDB*, C:\Program Files (x86)\MariaDB*
+    echo You can also run: where.exe mysql
     pause
     exit /b 1
 )
 
+echo Using mysql: %MYSQL_CMD%
 echo Creating database and user...
 "%MYSQL_CMD%" -u root -e "CREATE DATABASE IF NOT EXISTS studymate CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS 'studymate'@'localhost' IDENTIFIED WITH mysql_native_password BY 'studymate_pass'; GRANT ALL PRIVILEGES ON studymate.* TO 'studymate'@'localhost'; FLUSH PRIVILEGES;" 2>nul || "%MYSQL_CMD%" -u root -p"" -e "CREATE DATABASE IF NOT EXISTS studymate CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS 'studymate'@'localhost' IDENTIFIED WITH mysql_native_password BY 'studymate_pass'; GRANT ALL PRIVILEGES ON studymate.* TO 'studymate'@'localhost'; FLUSH PRIVILEGES;"
 echo Database and user ready
