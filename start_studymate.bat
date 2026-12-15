@@ -137,7 +137,7 @@ IF NOT DEFINED MYSQL_CMD (
 
 IF NOT DEFINED MYSQL_CMD (
     REM Fallback: search recursively in Program Files (may be slower but thorough)
-    FOR /F "delims=" %%F IN ('dir /b /s "C:\Program Files\MariaDB*\bin\mysql.exe" "C:\Program Files (x86)\MariaDB*\bin\mysql.exe" 2^>nul') DO (
+    FOR /F "delims=" %%F IN ('dir /b /s "C:\Program Files\MariaDB\bin\mysql.exe" "C:\Program Files\MariaDB 11*\bin\mysql.exe" "C:\Program Files (x86)\MariaDB\bin\mysql.exe" "C:\Program Files (x86)\MariaDB 11*\bin\mysql.exe" 2^>nul') DO (
         SET "MYSQL_CMD=%%F"
     )
 )
