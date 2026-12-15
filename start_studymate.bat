@@ -166,7 +166,7 @@ IF NOT DEFINED MYSQL_CMD (
 
 echo Using mysql: %MYSQL_CMD%
 echo Creating database and user...
-"%MYSQL_CMD%" -u root -e "CREATE DATABASE IF NOT EXISTS studymate CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS 'studymate'@'localhost' IDENTIFIED WITH mysql_native_password BY 'studymate_pass'; GRANT ALL PRIVILEGES ON studymate.* TO 'studymate'@'localhost'; FLUSH PRIVILEGES;" 2>nul || "%MYSQL_CMD%" -u root -p"" -e "CREATE DATABASE IF NOT EXISTS studymate CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS 'studymate'@'localhost' IDENTIFIED WITH mysql_native_password BY 'studymate_pass'; GRANT ALL PRIVILEGES ON studymate.* TO 'studymate'@'localhost'; FLUSH PRIVILEGES;"
+"%MYSQL_CMD%" -u root -e "CREATE DATABASE IF NOT EXISTS studymate CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS 'studymate'@'localhost' IDENTIFIED BY 'studymate_pass'; GRANT ALL PRIVILEGES ON studymate.* TO 'studymate'@'localhost'; FLUSH PRIVILEGES;" 2>nul || "%MYSQL_CMD%" -u root -p"" -e "CREATE DATABASE IF NOT EXISTS studymate CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS 'studymate'@'localhost' IDENTIFIED BY 'studymate_pass'; GRANT ALL PRIVILEGES ON studymate.* TO 'studymate'@'localhost'; FLUSH PRIVILEGES;"
 echo Database and user ready
 
 REM 6. Setup virtual environment
