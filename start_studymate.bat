@@ -193,12 +193,12 @@ echo Starting Django server on http://127.0.0.1:8000/ ...
 if not exist "%LOGS_DIR%" mkdir "%LOGS_DIR%"
 
 REM Use cmd /c with proper quoting for redirection
-start /b "" cmd /c "cd /d "%APP_DIR%" && "%VENV_DIR%\Scripts\python.exe" manage.py runserver 127.0.0.1:8000 > "%LOGS_DIR%\runserver.log" 2>&1"
+start "StudyMate Server" /b cmd /c "cd /d "%APP_DIR%" && "%VENV_DIR%\Scripts\python.exe" manage.py runserver 127.0.0.1:8000 > "%LOGS_DIR%\runserver.log" 2>&1"
 
 REM Wait for server
 echo Waiting for server to start...
 for /l %%i in (1,1,60) do (
-    curl -s http://127.0.1:8000/health/ >nul 2>&1 && goto :server_up
+    curl -s http://127.0.0.1:8000/health/ >nul 2>&1 && goto :server_up
     timeout /t 1 >nul
 )
 echo Server failed to start. Check %LOGS_DIR%\runserver.log
@@ -222,7 +222,7 @@ echo.
 REM Keep window open
 if %E2E%==1 (
     echo Starting E2E server on :8020...
-    start /b "" cmd /c "cd /d "%APP_DIR%" && "%VENV_DIR%\Scripts\python.exe" manage.py runserver 127.0.0.1:8020 --noreload > "%LOGS_DIR%\e2e8020.log" 2>&1"
+    start "StudyMate E2E" /b cmd /c "cd /d "%APP_DIR%" && "%VENV_DIR%\Scripts\python.exe" manage.py runserver 127.0.0.1:8020 --noreload > "%LOGS_DIR%\e2e8020.log" 2>&1"
 )
 
 pause
