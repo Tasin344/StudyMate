@@ -145,6 +145,7 @@ IF NOT DEFINED MYSQL_CMD (
 IF NOT DEFINED MYSQL_CMD (
     echo mysql.exe not found in PATH. Trying common install locations...
     REM Try common install locations explicitly
+    IF EXIST "C:\xampp\mysql\bin\mysql.exe" SET "MYSQL_CMD=C:\xampp\mysql\bin\mysql.exe"
     IF EXIST "C:\Program Files\MariaDB\bin\mysql.exe" SET "MYSQL_CMD=C:\Program Files\MariaDB\bin\mysql.exe"
     IF EXIST "C:\Program Files\MariaDB 11.5\bin\mysql.exe" SET "MYSQL_CMD=C:\Program Files\MariaDB 11.5\bin\mysql.exe"
     IF EXIST "C:\Program Files\MariaDB 11.4\bin\mysql.exe" SET "MYSQL_CMD=C:\Program Files\MariaDB 11.4\bin\mysql.exe"
