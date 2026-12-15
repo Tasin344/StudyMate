@@ -43,9 +43,9 @@ $DB_DIR = "$env:LOCALAPPDATA\StudyMate\mariadb"
 $REDIS_DIR = "$env:LOCALAPPDATA\StudyMate\redis"
 
 function Write-Status($msg) { Write-Host "[$(Get-Date -Format 'HH:mm:ss')] $msg" -ForegroundColor Cyan }
-function Write-Success($msg) { Write-Host "  ✓ $msg" -ForegroundColor Green }
-function Write-Error($msg) { Write-Host "  ✗ $msg" -ForegroundColor Red }
-function Write-Warning($msg) { Write-Host "  ⚠ $msg" -ForegroundColor Yellow }
+function Write-Success($msg) { Write-Host "  [OK] $msg" -ForegroundColor Green }
+function Write-ErrorMsg($msg) { Write-Host "  [ERR] $msg" -ForegroundColor Red }
+function Write-Warning($msg) { Write-Host "  [WARN] $msg" -ForegroundColor Yellow }
 
 function Test-Port($port) {
     try { $socket = New-Object Net.Sockets.TcpClient; $socket.Connect("127.0.0.1", $port); $socket.Close(); return $true }
@@ -54,10 +54,10 @@ function Test-Port($port) {
 
 function Wait-Port($port, $name, $timeout = 30) {
     for ($i = 0; $i -lt $timeout; $i++) {
-        if (Test-Port $port) { Write-Success "$name: up (port $port)"; return $true }
+        if (Test-Port $port) { Write-Success ("$name: up (port " + $port + ")"); return $true }
         Start-Sleep 1
     }
-    Write-Error "$name: NOT UP after ${timeout}s"
+    Write-ErrorMsg ("$name: NOT UP after " + $timeout + "s")
     return $false
 }
 
@@ -211,7 +211,7 @@ function Start-Services {
     Write-Success "Django dev server started (PID $($proc.Id))"
     
     if (-not (Wait-Port 8000 "Dev server" 60)) {
-        Write-Error "Dev server failed to start. Check $logFile"
+        Write-ErrorMsg "Dev server failed to start. Check $logFile"
         exit 1
     }
     
