@@ -1,0 +1,154 @@
+@echo off
+REM =====================================================================
+REM StudyMate Windows Launcher (batch version)
+REM =====================================================================
+REM Usage: start_studymate.bat [--no-mariadb] [--no-redis] [--e2e]
+REM =====================================================================
+
+setlocal enabledelayedexpansion
+
+SET APP_DIR=%USERPROFILE%\StudyMate
+SET VENV_DIR=%APP_DIR%\.venv
+SET LOGS_DIR=%LOCALAPPDATA%\StudyMate\logs
+SET PYTHON_CMD=python
+
+REM Parse arguments
+SET NO_MARIADB=0
+SET NO_REDIS=0
+SET E2E=0
+for %%a in (%*) do (
+    if "%%a"=="--no-mariadb" set NO_MARIADB=1
+    if "%%a"=="--no-redis" set NO_REDIS=1
+    if "%%a"=="--e2e" set E2E=1
+)
+
+echo =====================================================================
+echo StudyMate Windows Launcher
+echo =====================================================================
+
+REM 1. Check Python
+echo Checking Python...
+python --version >nul 2>&1
+if errorlevel 1 (
+    echo Python not found. Please install Python 3.12+ from python.org
+    echo or run: winget install Python.Python.3.12
+    pause
+    exit /b 1
+)
+echo Python OK
+
+REM 2. Check MariaDB (port 3306)
+if %NO_MARIADB%==0 (
+    echo Checking MariaDB...
+    netstat -an | findstr :3306 >nul
+    if errorlevel 1 (
+        echo MariaDB not running. Starting service...
+        net start MariaDB >nul 2>&1
+        timeout /t 5 >nul
+        netstat -an | findstr :3306 >nul
+        if errorlevel 1 (
+            echo MariaDB service not found. Please install MariaDB:
+            echo   winget install MariaDB.Server
+            pause
+            exit /b 1
+        )
+    )
+    echo MariaDB OK
+) else (
+    echo Skipping MariaDB (--no-mariadb)
+)
+
+REM 3. Check Redis (port 6379)
+if %NO_REDIS%==0 (
+    echo Checking Redis...
+    netstat -an | findstr :6379 >nul
+    if errorlevel 1 (
+        echo Redis not running. Starting service...
+        net start Redis >nul 2>&1
+        timeout /t 3 >nul
+        netstat -an | findstr :6379 >nul
+        if errorlevel 1 (
+            echo Redis service not found. Please install Redis:
+            echo   winget install Redis.Redis
+            pause
+            exit /b 1
+        )
+    )
+    echo Redis OK
+) else (
+    echo Skipping Redis (--no-redis)
+)
+
+REM 4. Check project directory
+if not exist "%APP_DIR%" (
+    echo Project not found at %APP_DIR%
+    echo Clone the repo first: git clone <your-repo> %APP_DIR%
+    pause
+    exit /b 1
+)
+
+REM 5. Setup virtual environment
+echo Setting up virtual environment...
+if not exist "%VENV_DIR%\Scripts\python.exe" (
+    python -m venv "%VENV_DIR%"
+)
+call "%VENV_DIR%\Scripts\activate.bat"
+
+echo Installing/updating dependencies...
+pip install --upgrade pip setuptools wheel -q
+pip install -r "%APP_DIR%\requirements.txt" -q
+
+REM 6. Set environment variables
+set DB_HOST=127.0.0.1
+set DB_PORT=3306
+set DB_NAME=studymate
+set DB_USER=studymate
+set DB_PASSWORD=studymate_pass
+set DJANGO_SETTINGS_MODULE=studymate.settings
+set AI_PROVIDER=local
+
+REM 7. Run migrations
+echo Running migrations...
+python "%APP_DIR%\manage.py" migrate --noinput
+
+REM 8. Create superuser if needed
+echo Creating admin user if needed...
+python "%APP_DIR%\manage.py" shell -c "from django.contrib.auth import get_user_model; User=get_user_model(); User.objects.filter(username='admin').exists() or User.objects.create_superuser('admin', 'admin@local', 'Sm-Hyb2eqog6ggF5koo')"
+
+REM 9. Start Django server
+echo Starting Django server on http://127.0.0.1:8000/ ...
+if not exist "%LOGS_DIR%" mkdir "%LOGS_DIR%"
+
+start /b "" cmd /c "cd /d "%APP_DIR%" && "%VENV_DIR%\Scripts\python.exe" manage.py runserver 127.0.0.1:8000 ^> "%LOGS_DIR%\runserver.log" 2^>^&1"
+
+REM Wait for server
+echo Waiting for server to start...
+for /l %%i in (1,1,60) do (
+    curl -s http://127.0.0.1:8000/health/ >nul 2>&1 && goto :server_up
+    timeout /t 1 >nul
+)
+echo Server failed to start. Check %LOGS_DIR%\runserver.log
+pause
+exit /b 1
+
+:server_up
+echo.
+echo =====================================================================
+echo All services running!
+echo =====================================================================
+echo StudyMate:    http://127.0.0.1:8000/
+echo Admin login:  admin / Sm-Hyb2eqog6ggF5koo
+echo Database:     studymate / studymate_pass on localhost:3306
+echo Logs:         %LOGS_DIR%
+echo =====================================================================
+echo.
+echo Press Ctrl+C to stop the server...
+echo.
+
+REM Keep window open
+if %E2E%==1 (
+    echo Starting E2E server on :8020...
+    start /b "" cmd /c "cd /d "%APP_DIR%" && "%VENV_DIR%\Scripts\python.exe" manage.py runserver 127.0.0.1:8020 --noreload ^> "%LOGS_DIR%\e2e8020.log" 2^>^&1"
+)
+
+pause
