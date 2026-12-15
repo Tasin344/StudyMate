@@ -184,6 +184,10 @@ REM 7. Run migrations (env vars from .env will be loaded by Django)
 echo Running migrations...
 python "%APP_DIR%\manage.py" migrate --noinput
 
+REM 7b. Create/reset demo user
+echo Creating demo user...
+python "%APP_DIR%\manage.py" seed_showcase --reset --username demo
+
 REM 8. Create superuser if needed
 echo Creating admin user if needed...
 python "%APP_DIR%\manage.py" shell -c "from django.contrib.auth import get_user_model; User=get_user_model(); User.objects.filter(username='admin').exists() or User.objects.create_superuser('admin', 'admin@local', 'Sm-Hyb2eqog6ggF5koo')"
