@@ -82,12 +82,33 @@ if %NO_REDIS%==0 (
 REM 4. Check project directory
 if not exist "%APP_DIR%" (
     echo Project not found at %APP_DIR%
-    echo Clone the repo first: git clone <your-repo> %APP_DIR%
+    echo Clone the repo first: git clone ^<your-repo^> %APP_DIR%
     pause
     exit /b 1
 )
 
-REM 5. Setup virtual environment
+REM 5. Setup .env file if missing
+echo Checking .env file...
+if not exist "%APP_DIR%\.env" (
+    echo Creating .env file...
+    (
+        echo DJANGO_DEBUG=1
+        echo DJANGO_SECRET_KEY=dev-secret-key-change-in-production
+        echo DB_HOST=127.0.0.1
+        echo DB_PORT=3306
+        echo DB_NAME=studymate
+        echo DB_USER=studymate
+        echo DB_PASSWORD=studymate_pass
+        echo DJANGO_SETTINGS_MODULE=studymate.settings
+        echo AI_PROVIDER=local
+        echo REDIS_URL=redis://127.0.0.1:6379/0
+    ) > "%APP_DIR%\.env"
+    echo .env created with development defaults
+) else (
+    echo .env exists
+)
+
+REM 6. Setup virtual environment
 echo Setting up virtual environment...
 if not exist "%VENV_DIR%\Scripts\python.exe" (
     python -m venv "%VENV_DIR%"
@@ -98,16 +119,7 @@ echo Installing/updating dependencies...
 pip install --upgrade pip setuptools wheel -q
 pip install -r "%APP_DIR%\requirements.txt" -q
 
-REM 6. Set environment variables
-set DB_HOST=127.0.0.1
-set DB_PORT=3306
-set DB_NAME=studymate
-set DB_USER=studymate
-set DB_PASSWORD=studymate_pass
-set DJANGO_SETTINGS_MODULE=studymate.settings
-set AI_PROVIDER=local
-
-REM 7. Run migrations
+REM 7. Run migrations (env vars from .env will be loaded by Django)
 echo Running migrations...
 python "%APP_DIR%\manage.py" migrate --noinput
 
@@ -119,7 +131,8 @@ REM 9. Start Django server
 echo Starting Django server on http://127.0.0.1:8000/ ...
 if not exist "%LOGS_DIR%" mkdir "%LOGS_DIR%"
 
-start /b "" cmd /c "cd /d "%APP_DIR%" && "%VENV_DIR%\Scripts\python.exe" manage.py runserver 127.0.0.1:8000 ^> "%LOGS_DIR%\runserver.log" 2^>^&1"
+REM Use cmd /c with proper quoting for redirection
+start /b "" cmd /c "cd /d "%APP_DIR%" && "%VENV_DIR%\Scripts\python.exe" manage.py runserver 127.0.0.1:8000 > "%LOGS_DIR%\runserver.log" 2>&1"
 
 REM Wait for server
 echo Waiting for server to start...
@@ -148,7 +161,7 @@ echo.
 REM Keep window open
 if %E2E%==1 (
     echo Starting E2E server on :8020...
-    start /b "" cmd /c "cd /d "%APP_DIR%" && "%VENV_DIR%\Scripts\python.exe" manage.py runserver 127.0.0.1:8020 --noreload ^> "%LOGS_DIR%\e2e8020.log" 2^>^&1"
+    start /b "" cmd /c "cd /d "%APP_DIR%" && "%VENV_DIR%\Scripts\python.exe" manage.py runserver 127.0.0.1:8020 --noreload > "%LOGS_DIR%\e2e8020.log" 2>&1"
 )
 
 pause
