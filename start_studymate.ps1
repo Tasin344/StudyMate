@@ -121,7 +121,12 @@ CREATE USER IF NOT EXISTS 'studymate'@'localhost' IDENTIFIED BY 'studymate_pass'
 GRANT ALL PRIVILEGES ON studymate.* TO 'studymate'@'localhost';
 FLUSH PRIVILEGES;
 "@
-    $sql | mysql -u root -p"" 2>$null || mysql -u root -e $sql
+    # Execute SQL; if first attempt fails (no root password), try without -p
+    $exitCode = 0
+    $sql | mysql -u root -p"" 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        $sql | mysql -u root -e $sql
+    }
     Write-Success "Database 'studymate' and user 'studymate' ready"
 }
 
