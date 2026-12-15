@@ -113,7 +113,7 @@ if not exist "%APP_DIR%\.env" (
 REM 5b. Create database and user with correct authentication plugin
 echo Creating database and user...
 
-REM Find mysql.exe dynamically - try PATH first, then common locations, then recursive search
+REM Find mysql.exe dynamically - try PATH first, then common locations, then where.exe /R
 SET "MYSQL_CMD="
 where.exe mysql >nul 2>&1 && SET "MYSQL_CMD=mysql"
 
@@ -136,9 +136,16 @@ IF NOT DEFINED MYSQL_CMD (
 )
 
 IF NOT DEFINED MYSQL_CMD (
-    REM Fallback: search recursively in Program Files (may be slower but thorough)
-    FOR /F "delims=" %%F IN ('dir /b /s "C:\Program Files\MariaDB\bin\mysql.exe" "C:\Program Files\MariaDB 11*\bin\mysql.exe" "C:\Program Files (x86)\MariaDB\bin\mysql.exe" "C:\Program Files (x86)\MariaDB 11*\bin\mysql.exe" 2^>nul') DO (
-        SET "MYSQL_CMD=%%F"
+    REM Fallback: use where.exe /R to search recursively (handles spaces in paths)
+    FOR /F "delims=" %%F IN ('where.exe /R "C:\Program Files" mysql.exe 2^>nul ^| findstr /i "MariaDB"') DO (
+        IF NOT DEFINED MYSQL_CMD SET "MYSQL_CMD=%%F"
+    )
+)
+
+IF NOT DEFINED MYSQL_CMD (
+    REM Also check Program Files (x86)
+    FOR /F "delims=" %%F IN ('where.exe /R "C:\Program Files (x86)" mysql.exe 2^>nul ^| findstr /i "MariaDB"') DO (
+        IF NOT DEFINED MYSQL_CMD SET "MYSQL_CMD=%%F"
     )
 )
 
@@ -184,7 +191,7 @@ start /b "" cmd /c "cd /d "%APP_DIR%" && "%VENV_DIR%\Scripts\python.exe" manage.
 REM Wait for server
 echo Waiting for server to start...
 for /l %%i in (1,1,60) do (
-    curl -s http://127.0.0.1:8000/health/ >nul 2>&1 && goto :server_up
+    curl -s http://127.0.1:8000/health/ >nul 2>&1 && goto :server_up
     timeout /t 1 >nul
 )
 echo Server failed to start. Check %LOGS_DIR%\runserver.log
