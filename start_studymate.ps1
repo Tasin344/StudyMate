@@ -117,7 +117,7 @@ function Ensure-MariaDB {
     Write-Status "Creating database and user..."
     $sql = @"
 CREATE DATABASE IF NOT EXISTS studymate CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER IF NOT EXISTS 'studymate'@'localhost' IDENTIFIED BY 'studymate_pass';
+CREATE USER IF NOT EXISTS 'studymate'@'localhost' IDENTIFIED WITH mysql_native_password BY 'studymate_pass';
 GRANT ALL PRIVILEGES ON studymate.* TO 'studymate'@'localhost';
 FLUSH PRIVILEGES;
 "@

@@ -110,6 +110,11 @@ if not exist "%APP_DIR%\.env" (
     echo .env exists
 )
 
+REM 5b. Create database and user with correct authentication plugin
+echo Creating database and user...
+mysql -u root -e "CREATE DATABASE IF NOT EXISTS studymate CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS 'studymate'@'localhost' IDENTIFIED WITH mysql_native_password BY 'studymate_pass'; GRANT ALL PRIVILEGES ON studymate.* TO 'studymate'@'localhost'; FLUSH PRIVILEGES;" 2>nul || mysql -u root -p"" -e "CREATE DATABASE IF NOT EXISTS studymate CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS 'studymate'@'localhost' IDENTIFIED WITH mysql_native_password BY 'studymate_pass'; GRANT ALL PRIVILEGES ON studymate.* TO 'studymate'@'localhost'; FLUSH PRIVILEGES;"
+echo Database and user ready
+
 REM 6. Setup virtual environment
 echo Setting up virtual environment...
 if not exist "%VENV_DIR%\Scripts\python.exe" (
