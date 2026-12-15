@@ -136,22 +136,28 @@ IF NOT DEFINED MYSQL_CMD (
 )
 
 IF NOT DEFINED MYSQL_CMD (
-    REM Fallback: use where.exe /R to search recursively (handles spaces in paths)
-    FOR /F "delims=" %%F IN ('where.exe /R "C:\Program Files" mysql.exe 2^>nul ^| findstr /i "MariaDB"') DO (
+    REM Fallback: use where.exe to find mysql in PATH and App Paths
+    FOR /F "delims=" %%F IN ('where.exe mysql 2^>nul') DO (
         IF NOT DEFINED MYSQL_CMD SET "MYSQL_CMD=%%F"
     )
 )
 
 IF NOT DEFINED MYSQL_CMD (
-    REM Also check Program Files (x86)
-    FOR /F "delims=" %%F IN ('where.exe /R "C:\Program Files (x86)" mysql.exe 2^>nul ^| findstr /i "MariaDB"') DO (
-        IF NOT DEFINED MYSQL_CMD SET "MYSQL_CMD=%%F"
-    )
+    echo mysql.exe not found in PATH. Trying common install locations...
+    REM Try common install locations explicitly
+    IF EXIST "C:\Program Files\MariaDB\bin\mysql.exe" SET "MYSQL_CMD=C:\Program Files\MariaDB\bin\mysql.exe"
+    IF EXIST "C:\Program Files\MariaDB 11.5\bin\mysql.exe" SET "MYSQL_CMD=C:\Program Files\MariaDB 11.5\bin\mysql.exe"
+    IF EXIST "C:\Program Files\MariaDB 11.4\bin\mysql.exe" SET "MYSQL_CMD=C:\Program Files\MariaDB 11.4\bin\mysql.exe"
+    IF EXIST "C:\Program Files\MariaDB 11.3\bin\mysql.exe" SET "MYSQL_CMD=C:\Program Files\MariaDB 11.3\bin\mysql.exe"
+    IF EXIST "C:\Program Files\MariaDB 11.2\bin\mysql.exe" SET "MYSQL_CMD=C:\Program Files\MariaDB 11.2\bin\mysql.exe"
+    IF EXIST "C:\Program Files\MariaDB 11.1\bin\mysql.exe" SET "MYSQL_CMD=C:\Program Files\MariaDB 11.1\bin\mysql.exe"
+    IF EXIST "C:\Program Files\MariaDB 10.11\bin\mysql.exe" SET "MYSQL_CMD=C:\Program Files\MariaDB 10.11\bin\mysql.exe"
+    IF EXIST "C:\Program Files (x86)\MariaDB\bin\mysql.exe" SET "MYSQL_CMD=C:\Program Files (x86)\MariaDB\bin\mysql.exe"
+    IF EXIST "C:\Program Files (x86)\MariaDB 11.5\bin\mysql.exe" SET "MYSQL_CMD=C:\Program Files (x86)\MariaDB 11.5\bin\mysql.exe"
 )
 
 IF NOT DEFINED MYSQL_CMD (
     echo mysql.exe not found. Please add MariaDB bin to PATH or install MariaDB client tools.
-    echo Searched: PATH, C:\Program Files\MariaDB*, C:\Program Files (x86)\MariaDB*
     echo You can also run: where.exe mysql
     pause
     exit /b 1
