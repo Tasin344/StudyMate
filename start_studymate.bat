@@ -7,7 +7,9 @@ REM =====================================================================
 
 setlocal enabledelayedexpansion
 
-SET APP_DIR=%USERPROFILE%\StudyMate
+REM Use script's directory as project root (works from any location)
+SET "APP_DIR=%~dp0"
+IF "%APP_DIR:~-1%"=="\" SET "APP_DIR=%APP_DIR:~0,-1%"
 SET VENV_DIR=%APP_DIR%\.venv
 SET LOGS_DIR=%LOCALAPPDATA%\StudyMate\logs
 SET PYTHON_CMD=python
